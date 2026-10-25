@@ -1,0 +1,90 @@
+{
+  "name": "crimson-app-circuit-studio",
+  "boxes": [
+    {
+      "id": 1,
+      "x": 80,
+      "y": 300,
+      "note": "UI: Component graph and palette\nState: components[ref,kind,n1,n2,value,sourceMode]\nActions: add R/L/C, select a part, remove passive parts\nConnections: matching node names connect; node 0 is ground"
+    },
+    {
+      "id": 2,
+      "x": 380,
+      "y": 100,
+      "note": "UI: Selected-part inspector\nIn: selectedRef and component graph\nOut: edits to n1, n2, value, V source mode\nAlso edits transient stop time and output step"
+    },
+    {
+      "id": 3,
+      "x": 380,
+      "y": 500,
+      "note": "FN: CircuitPanel.addPart/updatePart/removeSelected\nIn: component kind, selected ref, edits\nOut: updated React component graph\nRemove merges the removed edge's nodes; main validation catches invalid graphs"
+    },
+    {
+      "id": 4,
+      "x": 680,
+      "y": 300,
+      "note": "FN: importCircuitText(text,filename)\nIn: .cir/SPICE text or native JSON\nOut: components and transient settings\nSupports two-terminal R/L/C/V, scalar suffixes, .tran, DC and basic PULSE magnitude"
+    },
+    {
+      "id": 5,
+      "x": 980,
+      "y": 300,
+      "note": "FN: CircuitPanel.saveCircuit(format)\nIn: current graph and transient settings\nOut: main-process save dialog for native JSON or generated .cir netlist\nWrites under the selected project circuits/ folder by default"
+    },
+    {
+      "id": 6,
+      "x": 1280,
+      "y": 100,
+      "note": "FN: CircuitPanel.execute\nIn: graph, stop time, output step\nOut: window.crimson.run({tool:circuit,params})\nResult status/errors are shown in Console"
+    },
+    {
+      "id": 7,
+      "x": 1280,
+      "y": 500,
+      "note": "IFACE: crimson:run IPC\nIn: circuit component graph and analysis values\nOut: Promise<CrimsonRun> after ngspice result normalization and persistence"
+    },
+    {
+      "id": 8,
+      "x": 1580,
+      "y": 300,
+      "note": "FN: normalizeCircuit(input)\nIn: renderer component graph\nOut: canonical components and transient settings\nChecks: refs, device types, values, nodes, ground connectivity, 100k-step cap"
+    },
+    {
+      "id": 9,
+      "x": 71,
+      "y": 39,
+      "note": "FN: buildCircuitNetlist(circuit)\nIn: canonical R/L/C/V components\nOut: netlist plus .control tran/wrdata commands\nVoltage source: DC or generated step PULSE; output vectors include node V and source I"
+    },
+    {
+      "id": 10,
+      "x": 1880,
+      "y": 300,
+      "note": "FN: runNgspiceCircuit(input)\nIn: canonical circuit graph\nOut: ngspice result JSON\nUses temp netlist under CRIMSON_TMPDIR (/tmp/opencode default), 30s timeout, cleanup in finally"
+    },
+    {
+      "id": 11,
+      "x": 2180,
+      "y": 300,
+      "note": "FN: parseWrdata(text)\nIn: ngspice ASCII wrdata table\nOut: SignalSeries arrays for each V(node)/I(source) column"
+    },
+    {
+      "id": 12,
+      "x": 2180,
+      "y": 520,
+      "note": "OBJ: Circuit RunResult\nIn: normalized signal arrays and netlist metadata\nOut: runs/<id>/run.json and latest in-memory result"
+    },
+    {
+      "id": 13,
+      "x": 2480,
+      "y": 300,
+      "note": "LIB: ngspice 42 subprocess\nInvocation: ngspice -b circuit.cir\nRequires PATH or NGSPICE_PATH; not bundled yet\nNot full Qucs-S feature parity: importer/editor currently R/L/C/V transient only"
+    }
+  ],
+  "links": [
+    { "from": 1, "to": 2 }, { "from": 2, "to": 3 }, { "from": 1, "to": 4 },
+    { "from": 1, "to": 5 }, { "from": 2, "to": 6 }, { "from": 4, "to": 1 },
+    { "from": 5, "to": 1 }, { "from": 6, "to": 7 }, { "from": 7, "to": 8 },
+    { "from": 8, "to": 9 }, { "from": 9, "to": 10 }, { "from": 10, "to": 11 },
+    { "from": 11, "to": 12 }, { "from": 12, "to": 13 }, { "from": 13, "to": 10 }
+  ]
+}

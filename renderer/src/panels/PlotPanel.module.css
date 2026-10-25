@@ -1,0 +1,27 @@
+.plotNotice {
+  margin: 8px 2px 0;
+  color: var(--soft);
+  font-size: 11px;
+}
+
+.plotSummary {
+  margin-top: 10px;
+  color: var(--soft);
+  font: 10px 'DM Mono', monospace;
+}
+
+.plotEmpty {
+  min-height: 340px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--soft);
+  font-size: 11px;
+  text-align: center;
+}
+
+.plotEmpty svg {
+  color: #586171;
+}

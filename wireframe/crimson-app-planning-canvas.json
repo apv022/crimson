@@ -1,0 +1,16 @@
+{
+  "name": "crimson-app-planning-canvas",
+  "boxes": [
+    { "id": 1, "x": 80, "y": 300, "note": "INPUT: Static overview import\nSource: ../../wireframe/crimson-overview.json bundled by Vite\nOut: boxes[] and links[] at renderer startup" },
+    { "id": 2, "x": 380, "y": 300, "note": "OBJ: Overview JSON data\nFields used: box id, note, x, y; link from/to\nNo runtime file scan or JSON schema validation in this panel" },
+    { "id": 3, "x": 680, "y": 100, "note": "UI: ECharts graph\nIn: overview boxes and links\nOut: node/link map with roam, zoom, drag\nLayout uses saved x/y coordinates" },
+    { "id": 4, "x": 680, "y": 500, "note": "UI: Selected-node inspector\nIn: ECharts click event dataIndex\nOut: selected box title and full note text" },
+    { "id": 5, "x": 980, "y": 300, "note": "FN: click handler\nIn: graph click event dataIndex\nOut: React selected index state" },
+    { "id": 6, "x": 1280, "y": 300, "note": "ROADMAP: map edit/save/router\nNot implemented: no node/link editing, JSON save, or child-map navigation" },
+    { "id": 7, "x": 1580, "y": 300, "note": "LIB: ECharts React wrapper\nUses: echarts-for-react and ECharts graph series\nInput is bundled JSON; no wireframe editor dependency" }
+  ],
+  "links": [
+    { "from": 1, "to": 2 }, { "from": 2, "to": 3 }, { "from": 2, "to": 4 }, { "from": 3, "to": 5 },
+    { "from": 4, "to": 6 }, { "from": 5, "to": 1 }, { "from": 6, "to": 1 }, { "from": 7, "to": 2 }
+  ]
+}

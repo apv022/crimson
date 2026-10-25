@@ -1,0 +1,24 @@
+{
+  "name": "crimson-app-physics2d",
+  "boxes": [
+    { "id": 1, "x": 80, "y": 300, "note": "UI: PhysicsPanel and SVG mechanics scene\nIn: projectile speed/angle/gravity or editable body state/properties/forces\nOut: local initial-condition state\nProjectile duration=10 s and dt=0.02 s" },
+    { "id": 2, "x": 380, "y": 300, "note": "FN: PhysicsPanel.execute\nIn: projectile fields or all editable body states\nOut: window.crimson.run({tool: physics2d|mechanics, params})\nDrag edits body x/y; rotation handle edits theta" },
+    { "id": 3, "x": 680, "y": 300, "note": "IFACE: crimson:run\nIn: physics2d/mechanics tool and params\nOut: Promise<CrimsonRun>\nMain-process whitelist also retains experiment and circuit" },
+    { "id": 4, "x": 980, "y": 300, "note": "FN: Electron run service\nIn: physics/mechanics JSON request\nOut: solver result, unique run ID, persisted run.json\nSpawns dedicated Python child; never the Script IDE kernel" },
+    { "id": 5, "x": 1280, "y": 300, "note": "FN: mechanics_solver.py dispatch\nIn: tool=physics2d or mechanics and params\nOut: SciPy solve_ivp normalized result" },
+    { "id": 6, "x": 1580, "y": 100, "note": "FN: projectile model\nIn: launch speed/angle/gravity/time limits\nOut: apogee metadata and x/y/vx/vy series\nSciPy DOP853; point projectile, no drag" },
+    { "id": 7, "x": 1580, "y": 500, "note": "FN: planar free-body model\nIn: body state, mass/inertia, gravity, forces/torque\nOut: x/y/theta and linear/angular-velocity series\nIndependent bodies; no contact; output cap 100,000 intervals" },
+    { "id": 8, "x": 1880, "y": 100, "note": "OBJ: Projectile state\nFields: x, y, vx, vy\nDerivative: dx=vx, dy=vy, dvx=0, dvy=-gravity" },
+    { "id": 9, "x": 2180, "y": 300, "note": "OBJ: Physics RunResult signals\nOutputs: x position (m), y position (m), x velocity (m/s), y velocity (m/s)\nMetadata: speed, angle, apogee" },
+    { "id": 10, "x": 2480, "y": 300, "note": "FN: Persist and publish\nIn: normalized Python result JSON\nOut: runs/<id>/run.json and renderer latest-runs state" },
+    { "id": 11, "x": 2780, "y": 300, "note": "UI: PlotPanel\nIn: latest RunResult.signals\nOut: ECharts line series\nNo trajectory animation or run history selector yet" },
+    { "id": 12, "x": 380, "y": 560, "note": "UI: projectile preview artwork\nIn: None\nOut: Decorative launch curve\nMechanics mode instead has draggable/selectable SVG bodies and force arrows" },
+    { "id": 13, "x": 1880, "y": 520, "note": "LIB: SciPy runtime\nUses: project-local .venv and scipy.integrate.solve_ivp (DOP853)\nSetup: ./kernels/setup-mechanics.sh" }
+  ],
+  "links": [
+    { "from": 1, "to": 2 }, { "from": 2, "to": 3 }, { "from": 3, "to": 4 }, { "from": 4, "to": 5 },
+    { "from": 5, "to": 6 }, { "from": 6, "to": 7 }, { "from": 7, "to": 6 }, { "from": 6, "to": 8 },
+    { "from": 6, "to": 9 }, { "from": 9, "to": 10 }, { "from": 10, "to": 11 }, { "from": 13, "to": 5 },
+    { "from": 12, "to": 2 }
+  ]
+}

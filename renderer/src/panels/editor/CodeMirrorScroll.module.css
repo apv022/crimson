@@ -1,0 +1,76 @@
+.editor {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editor:global(.cm-editor) {
+  color: var(--text);
+  background: var(--editor-bg);
+  font: 11px/1.55 'DM Mono', monospace;
+}
+
+.editor :global(.cm-scroller) {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-color: color-mix(in srgb, var(--muted) 72%, var(--cm-scrollbar-track, var(--surface))) var(--cm-scrollbar-track, var(--surface));
+  scrollbar-width: auto;
+}
+
+.editor :global(.cm-content) {
+  min-width: max-content;
+  caret-color: var(--accent);
+}
+
+.editor :global(.cm-scroller) {
+  color: var(--text);
+  background: var(--editor-bg);
+}
+
+.editor :global(.cm-gutters) {
+  color: var(--muted);
+  background: var(--editor-bg);
+  border: 0;
+}
+
+.editor :global(.cm-activeLine),
+.editor :global(.cm-activeLineGutter) {
+  background: var(--surface-3);
+}
+
+.editor :global(.cm-cursor) {
+  border-left-color: var(--accent);
+}
+
+.editor :global(.cm-selectionBackground) {
+  background: var(--accent-soft) !important;
+}
+
+.editor :global(.cm-line) {
+  white-space: pre;
+}
+
+.editor :global(.cm-scroller::-webkit-scrollbar) {
+  width: 12px;
+  height: 12px;
+}
+
+.editor :global(.cm-scroller::-webkit-scrollbar-track) {
+  background: var(--cm-scrollbar-track, var(--surface));
+}
+
+.editor :global(.cm-scroller::-webkit-scrollbar-thumb) {
+  border: 3px solid var(--cm-scrollbar-track, var(--surface));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 72%, var(--cm-scrollbar-track, var(--surface)));
+}
+
+.editor :global(.cm-scroller::-webkit-scrollbar-thumb:hover) {
+  background: color-mix(in srgb, var(--text) 55%, var(--cm-scrollbar-track, var(--surface)));
+}

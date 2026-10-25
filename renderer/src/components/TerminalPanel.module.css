@@ -1,0 +1,24 @@
+.emulator :global(.xterm .xterm-viewport) {
+  overflow-y: scroll !important;
+  scrollbar-gutter: stable;
+  scrollbar-color: color-mix(in srgb, var(--muted) 72%, var(--surface)) var(--surface);
+  scrollbar-width: auto;
+}
+
+.emulator :global(.xterm .xterm-viewport::-webkit-scrollbar) {
+  width: 12px;
+}
+
+.emulator :global(.xterm .xterm-viewport::-webkit-scrollbar-track) {
+  background: var(--surface);
+}
+
+.emulator :global(.xterm .xterm-viewport::-webkit-scrollbar-thumb) {
+  border: 3px solid var(--surface);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 72%, var(--surface));
+}
+
+.emulator :global(.xterm .xterm-viewport::-webkit-scrollbar-thumb:hover) {
+  background: color-mix(in srgb, var(--text) 55%, var(--surface));
+}

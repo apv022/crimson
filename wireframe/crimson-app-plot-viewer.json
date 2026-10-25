@@ -1,0 +1,17 @@
+{
+  "name": "crimson-app-plot-viewer",
+  "boxes": [
+    { "id": 1, "x": 80, "y": 300, "note": "INPUT: React runs state\nIn: latest 20 RunResult objects from App state\nOut: runs[0] is the only result consumed by PlotPanel" },
+    { "id": 2, "x": 380, "y": 100, "note": "FN: PlotPanel selects latest\nIn: runs array\nOut: latest.signals or empty state\nMissing: persisted-run reload, CSV import, run selection/overlays" },
+    { "id": 3, "x": 680, "y": 300, "note": "OBJ: CrimsonSignal\nFields: label, unit, time[], values[]\nCreated by SciPy solver or ngspice adapter and returned through Electron IPC" },
+    { "id": 4, "x": 980, "y": 100, "note": "UI: ECharts plot\nIn: latest run signal pairs [time,value]\nOut: line series with axis, legend, and axis tooltip\nUses: echarts-for-react" },
+    { "id": 5, "x": 980, "y": 500, "note": "UI: Run metadata\nIn: latest title, ID, signal count, sample count\nOut: status text below chart" },
+    { "id": 6, "x": 1280, "y": 300, "note": "ROADMAP: CSV/import, overlays, export\nNo UI actions or code paths currently implement these features" },
+    { "id": 7, "x": 1580, "y": 300, "note": "OUTPUT: Rendered chart\nIn: current latest RunResult only\nOut: on-screen chart; no file artifact/export" },
+    { "id": 8, "x": 1880, "y": 300, "note": "LIB: ECharts stack\nUses: ECharts 5 and echarts-for-react\nNo pyqtgraph, NumPy, or CSV library in this renderer" }
+  ],
+  "links": [
+    { "from": 1, "to": 2 }, { "from": 2, "to": 3 }, { "from": 3, "to": 4 }, { "from": 3, "to": 5 },
+    { "from": 4, "to": 6 }, { "from": 5, "to": 6 }, { "from": 6, "to": 7 }, { "from": 8, "to": 4 }
+  ]
+}

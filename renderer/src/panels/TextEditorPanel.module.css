@@ -1,0 +1,124 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  gap: 12px;
+}
+
+.page:global(.tool-page) {
+  overflow: hidden;
+}
+
+.heading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.heading h1 {
+  margin: 3px 0 4px;
+}
+
+.heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.frame {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.tab {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font: 10px 'DM Mono', monospace;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--accent, #78a9ff);
+}
+
+.fileName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.indicators {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.modified {
+  color: var(--accent, #78a9ff);
+}
+
+.status {
+  min-height: 15px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.error {
+  color: #f06c75;
+}
+
+.editor {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.editor > :global(.cm-editor) {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  font: 11px/1.55 'DM Mono', monospace;
+}
+
+.status,
+.footnote {
+  flex: 0 0 auto;
+}
+
+.footnote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+}

@@ -1,0 +1,20 @@
+{
+  "name": "crimson-app-script-ide",
+  "boxes": [
+    { "id": 1, "x": 80, "y": 300, "note": "UI: CodeMirror editor\nIn: Editable Python source string in React state\nOut: Source text passed to ScriptPanel.execute\nUses: @uiw/react-codemirror + @codemirror/lang-python" },
+    { "id": 2, "x": 380, "y": 300, "note": "FN: ScriptPanel.execute\nIn: Current editor text\nOut: Calls window.crimson.runPython(code); logs returned stdout or error\nState: running disables the Run button until promise settles" },
+    { "id": 3, "x": 680, "y": 300, "note": "IFACE: crimson:python IPC\nIn: One source string\nOut: Promise<{stdout,error,cwd}>\nPreload: contextBridge; renderer cannot access child_process" },
+    { "id": 4, "x": 980, "y": 100, "note": "FN: executePython(code)\nIn: Source string\nOut: Queued kernel response promise\nBehavior: serializes executions through pythonQueue and writes JSONL to stdin" },
+    { "id": 5, "x": 1280, "y": 100, "note": "OBJ: Python namespace\nIn: evaluated expressions and executed statements\nOut: persistent globals between requests\nLifetime: Python kernel process; reset/restart when project changes" },
+    { "id": 6, "x": 1280, "y": 500, "note": "FN: Kernel eval/exec loop\nIn: JSONL {code}\nOut: JSONL {stdout,error,cwd}\nBehavior: eval expression first; on SyntaxError exec as statements; captures stdout/stderr and traceback" },
+    { "id": 7, "x": 1580, "y": 300, "note": "OBJ: Kernel response\nFields: stdout, error, cwd\nOut: sent through IPC to ScriptPanel; no RunResult/SignalSeries is generated" },
+    { "id": 8, "x": 1880, "y": 300, "note": "UI: ConsolePanel\nIn: ScriptPanel log(text) call\nOut: visible stdout/error line\nSecurity: Python has local-user permissions; it is not sandboxed" },
+    { "id": 9, "x": 380, "y": 540, "note": "OBJ: Editor cell state\nIn: CodeMirror onChange text\nOut: current unsaved cell\nLimit: scratch.py is not loaded from or saved to project/scripts yet" },
+    { "id": 10, "x": 980, "y": 500, "note": "FN: startPythonKernel()\nIn: projectRoot and Python executable\nOut: persistent python3 child with stdin/stdout/stderr pipes\nFile: kernels/python_kernel.py" }
+  ],
+  "links": [
+    { "from": 1, "to": 2 }, { "from": 9, "to": 1 }, { "from": 2, "to": 3 }, { "from": 3, "to": 4 },
+    { "from": 4, "to": 10 }, { "from": 10, "to": 6 }, { "from": 5, "to": 6 }, { "from": 6, "to": 5 },
+    { "from": 6, "to": 7 }, { "from": 7, "to": 8 }
+  ]
+}

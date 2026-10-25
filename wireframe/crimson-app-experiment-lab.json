@@ -1,0 +1,19 @@
+{
+  "name": "crimson-app-experiment-lab",
+  "boxes": [
+    { "id": 1, "x": 80, "y": 300, "note": "INPUT: Experiment form\nValues: speed min/max, sample count, minimum apogee\nAngle fixed at 45 degrees by ExperimentPanel.execute" },
+    { "id": 2, "x": 380, "y": 100, "note": "UI: ExperimentPanel\nOut: crimson:run request with tool=experiment and numeric params\nCurrent sampling is evenly spaced launch speeds" },
+    { "id": 3, "x": 680, "y": 300, "note": "FN: Python experiment(params)\nIn: speed_min, speed_max, samples, minimum_apogee, angle\nOut: speed/apogee arrays and pass/fail counts\nSciPy projectile model; no random or Monte Carlo sampler" },
+    { "id": 4, "x": 980, "y": 100, "note": "FN: Grid generator\nFor i in [0,count): speed=low+(high-low)*i/(count-1)\nOut: uniform speed values; count constrained to 2-100" },
+    { "id": 5, "x": 1280, "y": 300, "note": "FN: projectile per sample\nIn: sampled speed, fixed angle 45°, gravity 9.81, duration 30 s, dt 0.02 s\nOut: apogee metadata" },
+    { "id": 6, "x": 1580, "y": 100, "note": "FN: Requirement count\nPredicate: apogee >= minimum_apogee\nOut: passed and failed counts in result metadata" },
+    { "id": 7, "x": 1580, "y": 500, "note": "OBJ: Experiment RunResult\nSignals: apogee vs speed and constant threshold\nMetadata: sample count, threshold, passed, failed\nMain persists run JSON" },
+    { "id": 8, "x": 1880, "y": 300, "note": "OUTPUT: Latest plotted result\nIn: Experiment RunResult signals\nOut: ECharts lines in PlotPanel\nUI does not yet render a dedicated pass/fail summary" },
+    { "id": 9, "x": 2180, "y": 300, "note": "LIB: SciPy numeric core\nUses: scipy.integrate.solve_ivp for each projectile sample\nLegacy engine/experiment.cpp remains dormant and unrouted" }
+  ],
+  "links": [
+    { "from": 1, "to": 2 }, { "from": 2, "to": 3 }, { "from": 3, "to": 4 }, { "from": 4, "to": 5 },
+    { "from": 5, "to": 6 }, { "from": 5, "to": 7 }, { "from": 6, "to": 7 }, { "from": 7, "to": 8 },
+    { "from": 9, "to": 3 }
+  ]
+}

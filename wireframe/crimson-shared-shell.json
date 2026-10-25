@@ -1,0 +1,33 @@
+{
+  "name": "crimson-shared-shell",
+  "boxes": [
+    { "id": 1, "x": 80, "y": 300, "note": "UI: Electron BrowserWindow\nIn: screen work area and renderer URL\nOut: windowed X11 desktop host\nUses: Electron 33; launch forces --ozone-platform=x11" },
+    { "id": 2, "x": 380, "y": 80, "note": "UI: Topbar controls\nIn: toolbar clicks and shortcuts\nOut: run active tool, command palette, Settings, fullscreen toggle\nShortcuts: Ctrl+Shift+P, Ctrl+,; F11 toggles fullscreen, Escape exits" },
+    { "id": 3, "x": 380, "y": 300, "note": "UI: ProjectPanel\nIn: project path and tool IDs\nOut: tool selection or native folder-picker request\nCurrent: static subfolder labels, not a filesystem tree" },
+    { "id": 4, "x": 700, "y": 300, "note": "UI: FlexLayout workspace\nIn: six registered panel components\nOut: dockable center workspace and persisted layout\nUses: FlexLayout React model; maximize disabled in layout v2\nSee: six crimson-app-* diagrams" },
+    { "id": 5, "x": 700, "y": 80, "note": "UI: InspectorPanel\nIn: active tool ID\nOut: generic tool description and static SI labels\nStatus: no object selection/property binding yet" },
+    { "id": 6, "x": 700, "y": 520, "note": "UI: Command palette\nIn: typed filter and selected command\nOut: panel selection, active Run, project picker, fullscreen, Settings\nImplementation: React state; not a general command bus" },
+    { "id": 7, "x": 1000, "y": 80, "note": "UI: ConsolePanel and TimelinePanel\nIn: in-memory log lines/latest RunResult\nOut: visible logs and sample count\nStatus: console is not a shell; timeline slider does not scrub" },
+    { "id": 8, "x": 1000, "y": 300, "note": "OBJ: React App state\nFields: activeTool, runs[latest 20], consoleLines, projectPath, settings, fullscreen\nIn: panel callbacks and IPC results\nOut: rendered shell/panels" },
+    { "id": 9, "x": 1300, "y": 300, "note": "IFACE: window.crimson preload API\nMethods: run, runPython, getProject, chooseProject, toggleFullscreen\nEvents: fullscreen state, kernel log\nBoundary: contextIsolation; no Node APIs in renderer" },
+    { "id": 10, "x": 1600, "y": 300, "note": "CORE: Electron main IPC/project manager\nFunctions: ensureProjectFolders, runEngine, startPythonKernel, executePython\nOut: project folders, subprocess replies, logs/electron.log, persisted run JSON" },
+    { "id": 11, "x": 1900, "y": 180, "note": "CORE: Dedicated Python/SciPy simulation process\nIn: one JSONL physics2d/mechanics/experiment request\nOut: JSON metadata and signals\nTools: projectile, free planar rigid bodies, launch-speed sweep\nSee: crimson-codebase-map" },
+    { "id": 12, "x": 1900, "y": 440, "note": "CORE: Persistent Python kernel\nIn: JSONL code string\nOut: stdout, traceback/error, cwd\nState: namespace persists until project switch/app exit\nNot sandboxed; trusted local code only" },
+    { "id": 13, "x": 2200, "y": 300, "note": "LIB: Renderer/runtime stack\nUses: React, TypeScript, Vite, FlexLayout, ECharts, CodeMirror, Lucide\nBackend: Electron IPC, Python 3/SciPy, ngspice\nNo C++ engine build, Qt/PySide/pyqtgraph in current implementation" },
+    { "id": 14, "x": 2500, "y": 300, "note": "OBJ: Run JSON / SignalSeries\nResponse: ok, tool_id, title, run_id, metadata, signals[]\nSignal: label, unit, time[], values[]\nSaved at: runs/<run_id>/run.json" },
+    { "id": 15, "x": 1000, "y": 600, "note": "OBJ: UI preferences/layout\nIn: SettingsDialog and FlexLayout model\nOut: localStorage theme, accent, font-size, dock layout\nKeys: crimson.settings, crimson.layout.v2" },
+    { "id": 16, "x": 1600, "y": 600, "note": "FN: Fullscreen controls\nIn: toolbar, F11, Escape\nOut: BrowserWindow.setFullScreen state and renderer update\nRecovery: Escape exits fullscreen; dock maximize disabled" },
+    { "id": 17, "x": 2200, "y": 520, "note": "CORE: ngspice subprocess adapter\nIn: validated R/L/C/V graph\nOut: ASCII wrdata voltage/current signals\nFiles: temporary .cir and results.dat under CRIMSON_TMPDIR" }
+  ],
+  "links": [
+    { "from": 1, "to": 4 }, { "from": 2, "to": 6 }, { "from": 2, "to": 16 },
+    { "from": 3, "to": 8 }, { "from": 3, "to": 4 }, { "from": 8, "to": 4 },
+    { "from": 4, "to": 5 }, { "from": 4, "to": 7 }, { "from": 4, "to": 10 },
+    { "from": 4, "to": 15 }, { "from": 6, "to": 9 }, { "from": 9, "to": 10 },
+    { "from": 10, "to": 11 }, { "from": 11, "to": 10 }, { "from": 10, "to": 14 },
+    { "from": 10, "to": 12 }, { "from": 12, "to": 10 }, { "from": 14, "to": 7 },
+    { "from": 14, "to": 15 }, { "from": 13, "to": 1 }, { "from": 13, "to": 4 },
+    { "from": 13, "to": 11 }, { "from": 13, "to": 12 }, { "from": 16, "to": 1 },
+    { "from": 10, "to": 17 }, { "from": 17, "to": 14 }, { "from": 17, "to": 7 }
+  ]
+}

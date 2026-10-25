@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Crimson orbital mark">
+  <circle cx="32" cy="32" r="31" fill="#171a21" stroke="#2a2f3a" />
+  <g transform="translate(32 32) scale(.38) translate(-200 -120)">
+    <path d="M248.5 92 A56 56 0 1 1 214.5 65.9" fill="none" stroke="#C8102E" stroke-width="8" stroke-linecap="round" />
+    <circle cx="200" cy="120" r="20" fill="#C8102E" />
+    <circle cx="234.5" cy="75.9" r="9" fill="#C8102E" />
+  </g>
+</svg>

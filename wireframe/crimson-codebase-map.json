@@ -1,0 +1,35 @@
+{
+  "name": "crimson-codebase-map",
+  "boxes": [
+    { "id": 1, "x": 80, "y": 80, "note": "CORE: Renderer entry\nFile: renderer/src/main.tsx\nCreates React root; loads local fonts, FlexLayout theme, styles; mounts App" },
+    { "id": 2, "x": 80, "y": 280, "note": "OBJ: Tool/layout constants\nFile: renderer/src/App.tsx\nTOOLS; DEFAULT_LAYOUT; Settings; DEFAULT_SETTINGS" },
+    { "id": 3, "x": 80, "y": 480, "note": "FN: Settings/layout loaders\nFunctions: loadSettings, loadLayout\nInput: localStorage\nOutput: preference object and FlexLayout Model" },
+    { "id": 4, "x": 80, "y": 680, "note": "FN: App orchestration\nFunctions: log, runEngine, registerRun, selectTool, saveLayout, handleLayoutAction, runCommand\nState: active tool, runs, console, project, settings, fullscreen" },
+    { "id": 5, "x": 80, "y": 880, "note": "FN: FlexLayout factory\nInput: TabNode component ID\nOutput: Project/Inspector/Console/Timeline and six tool React panels\nUses factoryState ref to keep factory stable" },
+    { "id": 6, "x": 80, "y": 1080, "note": "UI: Shared shell panels\nComponents: ProjectPanel, InspectorPanel, ConsolePanel, TimelinePanel\nLimits: fixed folder labels, generic inspector, non-scrubbing timeline" },
+    { "id": 7, "x": 80, "y": 1280, "note": "APP: Python IDE\nComponent: ScriptPanel\nFunction: execute\nFlow: CodeMirror text → runPython IPC → Console log" },
+    { "id": 8, "x": 80, "y": 1480, "note": "APP: 2D Physics\nComponent: PhysicsPanel\nFunction: execute\nFlow: numeric fields → physics2d request → run result → PlotPanel" },
+    { "id": 9, "x": 80, "y": 1680, "note": "APP: Circuit Studio\nComponent: CircuitPanel\nFunctions: updatePart, addPart, removeSelected, importFile, saveCircuit, execute\nFlow: component graph → ngspice IPC → signals" },
+    { "id": 10, "x": 80, "y": 1880, "note": "APP: Plot and Experiment\nComponents: PlotPanel, ExperimentPanel\nPlot maps latest result to ECharts; ExperimentPanel sends grid sweep request" },
+    { "id": 11, "x": 80, "y": 2080, "note": "APP: Planning and preferences\nComponents: PlanningPanel, NumericField, SettingsDialog\nPlanning reads static overview JSON; settings persist in localStorage" },
+    { "id": 12, "x": 700, "y": 300, "note": "IFACE: Electron preload\nFile: electron/preload.cjs\nExposes run, saveCircuit, runPython, getProject, chooseProject, toggleFullscreen and events" },
+    { "id": 13, "x": 1050, "y": 300, "note": "CORE: Electron window/diagnostics\nFile: electron/main.cjs\nFunctions: diagnostic, createWindow, ensureProjectFolders\nHandles X11 window lifecycle, fullscreen, renderer errors and project folders" },
+    { "id": 14, "x": 1050, "y": 560, "note": "FN: Main-process dispatch/persistence\nFunctions: run, runMechanicsSolver, persistRun, saveCircuitFile\nInputs: renderer IPC; outputs: Python/ngspice results, dialogs, runs/<id>/run.json" },
+    { "id": 15, "x": 1050, "y": 820, "note": "CORE: SPICE adapter\nFile: electron/spice.cjs\nFunctions: normalizeCircuit, buildCircuitNetlist, parseWrdata, runChild, runNgspiceCircuit\nR/L/C/V graph → temporary netlist → ngspice → SignalSeries" },
+    { "id": 16, "x": 1050, "y": 1080, "note": "CORE: Python adapter\nFile: electron/main.cjs\nFunctions: startPythonKernel, executePython\nPersistent child; JSONL request/response queue" },
+    { "id": 17, "x": 1650, "y": 300, "note": "CORE: Python/SciPy solver\nFile: kernels/mechanics_solver.py\nFunctions: projectile, solve_mechanics, solve_experiment, output_times\nTools: physics2d, mechanics, experiment; one dedicated process per request" },
+    { "id": 18, "x": 1650, "y": 560, "note": "CORE: Python kernel loop\nFile: kernels/python_kernel.py\nFunctions: module-level JSONL loop; expression eval/statement exec; stdout/stderr capture; persistent namespace" },
+    { "id": 19, "x": 2250, "y": 300, "note": "LIB: Build/runtime configuration\nFiles: package.json, package-lock.json, vite.config.ts, tsconfig.json\nElectron/React/TypeScript/Vite; SciPy and ngspice are external runtime tools; no g++ solver build" },
+    { "id": 20, "x": 2250, "y": 560, "note": "LIB: Renderer styles/assets\nFiles: renderer/src/styles.css, renderer/src/assets/crimson-mark.svg, renderer/src/global.d.ts\nDesign tokens, UI rules, IPC/run type contracts" },
+    { "id": 21, "x": 2250, "y": 820, "note": "CORE: Development launcher\nFile: electron/dev.cjs\nFunctions: stop, launchElectron, waitForVite, startVite\nReuses port 5173 or starts Vite, then launches Electron on X11" }
+  ],
+  "links": [
+    { "from": 1, "to": 2 }, { "from": 2, "to": 3 }, { "from": 3, "to": 4 }, { "from": 4, "to": 5 },
+    { "from": 5, "to": 6 }, { "from": 5, "to": 7 }, { "from": 5, "to": 8 }, { "from": 5, "to": 9 },
+    { "from": 5, "to": 10 }, { "from": 5, "to": 11 }, { "from": 7, "to": 12 }, { "from": 8, "to": 12 },
+    { "from": 9, "to": 12 }, { "from": 10, "to": 4 }, { "from": 11, "to": 2 }, { "from": 12, "to": 13 },
+    { "from": 13, "to": 14 }, { "from": 14, "to": 15 }, { "from": 14, "to": 16 }, { "from": 14, "to": 17 },
+    { "from": 15, "to": 14 }, { "from": 16, "to": 18 }, { "from": 17, "to": 14 }, { "from": 18, "to": 16 },
+    { "from": 19, "to": 1 }, { "from": 20, "to": 1 }, { "from": 21, "to": 13 }
+  ]
+}
