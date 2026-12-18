@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crimson</title>
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand" title="Crimson">
+      <svg viewBox="0 0 120 120" class="brand-mark" aria-hidden="true"><g transform="translate(60 60) scale(.62) translate(-200 -120)"><path d="M248.5 92 A56 56 0 1 1 214.5 65.9" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round"/><circle cx="200" cy="120" r="22" fill="currentColor"/><circle cx="234.5" cy="75.9" r="10" fill="currentColor"/></g></svg>
+      <span class="brand-name">Crimson</span>
+    </div>
+    <button class="crumb" id="project-name" title="Switch project"></button>
+    <span class="crumb-sep" id="crumb-sep">/</span>
+    <span class="crumb-file" id="crumb-file"></span>
+    <div class="spacer"></div>
+    <div class="actions" id="run-actions">
+      <span class="job-status" id="job-status"></span>
+      <button class="btn ghost" id="btn-save" title="Save (Ctrl+S)">Save</button>
+      <button class="btn ghost" id="btn-sweep" title="Run the sweep set in this file">Sweep</button>
+      <button class="btn primary" id="btn-run" title="Run (Ctrl+Enter)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Run</button>
+      <button class="btn danger" id="btn-cancel" title="Cancel the run (Ctrl+.)" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5" fill="currentColor"/></svg>Cancel</button>
+    </div>
+    <button class="solver-dots" id="solver-dots" title="Solvers"></button>
+  </header>
+
+  <main class="workbench" id="workbench" hidden>
+    <aside class="sidebar" id="sidebar">
+      <section class="side-section grow">
+        <div class="side-head"><span>Project</span>
+          <div class="side-tools">
+            <button class="icon" id="btn-new" title="New file">＋</button>
+            <button class="icon" id="btn-refresh" title="Refresh">↻</button>
+          </div>
+        </div>
+        <nav class="tree" id="tree" aria-label="Project files"></nav>
+      </section>
+      <section class="side-section runs-section">
+        <div class="side-head"><span>Runs</span>
+          <div class="side-tools">
+            <button class="link" id="btn-clear-compare" title="Clear the comparison" hidden>clear</button>
+          </div>
+        </div>
+        <div class="runs" id="runs"></div>
+      </section>
+    </aside>
+    <div class="splitter" data-split="sidebar"></div>
+
+    <section class="editor-pane" id="editor-pane">
+      <div class="tabs" id="tabs"></div>
+      <div class="editor-body" id="editor-body"></div>
+    </section>
+    <div class="splitter" data-split="results"></div>
+
+    <section class="results" id="results">
+      <div class="result-tabs" id="result-tabs">
+        <button data-tab="plot" class="on">Plot</button>
+        <button data-tab="output">Output</button>
+        <button data-tab="vars">Variables</button>
+        <button data-tab="details">Details</button>
+      </div>
+      <div class="result-body">
+        <div class="rtab" data-tab="plot">
+          <div class="plot-toolbar">
+            <div class="chips" id="signal-chips"></div>
+            <div class="plot-actions">
+              <button class="btn small ghost" id="btn-reset-zoom" title="Reset zoom (double-click the plot)">Reset</button>
+              <button class="btn small" id="btn-export" title="Export the plotted lines as CSV into exports/">Export CSV</button>
+            </div>
+          </div>
+          <div class="plot-wrap"><canvas id="plot"></canvas><div class="plot-empty" id="plot-empty"></div><div class="plot-tip" id="plot-tip" hidden></div></div>
+          <div class="legend" id="legend"></div>
+        </div>
+        <div class="rtab" data-tab="output" hidden><pre class="console" id="console"></pre></div>
+        <div class="rtab" data-tab="vars" hidden><div id="vars"></div></div>
+        <div class="rtab" data-tab="details" hidden><div id="details"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <main class="home" id="home" hidden></main>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<dialog id="dialog"></dialog>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

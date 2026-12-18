@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "title": "RC low-pass",
+  "duration": 0.005,
+  "timeStep": 1e-06,
+  "components": [
+    {
+      "ref": "V1",
+      "kind": "V",
+      "n1": "in",
+      "n2": "0",
+      "value": 5,
+      "sourceMode": "step"
+    },
+    {
+      "ref": "R1",
+      "kind": "R",
+      "n1": "in",
+      "n2": "out",
+      "value": 1000
+    },
+    {
+      "ref": "C1",
+      "kind": "C",
+      "n1": "out",
+      "n2": "0",
+      "value": 1e-06
+    }
+  ],
+  "sweep": {
+    "param": "components[R1].value",
+    "start": 250,
+    "stop": 2000,
+    "count": 4
+  }
+}

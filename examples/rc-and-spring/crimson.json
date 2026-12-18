@@ -1,0 +1,5 @@
+{
+  "format": "crimson-project/1",
+  "name": "RC and spring tour",
+  "description": "One project, three workflows: a Python script, a quarter-car spring scene with a damping sweep, and an RC low-pass filter run through ngspice."
+}

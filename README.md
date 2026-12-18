@@ -1,70 +1,101 @@
 # Crimson
 
-Crimson is a local-first engineering workbench prototype. Its current desktop
-shell is Electron + React/TypeScript; physics and experiment requests run in a
-dedicated Python/SciPy process, and circuit simulations use ngspice as a child
-process. The Script IDE uses a separate persistent Python subprocess. This is an
-early prototype, not yet the complete product vision in
-[`crimson-plan.md`](crimson-plan.md).
+Crimson is a local-first engineering workbench. One small Go program serves the
+workbench to your browser on 127.0.0.1. You open a project folder, edit a
+script, a spring scene or a circuit, run it, compare runs on one plot and
+export the data. No account, no CDN, no telemetry.
 
-## Run
-
-Prerequisites on Ubuntu: Node/npm, Python 3 with SciPy for mechanics/projectile
-runs, `ngspice` for circuit simulations, and Electron's Linux GTK/NSS/audio
-runtime libraries.
-`npm install` also rebuilds the native `node-pty` module for the installed Electron ABI.
+## Start
 
 ```sh
-npm install
-npm run dev       # starts Vite and launches Electron
-npm run app:dev   # reopen Electron against an already-running Vite server
-npm run build     # TypeScript check and production renderer build
-npm test          # UI, SciPy simulation, run-service, and circuit tests (no C++ engine build)
+make                                   # builds dist/crimson
+./dist/crimson example ~/crimson-tour  # copies the example project and opens it
 ```
 
-The launcher explicitly selects X11 for this container's forwarded display.
-The Electron window starts windowed. F11 toggles fullscreen; Escape exits it.
-Dock-panel maximize is disabled. `npm run dev` reuses a Vite server already on
-port 5173; closing Electron leaves Vite available for `npm run app:dev`.
+After that, `crimson ~/crimson-tour` (or `crimson` inside the folder) opens it
+again. `crimson new <folder>` starts an empty project, and `crimson` on its own
+opens the home screen with your recent projects.
 
-## Current tools
+Flags go before the folder: `-port 7800` picks a fixed port, `-no-browser`
+prints the address instead of opening it, `-version` prints the version. The
+address carries a one-time token, so only that browser session, on loopback,
+can use the server.
 
-1. **Python IDE** — CodeMirror Python editor; executes code in a persistent
-   local Python namespace and reports stdout/errors in Console.
-2. **2D Physics** — editable planar-body scene and legacy projectile mode using SciPy `solve_ivp`.
-3. **Circuit Studio** — editable R/L/C/V node graph, SPICE `.cir` and native
-   JSON import/export, transient analysis through ngspice. It is not full
-   Qucs/LTspice parity; see the feature matrix for current limits.
-4. **Plot / Signal Viewer** — ECharts plots the signals from the latest run.
-5. **Experiment Lab** — launch-speed grid sweep with an apogee threshold check.
-6. **Planning Canvas** — read-only visualization of the overview wireframe.
+## Build
 
-The shell provides a dockable project/tool layout, Inspector, Console, Timeline,
-an interactive Terminal, command palette (`Ctrl+Shift+P`), and local
-appearance/layout preferences. The Terminal starts a persistent shell in the
-selected project directory. See
-[`docs/FEATURES.md`](docs/FEATURES.md) for exact implemented behavior and
-known gaps; [`docs/CODEMAP.md`](docs/CODEMAP.md) maps code units and their
-inputs/outputs; [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes
-process and data flow. Wireframe indexes are in [`wireframe/README.md`](wireframe/README.md).
+Go 1.22 or newer. Everything the workbench needs (HTML, CSS, JS, the Python
+helpers, the example project) is embedded in the binary.
 
-## Source layout
+```sh
+make            # dist/crimson for this machine
+make linux      # dist/crimson-linux-amd64, static
+make test       # go vet and go test
+```
 
-- `renderer/src/app/`, `panels/`, and `components/` separate shell coordination,
-  tool-specific UI, and reusable UI pieces.
-- `electron/services/` contains project, run, and Python-kernel services;
-  `electron/register-ipc.cjs` connects them to the renderer bridge.
-- `kernels/mechanics_solver.py` runs projectile, planar-body, and sweep models
-  through SciPy in a dedicated process. `engine/experiment.cpp` is dormant
-  legacy source and is not built or routed.
-- `tests/` exercises the runtime contracts and circuit integration.
+## Workflow
 
-## Safety and scope
+Project, Edit, Run, Compare, Export. The left side is the project tree and the
+run history. The middle is one focused editor. The right side is the plot with
+Output, Variables and Details tabs. Every run of every tool lands in the same
+history, so a Python result and an ngspice waveform can share one plot.
 
-Python scripts and Terminal shell commands execute with the user's local
-permissions and are not sandboxed. Terminal commands can access and modify files
-and processes available to the local user. Julia, Octave, and C++/Rust user
-kernels are not integrated yet. User reports of X11/UI freezes are being tracked; see the diagnostics and known-issue
-notes in the architecture/feature docs. No GitHub remote is configured; the
-local repository is initialized on `main`, and the separate `website/` tree is
-intentionally ignored.
+1. **Python script.** Runs Python on the file. Output streams into the Output
+   tab, top-level numbers and arrays show in Variables, and
+   `crimson.plot(x, y, label=..., unit=...)` in the script adds a curve.
+2. **Mass-spring scene.** Edit masses, springs, dampers and a drive force,
+   run it, scrub the animation, and press Sweep to run one parameter over a
+   range. The runs overlay with one colour each.
+3. **RC circuit.** Edit the components in a table with a live schematic, run
+   ngspice, sweep a component value, compare waveforms and export CSV.
+
+Keys: Ctrl+S saves, Ctrl+Enter runs, Ctrl+Shift+Enter sweeps, Ctrl+. cancels.
+
+## Solvers
+
+Solvers are separate programs. Crimson finds them, says plainly when one is
+missing, and keeps working with what it has. The dots in the top right show
+what it found.
+
+| Solver   | Used for                   | Needed?                        | Override         |
+|----------|----------------------------|--------------------------------|------------------|
+| Python 3 | scripts                    | for scripts                    | `CRIMSON_PYTHON` |
+| SciPy    | DOP853 option for scenes   | no, scenes default to built-in RK4 |              |
+| ngspice  | circuits                   | for circuits                   | `NGSPICE_PATH`   |
+
+On Debian or Ubuntu: `sudo apt install python3 python3-scipy ngspice`.
+Cancel stops the solver's whole process group.
+
+## Projects
+
+A project is a plain folder. `crimson.json` names it; the rest is yours.
+
+```
+my-project/
+  crimson.json            {"format": "crimson-project/1", "name": "..."}
+  scripts/  *.py
+  scenes/   *.scene.json
+  circuits/ *.crimson-circuit.json, *.cir / *.sp netlists
+  data/     inputs
+  exports/  CSV files Crimson writes
+  runs/<id>/run.json      one folder per run, plus output.log
+```
+
+Opening a project never runs anything in it. Scripts run only when you press
+Run. Files are edited only inside the project folder, never through `..` or
+symlinks.
+
+## Projects from the old prototype
+
+Open the folder as usual. Crimson reads it without writing anything, shows its
+old runs (`runs/*/run.json`) in the history, opens `.cir` netlists and offers
+to convert them to Crimson circuits. The banner's Make project button adds
+`crimson.json` when you want to adopt the folder. Old 2D physics scenes open
+as JSON text; the planar-body solver was not carried over.
+
+The Electron and React prototype is kept on `main` at commit `cf604ce`. Its
+docs are in `docs/prototype/`, and the product plan is in `crimson-plan.md`.
+
+## Not here yet
+
+CAD, FEM, the experiment lab and extra kernels are deferred rather than shipped
+as empty tabs.
