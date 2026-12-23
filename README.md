@@ -68,3 +68,8 @@ kernels are not integrated yet. User reports of X11/UI freezes are being tracked
 notes in the architecture/feature docs. No GitHub remote is configured; the
 local repository is initialized on `main`, and the separate `website/` tree is
 intentionally ignored.
+
+## License
+
+Crimson is licensed under the [GNU Affero General Public License v3.0](LICENSE)
+(AGPL-3.0).
