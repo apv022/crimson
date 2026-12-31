@@ -1,0 +1,22 @@
+{
+  "format": "crimson-study/1",
+  "title": "Uncertainty of a value read off the calibration line",
+  "description": "An instrument reads 500. Which reference value does that mean, and how well is it known? Uses the coefficients, their standard uncertainties and their correlation from the calibration line.",
+  "operation": "data.uncertainty",
+  "params": {
+    "expression": "x = (reading - b0)/b1",
+    "quantities": [
+      {"name": "reading", "value": 500, "uncertainty": 0.884796396144373},
+      {"name": "b0", "value": -0.262323073774029, "uncertainty": 0.232818234301152},
+      {"name": "b1", "value": 1.00211681802045, "uncertainty": 0.000429796848199937}
+    ],
+    "correlations": [{"a": "b0", "b": "b1", "r": -0.7738280820878581}]
+  },
+  "checks": [
+    {"metric": "value", "op": "within", "value": 499.205595672942, "tolerance": "1e-9 %", "source": "(500 - b0)/b1"},
+    {"metric": "standard_uncertainty", "op": "within", "value": 0.8957641045, "tolerance": "1e-6 %", "source": "inverse regression formula s/b1 sqrt(1 + 1/n + (x - mean x)^2/Sxx)"},
+    {"metric": "mc_standard_uncertainty", "op": "within", "value": 0.8957641045, "tolerance": "1 %", "source": "the same, by 200000 Monte Carlo samples (statistical error about 0.2 %)"},
+    {"metric": "gum_valid", "op": "==", "value": 1, "tolerance": "0", "source": "GUM Supplement 1, clause 8"}
+  ],
+  "assumptions": ["The new reading scatters like the calibration readings."]
+}

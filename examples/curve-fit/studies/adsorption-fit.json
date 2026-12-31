@@ -1,0 +1,17 @@
+{
+  "format": "crimson-study/1",
+  "title": "Nonlinear fit (NIST Misra1a)",
+  "operation": "data.fit",
+  "params": {
+    "file": "data/misra1a.csv", "x": "pressure", "y": "volume",
+    "model": "b1*(1 - exp(-b2*x))",
+    "parameters": [{"name": "b1", "start": 500}, {"name": "b2", "start": 0.0001}]
+  },
+  "checks": [
+    {"metric": "b1", "op": "within", "value": 238.94212918, "tolerance": "1e-6 %", "source": "NIST StRD Misra1a, certified b1"},
+    {"metric": "b1_se", "op": "within", "value": 2.7070075241, "tolerance": "1e-5 %", "source": "NIST StRD Misra1a, certified standard deviation of b1"},
+    {"metric": "b2", "op": "within", "value": 0.00055015643181, "tolerance": "1e-6 %", "source": "NIST StRD Misra1a, certified b2"},
+    {"metric": "b2_se", "op": "within", "value": 7.2668688436e-06, "tolerance": "1e-5 %", "source": "NIST StRD Misra1a, certified standard deviation of b2"},
+    {"metric": "residual_std", "op": "within", "value": 0.1018787633, "tolerance": "1e-6 %", "source": "NIST StRD Misra1a, certified residual standard deviation"}
+  ]
+}

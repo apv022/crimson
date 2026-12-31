@@ -1,0 +1,14 @@
+{
+  "format": "crimson-study/1",
+  "title": "Displacements from K u = f",
+  "description": "Stiffness matrix and loads from files. x_1 to x_5 are the displacements in metres.",
+  "operation": "math.linear",
+  "params": {"a_file": "models/stiffness.csv", "b_file": "data/loads.csv"},
+  "checks": [
+    {"metric": "x_1", "op": "within", "value": 0.0125, "tolerance": "1e-9 %", "source": "u_i = (F/k) i (6 - i)/2 with F = 10 N, k = 2000 N/m"},
+    {"metric": "x_3", "op": "within", "value": 0.0225, "tolerance": "1e-9 %", "source": "the same formula, middle mass"},
+    {"metric": "condition_number", "op": "within", "value": 13.928203230275509, "tolerance": "1e-9 %", "source": "cot^2(pi/12) for this tridiagonal matrix"},
+    {"metric": "relative_residual", "op": "<=", "value": 1e-14, "source": "backward stability of Cholesky factorisation in double precision"}
+  ],
+  "assumptions": ["Linear springs, small displacements, SI units."]
+}
