@@ -17,8 +17,9 @@ import (
 )
 
 // Dim is the exponent of each base dimension:
-// length, mass, time, current, temperature, amount, luminous intensity, angle.
-type Dim [8]int8
+// length, mass, time, current, temperature, amount, luminous intensity, angle
+// and level (decibel), which never mixes with a plain ratio.
+type Dim [9]int8
 
 const (
 	dL = iota
@@ -29,9 +30,10 @@ const (
 	dN
 	dJ
 	dA
+	dB
 )
 
-var baseSymbols = [8]string{"m", "kg", "s", "A", "K", "mol", "cd", "rad"}
+var baseSymbols = [9]string{"m", "kg", "s", "A", "K", "mol", "cd", "rad", "dB"}
 
 // Unit is a parsed unit expression. A value v in this unit equals
 // v*Factor + Offset in coherent SI.
@@ -49,7 +51,7 @@ type def struct {
 	prefixed bool // accepts SI prefixes
 }
 
-func dim(l, m, t, i, th, n, j, a int8) Dim { return Dim{l, m, t, i, th, n, j, a} }
+func dim(l, m, t, i, th, n, j, a int8) Dim { return Dim{l, m, t, i, th, n, j, a, 0} }
 
 var (
 	none     = Dim{}
@@ -66,6 +68,7 @@ var (
 
 var table = map[string]def{
 	"1": {none, 1, 0, false}, "%": {none, 0.01, 0, false}, "ppm": {none, 1e-6, 0, false},
+	"dB": {Dim{dB: 1}, 1, 0, false},
 
 	"m": {length, 1, 0, true}, "in": {length, 0.0254, 0, false}, "ft": {length, 0.3048, 0, false},
 	"yd": {length, 0.9144, 0, false}, "mi": {length, 1609.344, 0, false}, "mil": {length, 2.54e-5, 0, false},
