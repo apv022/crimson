@@ -315,8 +315,14 @@ func TestMeasureRejectsBadFiles(t *testing.T) {
 	b.fails("cad.measure", map[string]any{"file": "models/junk.step"}, "could not be read as STEP")
 	b.fails("cad.measure", map[string]any{"file": "models/empty.step"}, "could not be read as STEP")
 	b.fails("cad.measure", map[string]any{"file": "models/x.FCStd"}, "expected a .step or .stp file")
-	b.fails("cad.measure", map[string]any{"file": ".home/.local/share/FreeCAD/v26-3/Mod/x/Init.py"}, "expected a .step")
-	b.fails("cad.measure", map[string]any{"file": ".home/part.step"}, "hidden folders")
+	// The job manager refuses the folders Crimson uses inside a run before a
+	// run is created.
+	for _, file := range []string{".home/.local/share/FreeCAD/v26-3/Mod/x/Init.py", ".home/part.step"} {
+		_, err := b.m.Submit(jobs.Request{Project: b.p, Operation: "cad.measure", Params: map[string]any{"file": file}, Actor: jobs.Actor{Kind: "person", Via: "test"}})
+		if err == nil || !strings.Contains(err.Error(), "reserved folder") {
+			t.Errorf("%s: %v", file, err)
+		}
+	}
 	b.fails("cad.measure", map[string]any{"file": "part.step"}, "a run writes a file of this name")
 }
 

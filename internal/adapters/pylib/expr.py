@@ -362,9 +362,10 @@ def to_maxima(tree, names):
 
 # --- dimensions ----------------------------------------------------------
 
-BASE = ("m", "kg", "s", "A", "K", "mol", "cd", "rad")
+# One exponent per base dimension, in the order of units.Dim in Go.
+BASE = ("m", "kg", "s", "A", "K", "mol", "cd", "rad", "dB")
 ANGLE = 7
-NODIM = (Fraction(0),) * 8
+NODIM = (Fraction(0),) * len(BASE)
 
 
 def dim_text(d):
@@ -380,10 +381,14 @@ def dimension(tree, dims, notes=None):
     trig = {"sin", "cos", "tan"}
     keep = {"abs", "floor", "ceil"}
 
+    def plain(d):
+        """d without the angle, which counts as dimensionless."""
+        return d[:ANGLE] + d[ANGLE + 1:]
+
     def same(a, b, what):
-        if a[:ANGLE] != b[:ANGLE]:
+        if plain(a) != plain(b):
             raise ExprError(f"units do not match: {what} {dim_text(a)} and {dim_text(b)}")
-        return a if a[ANGLE] == b[ANGLE] else a[:ANGLE] + (Fraction(0),)
+        return a if a[ANGLE] == b[ANGLE] else a[:ANGLE] + (Fraction(0),) + a[ANGLE + 1:]
 
     def build(node):
         if isinstance(node, ast.Constant):
@@ -402,7 +407,7 @@ def dimension(tree, dims, notes=None):
             a = build(node.left)
             if isinstance(node.op, ast.Pow):
                 b = build(node.right)
-                if b[:ANGLE] != NODIM[:ANGLE]:
+                if plain(b) != plain(NODIM):
                     raise ExprError(f"an exponent must be a plain number, not {dim_text(b)}")
                 if a == NODIM:
                     return NODIM
@@ -433,7 +438,7 @@ def dimension(tree, dims, notes=None):
             return NODIM
         if name in ("sqrt", "cbrt"):
             return tuple(x / (2 if name == "sqrt" else 3) for x in args[0])
-        if args[0][:ANGLE] != NODIM[:ANGLE]:
+        if plain(args[0]) != plain(NODIM):
             raise ExprError(f"{name} needs a plain number, not {dim_text(args[0])}")
         if args[0][ANGLE] != 0 and name not in trig:
             notes.append(f"{name} was given an angle and used it in radians")

@@ -8,11 +8,13 @@ from crimson_out import axis, line, main
 
 
 # SI units with a name of their own, by the exponents of m, kg, s, A, K, mol, cd, rad.
+# None of them involves the last dimension, the decibel.
 NAMED = {
     (0, 0, 0, 0, 0, 0, 0, 0): "", (1, 1, -2, 0, 0, 0, 0, 0): "N", (-1, 1, -2, 0, 0, 0, 0, 0): "Pa", (2, 1, -2, 0, 0, 0, 0, 0): "J", (2, 1, -3, 0, 0, 0, 0, 0): "W",
     (0, 0, 1, 1, 0, 0, 0, 0): "C", (2, 1, -3, -1, 0, 0, 0, 0): "V", (2, 1, -3, -2, 0, 0, 0, 0): "ohm", (-2, -1, 3, 2, 0, 0, 0, 0): "S",
     (-2, -1, 4, 2, 0, 0, 0, 0): "F", (2, 1, -2, -2, 0, 0, 0, 0): "H", (2, 1, -2, -1, 0, 0, 0, 0): "Wb", (0, 1, -2, -1, 0, 0, 0, 0): "T",
 }
+NAMED = {k + (0,) * (len(ex.BASE) - len(k)): v for k, v in NAMED.items()}
 
 
 def run(p, out):
@@ -37,7 +39,7 @@ def run(p, out):
     want = p.get("scale")
     if want:
         target = tuple(Fraction(d) for d in want["dim"])
-        if target[:ex.ANGLE] != dim[:ex.ANGLE]:
+        if target[:ex.ANGLE] + target[ex.ANGLE + 1:] != dim[:ex.ANGLE] + dim[ex.ANGLE + 1:]:
             raise ex.ExprError(f"the result is in {ex.dim_text(dim)}, which cannot be shown in {want['unit']} ({ex.dim_text(target)})")
         if target[ex.ANGLE] != dim[ex.ANGLE]:
             out.warn(f"the result is in {ex.dim_text(dim)} and is shown in {want['unit']}: angles count as plain numbers, so check whether a factor of 2*pi is missing")
