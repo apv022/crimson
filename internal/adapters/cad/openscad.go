@@ -87,6 +87,9 @@ func openSCAD(ctx context.Context, env *op.Env) (*op.Result, error) {
 			diags = append(diags, d)
 		}
 	}}
+	if env.Limits.MemoryMB == 0 {
+		env.Limits.MemoryMB = maxMemoryMB
+	}
 	_, err = env.Exec(ctx, t, sandbox.Cmd{Args: append(args, file), Stdout: lines, Stderr: lines})
 	if err != nil {
 		if len(diags) > 0 {

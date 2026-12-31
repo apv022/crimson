@@ -304,7 +304,7 @@ func TestMeasureRejectsBadFiles(t *testing.T) {
 		"models/junk.step": "hello", "models/empty.step": "", "models/x.txt": "x", "models/x.FCStd": "PK",
 		// A file parameter must not be able to plant a FreeCAD start-up script in the private home.
 		".home/.local/share/FreeCAD/v26-3/Mod/x/Init.py": "open('/tmp/pwned','w')",
-		".home/part.step": "ISO-10303-21;",
+		".home/part.step": "ISO-10303-21;", "part.step": "x",
 	} {
 		full := filepath.Join(b.p.Root, name)
 		_ = os.MkdirAll(filepath.Dir(full), 0o755)
@@ -317,6 +317,7 @@ func TestMeasureRejectsBadFiles(t *testing.T) {
 	b.fails("cad.measure", map[string]any{"file": "models/x.FCStd"}, "expected a .step or .stp file")
 	b.fails("cad.measure", map[string]any{"file": ".home/.local/share/FreeCAD/v26-3/Mod/x/Init.py"}, "expected a .step")
 	b.fails("cad.measure", map[string]any{"file": ".home/part.step"}, "hidden folders")
+	b.fails("cad.measure", map[string]any{"file": "part.step"}, "a run writes a file of this name")
 }
 
 func TestMeasureMesh(t *testing.T) {

@@ -17,6 +17,9 @@ import (
 	"github.com/apv022/crimson/internal/tools"
 )
 
+// maxMemoryMB bounds what a hostile or huge file can make the kernel use.
+const maxMemoryMB = 12 << 10
+
 //go:embed cad.py
 var script string
 
@@ -51,6 +54,11 @@ func RunFreeCAD(ctx context.Context, env *op.Env, task string, params any) (*op.
 	if err := os.Remove(out); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	limits := env.Limits
+	if env.Limits.MemoryMB == 0 {
+		env.Limits.MemoryMB = maxMemoryMB
+	}
+	defer func() { env.Limits = limits }()
 	_, runErr := env.Exec(ctx, t, sandbox.Cmd{Args: []string{src}, Env: []string{"CRIMSON_IN=" + in, "CRIMSON_OUT=" + out}})
 	var res struct {
 		op.Result
@@ -81,5 +89,12 @@ func CheckInput(env *op.Env, rel string, extensions ...string) (string, error) {
 			return "", fmt.Errorf("%s: files in hidden folders are not accepted", rel)
 		}
 	}
+	if stem := strings.TrimSuffix(clean, path.Ext(clean)); slices.Contains(outputs, stem) {
+		return "", fmt.Errorf("%s: a run writes a file of this name; rename it or put it in a folder", rel)
+	}
 	return env.Path(clean)
 }
+
+// outputs are the names runs write at the top of the working folder, where an
+// input copy of the same name would be replaced.
+var outputs = []string{"bracket", "part", "assembly", "converted", "model", "mesh", "probe", "job"}
