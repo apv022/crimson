@@ -1,0 +1,27 @@
+{
+  "format": "crimson-study/1",
+  "title": "Convection schemes at Re 1000",
+  "description": "First-order upwind smears the vortex; compare ghia_u_rms.",
+  "operation": "cfd.cavity",
+  "params": {
+    "re": 1000,
+    "cells": 64,
+    "vtk": false
+  },
+  "sweep": {
+    "param": "scheme",
+    "values": [
+      "upwind",
+      "linearUpwind",
+      "linear"
+    ]
+  },
+  "checks": [
+    {
+      "metric": "converged",
+      "op": "==",
+      "value": 1,
+      "source": "solver settings of this study"
+    }
+  ]
+}

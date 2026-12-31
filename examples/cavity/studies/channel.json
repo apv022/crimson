@@ -1,0 +1,42 @@
+{
+  "format": "crimson-study/1",
+  "title": "Water between plates 1 mm apart",
+  "operation": "cfd.channel",
+  "params": {
+    "height": "1 mm",
+    "speed": "20 mm/s",
+    "viscosity": "1e-6 m^2/s",
+    "density": "1000 kg/m^3",
+    "length_ratio": 10,
+    "cells": 20
+  },
+  "checks": [
+    {
+      "metric": "converged",
+      "op": "==",
+      "value": 1,
+      "source": "solver settings of this study"
+    },
+    {
+      "metric": "pressure_gradient",
+      "op": "within",
+      "value": "240 Pa/m",
+      "tolerance": "1 %",
+      "source": "exact solution, 12 mu U / H^2"
+    },
+    {
+      "metric": "friction",
+      "op": "within",
+      "value": 96,
+      "tolerance": "1 %",
+      "source": "exact solution, f Re = 96 on the hydraulic diameter 2 H"
+    },
+    {
+      "metric": "peak_ratio",
+      "op": "within",
+      "value": 1.5,
+      "tolerance": "1 %",
+      "source": "exact solution, u_max = 1.5 U"
+    }
+  ]
+}

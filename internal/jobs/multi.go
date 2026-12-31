@@ -123,7 +123,7 @@ func (m *Manager) coordinate(ctx context.Context, l *live, req Request, values [
 	var parentChecks []checks.Check
 	if result != nil {
 		for _, c := range req.Checks {
-			if _, ok := result.Metrics[c.Metric]; ok {
+			if _, ok := result.Metrics[c.Metric]; ok || parentMetric(req, c.Metric) {
 				parentChecks = append(parentChecks, c)
 			}
 		}
@@ -150,10 +150,26 @@ func (m *Manager) coordinate(ctx context.Context, l *live, req Request, values [
 	m.publish(l)
 }
 
+// parentMetric says whether a sweep or search reports the metric itself.
+func parentMetric(req Request, name string) bool {
+	switch name {
+	case "runs":
+		return req.Sweep != nil
+	case "relative_change", "convergence_order", "extrapolated", "discretization_error":
+		return req.Convergence != nil
+	case "best_value", "evaluations":
+		return req.Optimize != nil
+	}
+	return req.Optimize != nil && name == "best_"+shortParam(req.Optimize.Param)
+}
+
 func (m *Manager) child(l *live, req Request, params map[string]any, point SweepPoint) (*Record, error) {
 	c := req
 	c.Params, c.Sweep, c.Optimize, c.Convergence = params, nil, nil, nil
 	c.parent, c.point = l.rec.ID, &point
+	// A check on what only the sweep can report is judged there; on a child it
+	// would always be unknown.
+	c.Checks = slices.DeleteFunc(slices.Clone(req.Checks), func(k checks.Check) bool { return parentMetric(req, k.Metric) })
 	c.Title = fmt.Sprintf("%s (%s = %v)", l.rec.Title, shortParam(point.Param), point.Value)
 	r, err := m.Submit(c)
 	if err != nil {

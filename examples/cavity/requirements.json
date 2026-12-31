@@ -1,0 +1,23 @@
+{
+  "format": "crimson-requirements/1",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The method must reproduce the cavity benchmark at Re 1000 to 1 % of the lid speed on the vertical centreline.",
+      "study": "re-1000",
+      "metric": "ghia_u_max",
+      "op": "<=",
+      "value": 0.01,
+      "source": "Ghia, Ghia and Shin, J. Comput. Phys. 48 (1982) 387-411, Table I"
+    },
+    {
+      "id": "R2",
+      "text": "The estimated discretization error on the finest grid must stay below 1 %.",
+      "study": "grid-convergence",
+      "metric": "discretization_error",
+      "op": "<=",
+      "value": 0.01,
+      "source": "accuracy wanted from this example"
+    }
+  ]
+}

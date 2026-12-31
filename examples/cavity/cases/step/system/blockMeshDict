@@ -1,0 +1,47 @@
+// Laminar flow over a backward-facing step: gap 1 m before the step, 2 m after it.
+FoamFile
+{
+    version 2.0;
+    format ascii;
+    class dictionary;
+    object blockMeshDict;
+}
+
+convertToMeters 1;
+
+vertices
+(
+    (-2 0 0) (0 0 0) (12 0 0)
+    (-2 1 0) (0 1 0) (12 1 0)
+    (0 -1 0) (12 -1 0)
+    (-2 0 0.1) (0 0 0.1) (12 0 0.1)
+    (-2 1 0.1) (0 1 0.1) (12 1 0.1)
+    (0 -1 0.1) (12 -1 0.1)
+);
+
+blocks
+(
+    hex (0 1 4 3 8 9 12 11) (20 16 1) simpleGrading (1 1 1)
+    hex (1 2 5 4 9 10 13 12) (80 16 1) simpleGrading (2 1 1)
+    hex (6 7 2 1 14 15 10 9) (80 16 1) simpleGrading (2 1 1)
+);
+
+edges ( );
+
+boundary
+(
+    inlet { type patch; faces ( (0 8 11 3) ); }
+    outlet { type patch; faces ( (2 5 13 10) (7 2 10 15) ); }
+    walls
+    {
+        type wall;
+        faces ( (0 1 9 8) (1 6 14 9) (6 7 15 14) (3 11 12 4) (4 12 13 5) );
+    }
+    frontAndBack
+    {
+        type empty;
+        faces ( (0 3 4 1) (1 4 5 2) (6 1 2 7) (8 9 12 11) (9 10 13 12) (14 15 10 9) );
+    }
+);
+
+mergePatchPairs ( );

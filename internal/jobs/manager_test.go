@@ -190,7 +190,8 @@ func waitFile(t *testing.T, path string) {
 func TestSweepConvergence(t *testing.T) {
 	m, p := newManager(t)
 	r, err := m.Submit(Request{Project: p, Operation: "test.area", Params: map[string]any{"n": 10.0}, Actor: person,
-		Sweep: &study.Sweep{Param: "n", Values: []any{8.0, 16.0, 32.0, 64.0}}, Convergence: &study.Convergence{Metric: "area", Size: "n"}})
+		Sweep: &study.Sweep{Param: "n", Values: []any{8.0, 16.0, 32.0, 64.0}}, Convergence: &study.Convergence{Metric: "area", Size: "n"},
+		Checks: []checks.Check{{Metric: "extrapolated", Op: "within", Value: "0.33333333 m^2"}, {Metric: "area", Op: "within", Value: "0.3333 m^2", Tolerance: "3 %"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,8 +204,11 @@ func TestSweepConvergence(t *testing.T) {
 	if math.Abs(order-2) > 0.01 || math.Abs(exact-1.0/3) > 1e-9 {
 		t.Fatalf("order %g exact %g %v", order, exact, r.Warnings)
 	}
+	if r.Check != checks.Pass || len(r.Checks) != 1 {
+		t.Fatalf("a check on a sweep metric: %s %+v", r.Check, r.Checks)
+	}
 	child, err := m.Get(p, r.Children[0])
-	if err != nil || child.Parent != r.ID || child.Point.Index != 0 {
+	if err != nil || len(child.Checks) != 1 || child.Parent != r.ID || child.Point.Index != 0 {
 		t.Fatal(child, err)
 	}
 }
