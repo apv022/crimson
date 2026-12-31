@@ -34,7 +34,25 @@ which the Sol proxy refuses):
 | `POST api/v1/terminal/{id}/input` `{data}` | base64 bytes |
 | `POST api/v1/terminal/{id}/resize` `{cols,rows}` | |
 | `POST api/v1/terminal/{id}/close` | |
-| `POST api/v1/lsp/open` `{project,language}` | `{"id"}` |
-| `GET api/v1/lsp/{id}/stream` | events `message` (one JSON-RPC message) |
+| `POST api/v1/lsp/open` `{project,language,trust?}` | `{"id","root"}`; languages `c`, `cpp`, `go`, `python`, `rust` |
+| `GET api/v1/lsp/{id}/stream` | events `message` (one JSON-RPC message), `exit` (`{"code","reason"?}`) |
 | `POST api/v1/lsp/{id}/send` | body: one JSON-RPC message |
 | `POST api/v1/lsp/{id}/close` | |
+
+Both streams resume with `Last-Event-ID`. Successful POSTs answer `{}`; an
+ended session answers `not_found`.
+
+Terminal: at most 8 at once, the last 256 KiB of output are kept, input is at
+most 256 KiB per request, and a terminal nobody watches or types into is
+closed after 30 minutes. From another device, or through Sol, it is `forbidden`
+until the owner sets `remoteTerminal`. Without bubblewrap it is `unavailable`,
+unless isolation is switched off.
+
+Language servers: `root` is the project's file URI, and every file the editor
+names must be under it (`forbidden` otherwise). Crimson fills in the workspace
+fields of `initialize`. The editor answers the server's own requests, such as
+`workspace/configuration`. `rust` answers `forbidden` until sent with
+`"trust": true`, because rust-analyzer runs the project's build scripts; ask
+the owner first. An `exit` with a `reason` means messages were lost and the
+server must be opened again. At most 6 run at once; one without a listener
+stops after 10 minutes.
