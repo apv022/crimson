@@ -53,9 +53,9 @@ func init() {
 		},
 		Setup: setup, Check: usable,
 	})
-	op.Register(op.Func{S: cavitySpec, F: runCavity})
-	op.Register(op.Func{S: channelSpec, F: runChannel})
-	op.Register(op.Func{S: caseSpec, F: runCase})
+	op.Register(op.Func{S: cavitySpec, F: plainPath(runCavity)})
+	op.Register(op.Func{S: channelSpec, F: plainPath(runChannel)})
+	op.Register(op.Func{S: caseSpec, F: plainPath(runCase)})
 }
 
 const domain = "cfd"
