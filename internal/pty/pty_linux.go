@@ -1,4 +1,6 @@
-package terminal
+// Package pty opens pseudo-terminals: for shells, and as pretend serial
+// devices in tests.
+package pty
 
 import (
 	"errors"
@@ -21,9 +23,9 @@ func ioctl(fd, req, arg uintptr) error {
 	return nil
 }
 
-// openPTY returns both ends of a new pseudo-terminal. The controller is
+// Open returns both ends of a new pseudo-terminal. The controller is
 // non-blocking, so reads end when it is closed and writes can time out.
-func openPTY() (controller, tty *os.File, err error) {
+func Open() (controller, tty *os.File, err error) {
 	fd, err := syscall.Open("/dev/ptmx", syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, nil, err
@@ -42,7 +44,8 @@ func openPTY() (controller, tty *os.File, err error) {
 	return os.NewFile(uintptr(fd), "/dev/ptmx"), tty, nil
 }
 
-func resize(f *os.File, cols, rows int) error {
+// Resize tells the programs on f how large their window is.
+func Resize(f *os.File, cols, rows int) error {
 	size := [4]uint16{uint16(rows), uint16(cols)}
 	c, err := f.SyscallConn()
 	if err != nil {
@@ -55,7 +58,7 @@ func resize(f *os.File, cols, rows int) error {
 	return ierr
 }
 
-// ttyAttr makes the process a session leader on its standard input.
-func ttyAttr() *syscall.SysProcAttr {
+// Attr makes the process a session leader on its standard input.
+func Attr() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0, Pdeathsig: syscall.SIGKILL}
 }

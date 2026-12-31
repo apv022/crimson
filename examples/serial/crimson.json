@@ -1,0 +1,6 @@
+{
+  "format": "crimson-project/2",
+  "name": "Simulated serial sensor",
+  "description": "Firmware for a temperature sensor on an Arduino Uno, compiled with avr-gcc and run on a simulated board that prints readings over its serial port.",
+  "example": {"domain": "embedded", "needs": ["avr-gcc", "simavr", "gcc"]}
+}

@@ -28,6 +28,7 @@ import (
 
 	"github.com/apv022/crimson/internal/actions"
 	"github.com/apv022/crimson/internal/project"
+	"github.com/apv022/crimson/internal/pty"
 	"github.com/apv022/crimson/internal/safepath"
 	"github.com/apv022/crimson/internal/sandbox"
 	"github.com/apv022/crimson/internal/webio"
@@ -263,29 +264,29 @@ func (s *Service) start(p *project.Project, cols, rows int) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	pty, tty, err := openPTY()
+	control, tty, err := pty.Open()
 	if err != nil {
 		return nil, err
 	}
 	defer tty.Close()
-	if err := resize(pty, cols, rows); err != nil {
-		pty.Close()
+	if err := pty.Resize(control, cols, rows); err != nil {
+		control.Close()
 		return nil, err
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
-	cmd.SysProcAttr = ttyAttr()
+	cmd.SysProcAttr = pty.Attr()
 	exit, err := sandbox.StartInteractive(cmd)
 	if err != nil {
-		pty.Close()
+		control.Close()
 		return nil, err
 	}
-	t := &session{id: webio.NewID(), project: p.ID, cmd: cmd, pty: pty, buf: newRing(s.lim.Buffer), exited: make(chan struct{}), active: time.Now()}
+	t := &session{id: webio.NewID(), project: p.ID, cmd: cmd, pty: control, buf: newRing(s.lim.Buffer), exited: make(chan struct{}), active: time.Now()}
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
 		b := make([]byte, 32<<10)
 		for {
-			n, err := pty.Read(b)
+			n, err := control.Read(b)
 			if n > 0 {
 				t.buf.write(b[:n])
 			}
@@ -300,7 +301,7 @@ func (s *Service) start(p *project.Project, cols, rows int) (*session, error) {
 		case <-drained:
 		case <-time.After(time.Second):
 		}
-		pty.Close()
+		control.Close()
 		close(t.exited)
 		t.buf.close()
 		// Leave the last output readable for a moment, then forget it.
@@ -448,7 +449,7 @@ func (s *Service) resize(w http.ResponseWriter, r *http.Request, t *session) {
 		in.Cols, in.Rows, err = size(in.Cols, in.Rows)
 	}
 	if err == nil {
-		if e := resize(t.pty, in.Cols, in.Rows); e != nil {
+		if e := pty.Resize(t.pty, in.Cols, in.Rows); e != nil {
 			err = actions.Errorf("not_found", "that terminal has ended")
 		}
 	}

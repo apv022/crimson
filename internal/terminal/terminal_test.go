@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -85,13 +86,16 @@ func TestShellIsIsolated(t *testing.T) {
 		t.Fatal(err)
 	}
 	x := open(s)
+	n := 0
 	run := func(cmd, want string) {
 		t.Helper()
-		x.typ(cmd + "; echo \"<$?>\"\n")
+		n++
+		x.typ(cmd + "; echo done-$((" + strconv.Itoa(n) + "))\n")
+		x.until(`done-` + strconv.Itoa(n) + `\r`)
 		x.until(want)
 	}
 	run("cat hello.txt", `from the project`)
-	run("echo made > new.txt", `<0>`)
+	run("echo made > new.txt", ``)
 	if s.Read("new.txt") != "made\n" {
 		t.Fatal("the project is not writable")
 	}

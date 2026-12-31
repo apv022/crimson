@@ -1,0 +1,11 @@
+{
+  "format": "crimson-study/1",
+  "title": "Size of the firmware by optimization level",
+  "operation": "avr.build",
+  "params": {"dir": "firmware"},
+  "sweep": {"param": "optimize", "values": ["Os", "O1", "O2", "O3"]},
+  "checks": [
+    {"metric": "flash_percent", "op": "<", "value": "50 %", "source": "Room for the bootloader and later features on the 32 KiB ATmega328P"},
+    {"metric": "ram_percent", "op": "<", "value": "50 %", "source": "Half of the 2 KiB stays free for the stack"}
+  ]
+}

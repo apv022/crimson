@@ -58,11 +58,23 @@ type Cmd struct {
 	Stdin    io.Reader
 	ReadOnly []string // extra paths the process may read (tool prefixes)
 	Writable []string // extra writable paths
-	Devices  []string // device nodes the process may use (hardware operations only)
+	Devices  []Device // device nodes the process may use (hardware operations only)
 	Network  bool     // allow network access
 	Stdout   io.Writer
 	Stderr   io.Writer
 	PathDirs []string // prepended to PATH
+}
+
+// Device gives a process one device node under the name As. Without isolation
+// the process sees the real name; see DeviceName.
+type Device struct{ Path, As string }
+
+// DeviceName is the name under which a process started now will see d.
+func (r *Runner) DeviceName(d Device) string {
+	if how, err := r.Isolated(); err == nil && how != "none" {
+		return d.As
+	}
+	return d.Path
 }
 
 // Result reports how a process ended.
@@ -224,8 +236,8 @@ func (r *Runner) Start(ctx context.Context, c Cmd, lim Limits, onLine func(strea
 			for _, p := range c.Writable {
 				args = append(args, "--bind", p, p)
 			}
-			for _, p := range c.Devices {
-				args = append(args, "--dev-bind", p, p)
+			for _, d := range c.Devices {
+				args = append(args, "--dev-bind", d.Path, d.As)
 			}
 			args = append(args, "--bind", c.Dir, c.Dir, "--chdir", c.Dir, "--")
 			argv = append(args, argv...)
