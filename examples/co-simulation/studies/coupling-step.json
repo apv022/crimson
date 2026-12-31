@@ -1,0 +1,42 @@
+{
+  "format": "crimson-study/1",
+  "title": "Effect of the communication step",
+  "operation": "systems.co-simulation",
+  "params": {
+    "components": [
+      {
+        "name": "motor",
+        "file": "models/motor.mo",
+        "model": "Motor"
+      },
+      {
+        "name": "winding",
+        "file": "models/winding.mo",
+        "model": "Winding"
+      }
+    ],
+    "connections": [
+      {
+        "from": "motor.loss",
+        "to": "winding.loss"
+      },
+      {
+        "from": "winding.temperature",
+        "to": "motor.temperature"
+      }
+    ],
+    "stop": "10 s",
+    "step": "20 ms"
+  },
+  "sweep": {
+    "param": "step",
+    "values": [
+      "40 ms",
+      "20 ms",
+      "10 ms"
+    ]
+  },
+  "convergence": {
+    "metric": "final_winding_temperature"
+  }
+}

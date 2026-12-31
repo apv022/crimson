@@ -1,0 +1,11 @@
+{
+  "format": "crimson-project/2",
+  "name": "Heat conduction",
+  "description": "A slab and a plate checked against analytical solutions and the NAFEMS T4 benchmark, with a mesh convergence study.",
+  "example": {
+    "domain": "physics",
+    "needs": [
+      "python:numpy,scipy"
+    ]
+  }
+}

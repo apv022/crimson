@@ -1,0 +1,36 @@
+{
+  "format": "crimson-study/1",
+  "title": "Slab with internal heating",
+  "operation": "physics.heat-1d",
+  "params": {
+    "length": "0.1 m",
+    "conductivity": 20,
+    "source": "4 MW/m^3",
+    "left": {
+      "type": "temperature",
+      "temperature": "100 degC"
+    },
+    "right": {
+      "type": "temperature",
+      "temperature": "100 degC"
+    },
+    "probe": "50 mm",
+    "cells": 200
+  },
+  "checks": [
+    {
+      "metric": "probe_temperature",
+      "op": "within",
+      "value": "350 degC",
+      "tolerance": "0.05 K",
+      "source": "T_wall + q L^2 / (8 k)"
+    },
+    {
+      "metric": "heat_in_left",
+      "op": "within",
+      "value": "-200 kW/m^2",
+      "tolerance": "0.1 %",
+      "source": "half of the generated heat, q L / 2, leaves through each face"
+    }
+  ]
+}

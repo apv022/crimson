@@ -1,0 +1,61 @@
+{
+  "format": "crimson-study/1",
+  "title": "Double pendulum from rigid rods",
+  "operation": "physics.linkage",
+  "params": {
+    "points": [
+      {
+        "name": "pivot",
+        "fixed": true,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "name": "upper",
+        "mass": "1 kg",
+        "x": 0.8,
+        "y": 0.6
+      },
+      {
+        "name": "lower",
+        "mass": "1 kg",
+        "x": 1.8,
+        "y": 0.6
+      }
+    ],
+    "rods": [
+      {
+        "a": "pivot",
+        "b": "upper"
+      },
+      {
+        "a": "upper",
+        "b": "lower"
+      }
+    ],
+    "duration": "10 s"
+  },
+  "assumptions": [
+    "The motion is chaotic, so only conserved quantities are checked, not the final position."
+  ],
+  "checks": [
+    {
+      "metric": "energy_drift",
+      "op": "<=",
+      "value": 1e-06,
+      "source": "gravity and rigid rods conserve energy"
+    },
+    {
+      "metric": "constraint_error",
+      "op": "<=",
+      "value": 1e-06,
+      "source": "the rods keep their length"
+    },
+    {
+      "metric": "degrees_of_freedom",
+      "op": "==",
+      "value": 2,
+      "source": "four coordinates minus two rods"
+    }
+  ]
+}

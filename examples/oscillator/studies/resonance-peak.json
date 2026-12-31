@@ -1,0 +1,39 @@
+{
+  "format": "crimson-study/1",
+  "title": "Amplitude at the resonance peak",
+  "operation": "physics.mass-spring",
+  "params": {
+    "masses": [
+      {
+        "name": "mass",
+        "mass": "1 kg",
+        "x0": 0
+      }
+    ],
+    "springs": [
+      {
+        "name": "spring",
+        "a": "wall",
+        "b": "mass",
+        "k": "40 N/m",
+        "c": "2 N*s/m"
+      }
+    ],
+    "duration": "20 s",
+    "dt": "10 ms",
+    "drive": {
+      "target": "mass",
+      "amplitude": "5 N",
+      "frequency": "0.981097 Hz"
+    }
+  },
+  "checks": [
+    {
+      "metric": "amplitude_mass",
+      "op": "within",
+      "value": "0.400320 m",
+      "tolerance": "0.01 %",
+      "source": "F / (2 z k sqrt(1 - z^2)) at the frequency f0 sqrt(1 - 2 z^2)"
+    }
+  ]
+}

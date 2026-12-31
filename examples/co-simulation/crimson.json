@@ -1,0 +1,12 @@
+{
+  "format": "crimson-project/2",
+  "name": "Motor heating co-simulation",
+  "description": "A DC motor and its warming winding, solved as one Modelica model and as two coupled FMUs.",
+  "example": {
+    "domain": "systems",
+    "needs": [
+      "omc",
+      "python:fmpy"
+    ]
+  }
+}

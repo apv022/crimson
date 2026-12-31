@@ -1,0 +1,43 @@
+{
+  "format": "crimson-study/1",
+  "title": "NAFEMS T4: plate with convection",
+  "operation": "physics.heat-2d",
+  "params": {
+    "width": "0.6 m",
+    "height": "1 m",
+    "nx": 60,
+    "ny": 100,
+    "conductivity": 52,
+    "bottom": {
+      "type": "temperature",
+      "temperature": "100 degC"
+    },
+    "right": {
+      "type": "convection",
+      "h": 750,
+      "temperature": "0 degC"
+    },
+    "top": {
+      "type": "convection",
+      "h": 750,
+      "temperature": "0 degC"
+    },
+    "probe_x": "0.6 m",
+    "probe_y": "0.2 m"
+  },
+  "checks": [
+    {
+      "metric": "probe_temperature",
+      "op": "within",
+      "value": "18.25 degC",
+      "tolerance": "1 %",
+      "source": "NAFEMS benchmark T4, target temperature at point E"
+    },
+    {
+      "metric": "heat_balance_error",
+      "op": "<=",
+      "value": 1e-09,
+      "source": "in a steady state the heat flows add up to zero"
+    }
+  ]
+}
