@@ -616,6 +616,11 @@ func inputFiles(root, rel string) ([]string, error) {
 		return nil, err
 	}
 	clean, _ := safepath.Clean(rel)
+	// These hold Crimson's helper scripts and the solver's HOME in the run
+	// folder; an input there could be picked up as code (json.py, *.pth).
+	if top, _, _ := strings.Cut(clean, "/"); top == ".crimson" || top == ".home" || top == ".tmp" {
+		return nil, fmt.Errorf("%q is a reserved folder; keep inputs somewhere else in the project", top)
+	}
 	if !st.IsDir() {
 		return []string{clean}, nil
 	}

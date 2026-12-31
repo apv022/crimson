@@ -1,0 +1,17 @@
+{
+  "format": "crimson-study/1",
+  "title": "Natural frequencies of the chain",
+  "operation": "math.eigen",
+  "params": {
+    "a": "2*k -k 0 0 0; -k 2*k -k 0 0; 0 -k 2*k -k 0; 0 0 -k 2*k -k; 0 0 0 -k 2*k",
+    "b": "m 0 0 0 0; 0 m 0 0 0; 0 0 m 0 0; 0 0 0 m 0; 0 0 0 0 m",
+    "meaning": "omega_squared",
+    "constants": {"k": "2 kN/m", "m": "500 g"}
+  },
+  "checks": [
+    {"metric": "f_1", "op": "within", "value": "5.210463447 Hz", "tolerance": "0.00001 %", "source": "f_i = (1/pi) sqrt(k/m) sin(i pi/12)"},
+    {"metric": "f_5", "op": "within", "value": "19.445714315 Hz", "tolerance": "0.00001 %", "source": "the same formula with i = 5"},
+    {"metric": "max_residual", "op": "<=", "value": 1e-13, "source": "backward stability of the symmetric eigenvalue solver"}
+  ],
+  "assumptions": ["Undamped, equal masses and springs."]
+}

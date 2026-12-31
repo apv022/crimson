@@ -68,6 +68,21 @@ func (f Float) MarshalJSON() ([]byte, error) {
 	return strconv.AppendFloat(nil, v, 'g', -1, 64), nil
 }
 
+// UnmarshalJSON implements json.Unmarshaler. Without it null would read back
+// as 0, turning an undefined result into a plausible number.
+func (f *Float) UnmarshalJSON(data []byte) error {
+	var p *float64
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	if p == nil {
+		*f = Float(math.NaN())
+	} else {
+		*f = Float(*p)
+	}
+	return nil
+}
+
 // WriteFile writes v as indented JSON through a temporary file and a rename,
 // so a crash never leaves half a record.
 func WriteFile(path string, v any, mode os.FileMode) error {

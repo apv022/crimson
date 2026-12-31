@@ -1,0 +1,6 @@
+{
+  "format": "crimson-project/2",
+  "name": "Curve fit: calibration line and a nonlinear model",
+  "description": "Two data sets that NIST publishes with certified fits, and the uncertainty of a value read off the calibration line.",
+  "example": {"domain": "analysis", "needs": ["python:numpy,scipy"]}
+}

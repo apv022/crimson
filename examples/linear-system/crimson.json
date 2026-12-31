@@ -1,0 +1,6 @@
+{
+  "format": "crimson-project/2",
+  "name": "Linear system: loaded spring chain",
+  "description": "Five masses between six springs. Displacements from K u = f, natural frequencies from K and M, and an ill-conditioned system to compare with, all checked against closed formulas.",
+  "example": {"domain": "math", "needs": ["python:numpy,scipy"]}
+}
