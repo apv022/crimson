@@ -1,0 +1,34 @@
+{
+  "format": "crimson-study/1",
+  "title": "Flip of a body spun about its middle axis",
+  "operation": "physics.rotation-3d",
+  "params": {
+    "ix": "1 g*m^2",
+    "iy": "2 g*m^2",
+    "iz": "2.5 g*m^2",
+    "omega_x": 0.01,
+    "omega_y": "10 rad/s",
+    "omega_z": 0.01,
+    "duration": "20 s"
+  },
+  "checks": [
+    {
+      "metric": "half_period_error",
+      "op": "<=",
+      "value": 1e-06,
+      "source": "Jacobi's elliptic solution (Landau and Lifshitz, Mechanics, section 37)"
+    },
+    {
+      "metric": "momentum_drift",
+      "op": "<=",
+      "value": 1e-07,
+      "source": "torque-free motion conserves angular momentum"
+    },
+    {
+      "metric": "energy_balance_error",
+      "op": "<=",
+      "value": 1e-07,
+      "source": "torque-free motion conserves energy"
+    }
+  ]
+}

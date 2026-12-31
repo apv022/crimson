@@ -1,0 +1,33 @@
+{
+  "format": "crimson-study/1",
+  "title": "Slab with internal heating, refined",
+  "operation": "physics.heat-1d",
+  "params": {
+    "length": "0.1 m",
+    "conductivity": 20,
+    "source": "4 MW/m^3",
+    "left": {
+      "type": "temperature",
+      "temperature": "100 degC"
+    },
+    "right": {
+      "type": "temperature",
+      "temperature": "100 degC"
+    },
+    "probe": "50 mm",
+    "cells": 11
+  },
+  "sweep": {
+    "param": "cells",
+    "values": [
+      11,
+      21,
+      41,
+      81
+    ]
+  },
+  "convergence": {
+    "metric": "probe_temperature",
+    "size": "n"
+  }
+}

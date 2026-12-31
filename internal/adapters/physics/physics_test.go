@@ -12,6 +12,7 @@ import (
 
 	"github.com/apv022/crimson/internal/checks"
 	"github.com/apv022/crimson/internal/events"
+	"github.com/apv022/crimson/internal/examples"
 	"github.com/apv022/crimson/internal/jobs"
 	"github.com/apv022/crimson/internal/op"
 	"github.com/apv022/crimson/internal/project"
@@ -517,5 +518,46 @@ func TestMigrators(t *testing.T) {
 	}
 	if _, err := convertScene([]byte(`{"type":"mass-spring","duration":1,"dt":0.01,"masses":[{"name":"m","mass":0}]}`)); err == nil {
 		t.Error("an invalid scene must be reported")
+	}
+}
+
+// TestExamples runs every study of an example project; each must pass its
+// own checks.
+func TestExamples(t *testing.T) {
+	needScipy(t)
+	for _, id := range []string{"oscillator", "heat-conduction"} {
+		b := newBench(t)
+		if err := os.RemoveAll(b.p.Root); err != nil {
+			t.Fatal(err)
+		}
+		if err := examples.Copy(id, b.p.Root); err != nil {
+			t.Fatal(err)
+		}
+		list, err := study.List(b.p)
+		if err != nil || len(list) == 0 {
+			t.Fatal(list, err)
+		}
+		for _, item := range list {
+			s, err := study.Load(b.p, item.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := b.m.Submit(jobs.FromStudy(b.p, s, jobs.Actor{Kind: "person", Via: "test"}))
+			if err != nil {
+				t.Fatalf("%s: %v", item.ID, err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			r, err = b.m.Wait(ctx, b.p, r.ID)
+			cancel()
+			if err != nil || r.Status != jobs.Succeeded || (len(s.Checks) > 0) != (r.Check == checks.Pass) {
+				t.Errorf("%s/%s: %s, checks %q, %+v %+v %v", id, item.ID, r.Status, r.Check, r.Error, r.Checks, err)
+			}
+			if s.Convergence != nil {
+				t.Logf("%s/%s: order %v, extrapolated %v", id, item.ID, r.Metrics["convergence_order"].Value, r.Metrics["extrapolated"].Value)
+				if p := float64(r.Metrics["convergence_order"].Value); math.Abs(p-2) > 0.1 {
+					t.Errorf("%s/%s: order %g, want 2", id, item.ID, p)
+				}
+			}
+		}
 	}
 }

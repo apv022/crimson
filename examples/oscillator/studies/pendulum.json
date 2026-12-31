@@ -1,0 +1,32 @@
+{
+  "format": "crimson-study/1",
+  "title": "Pendulum released from 90 degrees",
+  "operation": "physics.pendulum",
+  "params": {
+    "length": "1 m",
+    "angle": "90 deg",
+    "duration": "60 s"
+  },
+  "checks": [
+    {
+      "metric": "period",
+      "op": "within",
+      "value": "2.367842 s",
+      "tolerance": "0.0001 %",
+      "source": "4 sqrt(L/g) K(k = sin(45 deg)), with K = 1.8540746773"
+    },
+    {
+      "metric": "period_ratio",
+      "op": "within",
+      "value": "1.1803406",
+      "tolerance": "0.0001 %",
+      "source": "2 K / pi"
+    },
+    {
+      "metric": "energy_balance_error",
+      "op": "<=",
+      "value": 1e-08,
+      "source": "no energy is lost without damping"
+    }
+  ]
+}

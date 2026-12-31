@@ -12,11 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/apv022/crimson/internal/checks"
 	"github.com/apv022/crimson/internal/events"
+	"github.com/apv022/crimson/internal/examples"
 	"github.com/apv022/crimson/internal/jobs"
 	"github.com/apv022/crimson/internal/op"
 	"github.com/apv022/crimson/internal/project"
 	"github.com/apv022/crimson/internal/sandbox"
+	"github.com/apv022/crimson/internal/study"
 	"github.com/apv022/crimson/internal/tools"
 	"github.com/apv022/crimson/internal/units"
 )
@@ -170,7 +173,7 @@ func TestModelicaCancel(t *testing.T) {
 	if err := b.p.WriteBytes("models/slow.mo", []byte("model Slow\n  Real x(start=0);\nequation\n  der(x) = sin(1e7*time);\nend Slow;\n")); err != nil {
 		t.Fatal(err)
 	}
-	r, err := b.m.Submit(jobs.Request{Project: b.p, Operation: "systems.modelica", Params: map[string]any{"file": "models/slow.mo", "model": "Slow", "stop": 1e6}})
+	r, err := b.m.Submit(jobs.Request{Project: b.p, Operation: "systems.modelica", Params: map[string]any{"file": "models/slow.mo", "model": "Slow", "stop": 1e6, "solver": "dassl"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,6 +367,48 @@ func TestDisplayUnit(t *testing.T) {
 		}
 		if _, err := units.ParseUnit(got); got != "" && err != nil {
 			t.Errorf("%q: %v", got, err)
+		}
+	}
+}
+
+// TestExamples runs every study of an example project; each must pass its
+// own checks.
+func TestExamples(t *testing.T) {
+	needOMC(t)
+	needFMPy(t)
+	for _, id := range []string{"co-simulation"} {
+		b := newBench(t)
+		if err := os.RemoveAll(b.p.Root); err != nil {
+			t.Fatal(err)
+		}
+		if err := examples.Copy(id, b.p.Root); err != nil {
+			t.Fatal(err)
+		}
+		list, err := study.List(b.p)
+		if err != nil || len(list) == 0 {
+			t.Fatal(list, err)
+		}
+		for _, item := range list {
+			s, err := study.Load(b.p, item.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := b.m.Submit(jobs.FromStudy(b.p, s, jobs.Actor{Kind: "person", Via: "test"}))
+			if err != nil {
+				t.Fatalf("%s: %v", item.ID, err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			r, err = b.m.Wait(ctx, b.p, r.ID)
+			cancel()
+			if err != nil || r.Status != jobs.Succeeded || (len(s.Checks) > 0) != (r.Check == checks.Pass) {
+				t.Errorf("%s/%s: %s, checks %q, %+v %+v %v", id, item.ID, r.Status, r.Check, r.Error, r.Checks, err)
+			}
+			if s.Convergence != nil {
+				t.Logf("%s/%s: order %v, extrapolated %v", id, item.ID, r.Metrics["convergence_order"].Value, r.Metrics["extrapolated"].Value)
+				if p := float64(r.Metrics["convergence_order"].Value); math.Abs(p-1) > 0.1 {
+					t.Errorf("%s/%s: order %g, want 1", id, item.ID, p)
+				}
+			}
 		}
 	}
 }

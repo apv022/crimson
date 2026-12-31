@@ -65,7 +65,7 @@ func motorThermal(ctx context.Context, env *op.Env) (*op.Result, error) {
 	if _, err := env.Write("motor_thermal.mo", src.Bytes()); err != nil {
 		return nil, err
 	}
-	res, err := simulate(ctx, env, omc, modelSource{file: "motor_thermal.mo", model: "MotorThermal"}, run{stop: env.Float("duration"), intervals: 2000, tolerance: 1e-9, solver: "dassl",
+	res, err := simulate(ctx, env, omc, modelSource{file: "motor_thermal.mo", model: "MotorThermal"}, run{stop: env.Float("duration"), intervals: 2000, tolerance: 1e-9, solver: "ida",
 		names: []string{"temperature", "speed", "current", "loss", "supplied", "residual"}})
 	if err != nil {
 		return res, err

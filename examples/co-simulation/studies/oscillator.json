@@ -1,0 +1,23 @@
+{
+  "format": "crimson-study/1",
+  "title": "Oscillator in Modelica",
+  "operation": "systems.modelica",
+  "params": {
+    "file": "models/oscillator.mo",
+    "model": "Oscillator",
+    "stop": "1.3 s",
+    "variables": [
+      "x",
+      "v"
+    ]
+  },
+  "checks": [
+    {
+      "metric": "final_x",
+      "op": "within",
+      "value": "-0.002912905 m",
+      "tolerance": "0.001 mm",
+      "source": "exp(-g t) (x0 cos(w t) + g x0 / w sin(w t)), the closed form"
+    }
+  ]
+}

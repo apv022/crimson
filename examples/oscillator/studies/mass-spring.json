@@ -1,0 +1,53 @@
+{
+  "format": "crimson-study/1",
+  "title": "Damped mass on a spring",
+  "operation": "physics.mass-spring",
+  "params": {
+    "masses": [
+      {
+        "name": "mass",
+        "mass": "1 kg",
+        "x0": "100 mm"
+      }
+    ],
+    "springs": [
+      {
+        "name": "spring",
+        "a": "wall",
+        "b": "mass",
+        "k": "40 N/m",
+        "c": "2 N*s/m"
+      }
+    ],
+    "duration": "6 s",
+    "dt": "5 ms"
+  },
+  "checks": [
+    {
+      "metric": "frequency_1",
+      "op": "within",
+      "value": "1.006584 Hz",
+      "tolerance": "0.001 %",
+      "source": "sqrt(k/m) / (2 pi)"
+    },
+    {
+      "metric": "damping_ratio",
+      "op": "within",
+      "value": 0.1581139,
+      "tolerance": "0.001 %",
+      "source": "c / (2 sqrt(k m))"
+    },
+    {
+      "metric": "closed_form_error",
+      "op": "<=",
+      "value": 1e-06,
+      "source": "exp(-g t) (x0 cos(w t) + g x0 / w sin(w t)), compared at every sample"
+    },
+    {
+      "metric": "energy_balance_error",
+      "op": "<=",
+      "value": 1e-06,
+      "source": "stored energy plus damper losses must stay constant"
+    }
+  ]
+}

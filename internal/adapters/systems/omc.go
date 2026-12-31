@@ -40,7 +40,7 @@ func init() {
 			schema.F("stop", schema.Qty("Stop time", "s").With("1 s")),
 			schema.F("intervals", schema.Int("Output intervals").Range(1, 100_000).With(500.0)),
 			schema.F("tolerance", schema.Num("Relative tolerance").Range(1e-14, 1e-1).With(1e-8)),
-			schema.F("solver", schema.Pick("Integrator", "dassl", "ida", "cvode", "euler", "rungekutta", "trapezoid").Adv()),
+			schema.F("solver", schema.Pick("Integrator", "ida", "dassl", "cvode", "euler", "rungekutta", "trapezoid").Adv()),
 			schema.F("set", overrides("Parameters and start values to change")),
 			schema.F("variables", schema.ArrayOf("Variables to plot and report", schema.Str("Name")).With([]any{}).Doc("Empty: the first eight that change.")),
 		)...),

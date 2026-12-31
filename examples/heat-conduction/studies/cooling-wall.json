@@ -1,0 +1,36 @@
+{
+  "format": "crimson-study/1",
+  "title": "Wall cooled by convection",
+  "operation": "physics.heat-1d",
+  "params": {
+    "mode": "transient",
+    "length": "0.1 m",
+    "conductivity": 10,
+    "density": 1000,
+    "heat_capacity": 1000,
+    "initial": "100 degC",
+    "duration": "1000 s",
+    "dt": "10 s",
+    "cells": 200,
+    "right": {
+      "type": "convection",
+      "temperature": "0 degC",
+      "h": 100
+    }
+  },
+  "checks": [
+    {
+      "metric": "probe_temperature",
+      "op": "within",
+      "value": "53.39 degC",
+      "tolerance": "0.1 %",
+      "source": "one-term solution for Bi = 1 and Fo = 1: 1.1191 exp(-0.8603^2)"
+    },
+    {
+      "metric": "relative_error",
+      "op": "<=",
+      "value": 1e-05,
+      "source": "80-term series solution over the whole wall"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "format": "crimson-requirements/1",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The car body must bounce between 1 and 1.5 times a second.",
+      "study": "quarter-car",
+      "metric": "frequency_1",
+      "op": "between",
+      "value": [
+        "1 Hz",
+        "1.5 Hz"
+      ],
+      "source": "design choice of this example"
+    },
+    {
+      "id": "R2",
+      "text": "The driven mass must stay within 450 mm at resonance.",
+      "study": "resonance-peak",
+      "metric": "peak_mass",
+      "op": "<=",
+      "value": "450 mm",
+      "source": "design choice of this example"
+    }
+  ]
+}

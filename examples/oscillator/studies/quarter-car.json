@@ -1,0 +1,63 @@
+{
+  "format": "crimson-study/1",
+  "title": "Quarter-car suspension damping",
+  "operation": "physics.mass-spring",
+  "params": {
+    "masses": [
+      {
+        "name": "wheel",
+        "mass": "40 kg"
+      },
+      {
+        "name": "body",
+        "mass": "250 kg",
+        "x0": "50 mm"
+      }
+    ],
+    "springs": [
+      {
+        "name": "tyre",
+        "a": "wall",
+        "b": "wheel",
+        "k": "160 kN/m"
+      },
+      {
+        "name": "suspension",
+        "a": "wheel",
+        "b": "body",
+        "k": "16 kN/m",
+        "c": "1000 N*s/m"
+      }
+    ],
+    "duration": "3 s",
+    "dt": "2 ms"
+  },
+  "sweep": {
+    "param": "springs[suspension].c",
+    "from": "300 N*s/m",
+    "to": "4000 N*s/m",
+    "steps": 5
+  },
+  "checks": [
+    {
+      "metric": "frequency_1",
+      "op": "within",
+      "value": "1.213174 Hz",
+      "tolerance": "0.01 %",
+      "source": "lower root of det(K - w^2 M) = 0"
+    },
+    {
+      "metric": "frequency_2",
+      "op": "within",
+      "value": "10.564216 Hz",
+      "tolerance": "0.01 %",
+      "source": "upper root of det(K - w^2 M) = 0"
+    },
+    {
+      "metric": "energy_balance_error",
+      "op": "<=",
+      "value": 1e-06,
+      "source": "stored energy plus damper losses must stay constant"
+    }
+  ]
+}

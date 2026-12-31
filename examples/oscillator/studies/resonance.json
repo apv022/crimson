@@ -1,0 +1,52 @@
+{
+  "format": "crimson-study/1",
+  "title": "Resonance curve of the driven mass",
+  "operation": "physics.mass-spring",
+  "params": {
+    "masses": [
+      {
+        "name": "mass",
+        "mass": "1 kg",
+        "x0": 0
+      }
+    ],
+    "springs": [
+      {
+        "name": "spring",
+        "a": "wall",
+        "b": "mass",
+        "k": "40 N/m",
+        "c": "2 N*s/m"
+      }
+    ],
+    "duration": "20 s",
+    "dt": "10 ms",
+    "drive": {
+      "target": "mass",
+      "amplitude": "5 N",
+      "frequency": "1 Hz"
+    }
+  },
+  "sweep": {
+    "param": "drive.frequency",
+    "values": [
+      "0.4 Hz",
+      "0.6 Hz",
+      "0.8 Hz",
+      "0.9 Hz",
+      "0.981097 Hz",
+      "1.1 Hz",
+      "1.2 Hz",
+      "1.4 Hz",
+      "1.8 Hz"
+    ]
+  },
+  "checks": [
+    {
+      "metric": "amplitude_mass",
+      "op": "<=",
+      "value": "0.4006 m",
+      "source": "no amplitude may exceed the resonance peak F / (2 z k sqrt(1 - z^2)) = 0.4003 m"
+    }
+  ]
+}
