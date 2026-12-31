@@ -1,0 +1,21 @@
+{
+  "format": "crimson-study/1",
+  "title": "2. Mesh convergence",
+  "description": "The same beam with three element sizes. The strain energy (half the load times the tip deflection) rises towards the exact value as the mesh gets finer.",
+  "operation": "fem.static",
+  "params": {
+    "geometry": { "shape": "box", "length": "100 mm", "width": "10 mm", "height": "10 mm" },
+    "material": { "name": "steel_s235" },
+    "supports": [ { "name": "clamp", "on": "side", "side": "x_min" } ],
+    "loads": [ { "name": "tip_load", "kind": "force", "on": "side", "side": "x_max", "force": [0, 0, "-100 N"] } ],
+    "probes": [ { "name": "tip", "point": ["100 mm", "5 mm", "5 mm"] } ],
+    "stress_exclusion": "10 mm"
+  },
+  "sweep": { "param": "mesh.size", "values": ["10 mm", "5 mm", "2.5 mm"] },
+  "convergence": { "metric": "strain_energy", "size": "h" },
+  "checks": [
+    { "name": "Extrapolated strain energy", "metric": "extrapolated", "op": "within", "value": "9.59667 mJ", "tolerance": "1 %", "source": "F/2 times the Timoshenko deflection of study 1" },
+    { "name": "Discretization error", "metric": "discretization_error", "op": "<=", "value": 0.005, "source": "Goal of this study" },
+    { "name": "Balance", "metric": "balance_error", "op": "<=", "value": 0.001, "source": "Equilibrium" }
+  ]
+}

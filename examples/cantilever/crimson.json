@@ -1,0 +1,6 @@
+{
+  "format": "crimson-project/2",
+  "name": "Cantilever beam",
+  "description": "Tip deflection and bending stress of a clamped steel beam against beam theory, with a mesh convergence study.",
+  "example": { "domain": "fem", "needs": ["gmsh", "calculix"] }
+}

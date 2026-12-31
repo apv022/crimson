@@ -1,0 +1,24 @@
+{
+  "format": "crimson-study/1",
+  "title": "1. Deflection and stress",
+  "description": "A 100 x 10 x 10 mm steel beam, clamped at x = 0, with 100 N down at the free end.",
+  "operation": "fem.static",
+  "params": {
+    "geometry": { "shape": "box", "length": "100 mm", "width": "10 mm", "height": "10 mm" },
+    "material": { "name": "steel_s235" },
+    "supports": [ { "name": "clamp", "on": "side", "side": "x_min" } ],
+    "loads": [ { "name": "tip_load", "kind": "force", "on": "side", "side": "x_max", "force": [0, 0, "-100 N"] } ],
+    "mesh": { "size": "2.5 mm" },
+    "probes": [
+      { "name": "tip", "point": ["100 mm", "5 mm", "5 mm"] },
+      { "name": "middle", "point": ["50 mm", "5 mm", "10 mm"] }
+    ],
+    "stress_exclusion": "10 mm"
+  },
+  "checks": [
+    { "name": "Tip deflection (Euler-Bernoulli)", "metric": "tip_uz", "op": "within", "value": "-0.190476 mm", "tolerance": "2 %", "source": "F L^3/(3 E I), I = b h^3/12" },
+    { "name": "Tip deflection (Timoshenko)", "metric": "tip_uz", "op": "within", "value": "-0.191933 mm", "tolerance": "1 %", "source": "Euler-Bernoulli plus F L/(k G A), k = 10(1+nu)/(12+11 nu) (Cowper 1966)" },
+    { "name": "Bending stress at mid-length", "metric": "middle_sxx", "op": "within", "value": "30 MPa", "tolerance": "1 %", "source": "M c/I with M = F L/2" },
+    { "name": "Support force", "metric": "reaction_z", "op": "within", "value": "100 N", "tolerance": "0.1 %", "source": "Equilibrium" }
+  ]
+}
