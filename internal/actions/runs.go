@@ -214,16 +214,18 @@ func startRun(c *Call) (any, error) {
 	if wait, _ := c.Args["wait"].(float64); wait > 0 {
 		ctx, cancel := context.WithTimeout(c.Ctx, time.Duration(min(wait, 55)*float64(time.Second)))
 		defer cancel()
-		return c.Core.Jobs.Wait(ctx, p, rec.ID)
+		if rec, err = c.Core.Jobs.Wait(ctx, p, rec.ID); err != nil {
+			return nil, err
+		}
 	}
-	return rec, nil
+	return runResult(c, rec), nil
 }
 
 var waitField = schema.F("wait", schema.Num("Wait").Doc("Seconds to wait for the run to finish (at most 55)").Range(0, 55))
 
 func init() {
 	register(&Action{Name: "validate", Summary: "Check a study or operation without running it: resolved SI parameters, inputs, number of runs and missing tools.",
-		Params: runRequest(),
+		Params: runRequest(fullField),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -237,17 +239,20 @@ func init() {
 			if err != nil {
 				return nil, Errorf("bad_request", "%v", err)
 			}
+			if !wantsFull(c) {
+				return briefPlan(plan), nil
+			}
 			return plan, nil
 		}})
 
 	register(&Action{Name: "run", Effect: Write, Summary: "Run a study or an operation as a job. Returns the run at once, or its result with wait.",
-		Params: runRequest(waitField), Risk: riskOfRun, Run: startRun})
+		Params: runRequest(waitField, fullField), Risk: riskOfRun, Run: startRun})
 
 	register(&Action{Name: "retry", Effect: Write, Summary: "Run a finished job again with the project's current files.",
-		Params: schema.Obj(projectParam, runParam, waitField), Risk: riskOfRun, Run: startRun})
+		Params: schema.Obj(projectParam, runParam, waitField, fullField), Risk: riskOfRun, Run: startRun})
 
 	register(&Action{Name: "rerun", Effect: Write, Summary: "Reproduce a run from its saved input snapshot and parameters.",
-		Params: schema.Obj(projectParam, runParam, waitField), Risk: riskOfRun, Run: startRun})
+		Params: schema.Obj(projectParam, runParam, waitField, fullField), Risk: riskOfRun, Run: startRun})
 
 	register(&Action{Name: "jobs", Summary: "Jobs that are queued or running, across projects.", Quiet: true,
 		Run: func(c *Call) (any, error) { return c.Core.Jobs.ActiveRuns(), nil }})
@@ -273,8 +278,8 @@ func init() {
 			return list, nil
 		}})
 
-	register(&Action{Name: "get_run", Summary: "Everything recorded about a run: status, provenance, metrics, checks, views and files.", Quiet: true,
-		Params: schema.Obj(projectParam, runParam, waitField),
+	register(&Action{Name: "get_run", Summary: "A run: status, metrics, checks, views and files, with provenance when full.", Quiet: true,
+		Params: schema.Obj(projectParam, runParam, waitField, fullField),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -284,13 +289,17 @@ func init() {
 			if wait, _ := c.Args["wait"].(float64); wait > 0 {
 				ctx, cancel := context.WithTimeout(c.Ctx, time.Duration(wait*float64(time.Second)))
 				defer cancel()
-				return c.Core.Jobs.Wait(ctx, p, id)
+				r, err := c.Core.Jobs.Wait(ctx, p, id)
+				if err != nil {
+					return nil, Errorf("not_found", "%v", err)
+				}
+				return runResult(c, r), nil
 			}
 			r, err := c.Core.Jobs.Get(p, id)
 			if err != nil {
 				return nil, Errorf("not_found", "%v", err)
 			}
-			return r, nil
+			return runResult(c, r), nil
 		}})
 
 	register(&Action{Name: "run_log", Summary: "Solver output of a run from an offset; offset -1 reads the tail.", Quiet: true,

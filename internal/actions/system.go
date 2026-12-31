@@ -7,6 +7,7 @@ import (
 
 	"github.com/apv022/crimson/internal/kernel"
 	"github.com/apv022/crimson/internal/op"
+	"github.com/apv022/crimson/internal/sandbox"
 	"github.com/apv022/crimson/internal/schema"
 	"github.com/apv022/crimson/internal/workspace"
 )
@@ -78,8 +79,8 @@ func init() {
 			return map[string]any{"version": c.Core.Version, "operations": out, "kernels": c.Core.kernels()}, nil
 		}})
 
-	register(&Action{Name: "capability", Summary: "One operation: input schema, metrics, assumptions and tool status.", Quiet: true,
-		Params: schema.Obj(schema.R("operation", schema.Str("Operation")), schema.F("form", schema.Bool("Include the form description (units, ranges, order)"))),
+	register(&Action{Name: "capability", Summary: "One operation: its parameters, metrics and tool status.", Quiet: true,
+		Params: schema.Obj(schema.R("operation", schema.Str("Operation")), schema.F("form", schema.Bool("Include the form description (units, ranges, order)")), fullField),
 		Run: func(c *Call) (any, error) {
 			o, ok := op.Get(str(c.Args, "operation"))
 			if !ok {
@@ -90,6 +91,9 @@ func init() {
 					}
 				}
 				return nil, Errorf("not_found", "there is no operation %q %s", str(c.Args, "operation"), strings.Join(near, ", "))
+			}
+			if form, _ := c.Args["form"].(bool); !form && !wantsFull(c) {
+				return briefCapability(c.Core, o), nil
 			}
 			cp := c.Core.capability(o, true)
 			if form, _ := c.Args["form"].(bool); form {
@@ -110,6 +114,33 @@ func init() {
 			}
 			return map[string]any{"tools": c.Core.Tools.Statuses(), "sandbox": isolation,
 				"os": runtime.GOOS, "arch": runtime.GOARCH, "cpus": runtime.NumCPU(), "version": c.Core.Version}, nil
+		}})
+
+	register(&Action{Name: "settings", PersonOnly: true, Summary: "Settings of this Crimson.", Quiet: true,
+		Run: func(c *Call) (any, error) { return c.Core.Workspace.Settings(), nil }})
+
+	register(&Action{Name: "save_settings", PersonOnly: true, Effect: Write,
+		Summary: "Change settings. Isolation and the number of parallel jobs apply after a restart.",
+		Params: schema.Obj(
+			schema.F("remote_terminal", schema.Bool("Offer the terminal to the owner's other devices")),
+			schema.F("sandbox", schema.Pick("Isolation", sandbox.ModeAuto, sandbox.ModeRequired, sandbox.ModeOff)),
+			schema.F("concurrency", schema.Int("Jobs run at once").Range(1, 64)),
+		),
+		Run: func(c *Call) (any, error) {
+			s := c.Core.Workspace.Settings()
+			if v, ok := c.Args["remote_terminal"].(bool); ok {
+				s.RemoteTerminal = v
+			}
+			if v := str(c.Args, "sandbox"); v != "" {
+				s.Sandbox = v
+			}
+			if v, ok := c.Args["concurrency"].(float64); ok {
+				s.Concurrency = int(v)
+			}
+			if err := c.Core.Workspace.SetSettings(s); err != nil {
+				return nil, err
+			}
+			return s, nil
 		}})
 
 	register(&Action{Name: "activity", Summary: "Recent changes and who made them.", Quiet: true,

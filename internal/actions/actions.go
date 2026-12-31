@@ -223,9 +223,7 @@ func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw 
 		if err != nil {
 			act.Error = err.Error()
 		}
-		if r, ok := out.(*jobs.Record); ok {
-			act.Run = r.ID
-		}
+		act.Run = runOf(out)
 		c.Workspace.Record(act)
 		c.Hub.Publish(events.Event{Type: "activity", Project: act.Project, Run: act.Run, Data: act})
 	}
@@ -246,6 +244,11 @@ func (c *Core) gate(call *Call, raw map[string]any) (any, error) {
 	need := risk != op.Safe || a.Effect == Destructive
 	if !need {
 		return nil, nil
+	}
+	// An invalid request is returned to the agent at once, so the owner is
+	// only asked about calls that can run.
+	if err := c.check(call); err != nil {
+		return nil, err
 	}
 	ref := str(call.Args, "project")
 	var p *project.Project
@@ -305,8 +308,8 @@ func (c *Core) Decide(ctx context.Context, actor jobs.Actor, id string, approve 
 		if err != nil {
 			errText = err.Error()
 		} else {
+			run = runOf(out)
 			if r, ok := out.(*jobs.Record); ok {
-				run = r.ID
 				raw, _ = json.Marshal(r.Summary())
 			} else {
 				raw, _ = json.Marshal(out)
@@ -320,6 +323,17 @@ func (c *Core) Decide(ctx context.Context, actor jobs.Actor, id string, approve 
 	}
 	c.Hub.Publish(events.Event{Type: "approval", Project: ap.Project, Data: ap})
 	return ap, nil
+}
+
+// runOf is the id of the run a result describes, if it describes one.
+func runOf(out any) string {
+	switch r := out.(type) {
+	case *jobs.Record:
+		return r.ID
+	case *RunBrief:
+		return r.runID()
+	}
+	return ""
 }
 
 // projectID turns a project reference into its id when it names one.

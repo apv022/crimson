@@ -15,6 +15,26 @@ const (
 	previewFiles = 8
 )
 
+// check validates a call that would start a job, without starting it.
+func (c *Core) check(call *Call) error {
+	ref := str(call.Args, "project")
+	if ref == "" {
+		return nil
+	}
+	p, _, err := c.Workspace.Project(ref)
+	if err != nil {
+		return err
+	}
+	req, err := c.requestFor(call, p)
+	if err != nil || req == nil {
+		return err
+	}
+	if _, err := c.Jobs.Plan(*req); err != nil {
+		return Errorf("bad_request", "%v", err)
+	}
+	return nil
+}
+
 // reviewInputs hashes and previews what an approved run would execute, so
 // the approval is bound to exactly that content.
 func (c *Core) reviewInputs(p *project.Project, call *Call) (map[string]string, []workspace.Preview) {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"time"
@@ -30,7 +31,21 @@ type local struct {
 	actor jobs.Actor
 }
 
+// wantFull asks for complete records: this program reads them itself.
+func wantFull(name string, args map[string]any) map[string]any {
+	a, ok := actions.Get(name)
+	if !ok || a.Params.Properties["full"] == nil {
+		return args
+	}
+	out := map[string]any{"full": true}
+	maps.Copy(out, args)
+	return out
+}
+
 func (l *local) call(ctx context.Context, name string, args map[string]any) (json.RawMessage, error) {
+	if l.actor.Via == "cli" {
+		args = wantFull(name, args)
+	}
 	b, err := json.Marshal(args)
 	if err != nil {
 		return nil, err
@@ -64,6 +79,9 @@ type serverError struct{ code, msg string }
 func (e *serverError) Error() string { return e.msg }
 
 func (r *remote) call(ctx context.Context, name string, args map[string]any) (json.RawMessage, error) {
+	if r.via == "cli" {
+		args = wantFull(name, args)
+	}
 	b, err := json.Marshal(args)
 	if err != nil {
 		return nil, err

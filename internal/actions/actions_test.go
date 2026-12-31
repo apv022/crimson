@@ -90,27 +90,36 @@ func TestWorkflow(t *testing.T) {
 	if r1["status"] != "succeeded" || r1["check"] != "pass" {
 		t.Fatalf("run %v", r1)
 	}
-	if got := r1["metrics"].(map[string]any)["square"].(map[string]any)["value"].(float64); got < 0.0899 || got > 0.0901 {
+	whole := do(t, c, agent, "get_run", map[string]any{"project": id, "run": r1["run"], "full": true})
+	if got := whole["metrics"].(map[string]any)["square"].(map[string]any)["value"].(float64); got < 0.0899 || got > 0.0901 {
 		t.Fatalf("square = %v", got)
 	}
 	r2 := do(t, c, agent, "run", map[string]any{"project": id, "study": "sq", "params": map[string]any{"x": "0.4 m"}, "wait": 30})
 	if r2["check"] != "fail" {
 		t.Fatalf("expected a failed check: %v", r2["checks"])
 	}
+	// An agent's tool cuts long answers: it gets lines unless it asks for all.
+	short := do(t, c, agent, "get_run", map[string]any{"project": id, "run": r1["run"]})
+	if b, _ := json.Marshal(short); len(b) > 1500 || short["status"] != "succeeded" || !strings.Contains(string(b), "check pass") {
+		t.Fatalf("brief %s", b)
+	}
+	if full := do(t, c, agent, "get_run", map[string]any{"project": id, "run": r1["run"], "full": true}); full["metrics"] == nil {
+		t.Fatal(full)
+	}
 	st := do(t, c, agent, "requirements", map[string]any{"project": id})["list"].([]any)[0].(map[string]any)
 	if st["status"] != "fail" {
 		t.Fatalf("requirement %v", st)
 	}
-	cmp := do(t, c, agent, "compare", map[string]any{"project": id, "runs": []any{r1["id"], r2["id"]}})
+	cmp := do(t, c, agent, "compare", map[string]any{"project": id, "runs": []any{r1["run"], r2["run"]}})
 	if len(cmp["views"].([]any)) != 2 {
 		t.Fatalf("compare %v", cmp)
 	}
-	exp := do(t, c, agent, "export", map[string]any{"project": id, "run": r1["id"]})
+	exp := do(t, c, agent, "export", map[string]any{"project": id, "run": r1["run"]})
 	text := do(t, c, agent, "read_file", map[string]any{"project": id, "path": exp["path"]})["text"].(string)
 	if !strings.Contains(text, "t [s]") {
 		t.Fatalf("csv %q", text)
 	}
-	do(t, c, agent, "export", map[string]any{"project": id, "run": r1["id"], "format": "zip"})
+	do(t, c, agent, "export", map[string]any{"project": id, "run": r1["run"], "format": "zip"})
 	rep := do(t, c, agent, "report", map[string]any{"project": id, "title": "Area check", "notes": "A <b>note</b>"})
 	page := do(t, c, agent, "read_file", map[string]any{"project": id, "path": rep["html"]})["text"].(string)
 	if !strings.Contains(page, "<svg") || strings.Contains(page, "<b>note") || !strings.Contains(page, "Area stays small") {
@@ -142,6 +151,18 @@ func TestApprovals(t *testing.T) {
 		if _, err := tryDo(c, agent, name, map[string]any{"id": ap, "project": id, "path": "/", "agent_code": true}); Code(err) != "forbidden" {
 			t.Fatalf("%s for an agent: %v", name, err)
 		}
+	}
+	// A call that cannot run is refused at once, without bothering the owner.
+	bad := map[string]any{"project": id, "operation": "act.code", "params": map[string]any{"script": "scripts/a.py"}}
+	if _, err := tryDo(c, agent, "run", bad); err == nil || !strings.Contains(err.Error(), "unknown parameter") {
+		t.Fatalf("invalid call: %v", err)
+	}
+	// Agents cannot read or change settings.
+	if _, err := tryDo(c, agent, "save_settings", map[string]any{"remote_terminal": true}); Code(err) != "forbidden" {
+		t.Fatalf("settings: %v", err)
+	}
+	if s := do(t, c, person, "save_settings", map[string]any{"remote_terminal": true}); s["remoteTerminal"] != true {
+		t.Fatal(s)
 	}
 	// A changed file voids the approval.
 	do(t, c, agent, "write_file", map[string]any{"project": id, "path": "scripts/a.py", "text": "print(2)\n"})
