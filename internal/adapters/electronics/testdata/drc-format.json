@@ -1,0 +1,24 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-01-01T00:00:00+0000",
+    "kicad_version": "9.0.0",
+    "source": "x.kicad_pcb",
+    "violations": [
+        {
+            "type": "clearance", "severity": "error",
+            "description": "Clearance violation (netclass 'Default' clearance 0.2000 mm; actual 0.1000 mm)",
+            "items": [
+                {"uuid": "00000000-0000-0000-0000-000000000001", "description": "Track [VIN] on F.Cu, length 10.0000 mm", "pos": {"x": 10.0, "y": 5.0}},
+                {"uuid": "00000000-0000-0000-0000-000000000002", "description": "Pad 1 [MID] of R2 on F.Cu", "pos": {"x": 12.0, "y": 5.0}}
+            ]
+        },
+        {
+            "type": "silk_overlap", "severity": "warning", "description": "Silkscreen overlap", "excluded": true, "comment": "fine", "items": []
+        }
+    ],
+    "unconnected_items": [
+        {"type": "unconnected_items", "severity": "error", "description": "Missing connection between items", "items": []}
+    ],
+    "schematic_parity": []
+}

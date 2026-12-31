@@ -74,3 +74,17 @@ func TestFormat(t *testing.T) {
 		}
 	}
 }
+
+func TestDecibelsStayApart(t *testing.T) {
+	if v, err := Convert("-3 dB", "dB"); err != nil || v != -3 {
+		t.Fatal(v, err)
+	}
+	if v, err := Convert(-3.0, "dB"); err != nil || v != -3 {
+		t.Fatal(v, err)
+	}
+	for _, c := range [][2]string{{"3 dB", ""}, {"3 %", "dB"}} {
+		if v, err := Convert(c[0], c[1]); err == nil {
+			t.Fatalf("%v became %g", c, v)
+		}
+	}
+}
