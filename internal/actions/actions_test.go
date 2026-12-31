@@ -259,6 +259,18 @@ func TestGitAndMigrate(t *testing.T) {
 	}
 }
 
+func TestCapabilityForm(t *testing.T) {
+	c := newCore(t)
+	if got := do(t, c, agent, "capability", map[string]any{"operation": "act.safe"}); got["form"] != nil {
+		t.Fatal("the form description is only sent when asked for")
+	}
+	form := do(t, c, person, "capability", map[string]any{"operation": "act.safe", "form": true})["form"].(map[string]any)
+	x := form["properties"].(map[string]any)["x"].(map[string]any)
+	if x["unit"] != "m" || x["type"] != "quantity" || form["order"].([]any)[0] != "x" {
+		t.Fatalf("form %v", form)
+	}
+}
+
 func TestEveryActionHasSchema(t *testing.T) {
 	for _, a := range All() {
 		if a.Summary == "" {
