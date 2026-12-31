@@ -43,6 +43,7 @@ type projectInfo struct {
 func init() {
 	register(&Action{Name: "projects", Summary: "List the projects Crimson knows, and example projects that can be created.",
 		Run: func(c *Call) (any, error) {
+			c.Core.adoptHome()
 			list := []projectInfo{}
 			for _, e := range c.Core.Workspace.Projects() {
 				p, err := project.Open(e.Path)
@@ -279,6 +280,31 @@ func init() {
 			dry, _ := c.Args["dry_run"].(bool)
 			return Migrate(p, dry)
 		}})
+}
+
+// adoptHome registers projects found in the projects folder, so that the
+// desktop app, the server and the Sol app on one machine show the same ones.
+func (c *Core) adoptHome() {
+	entries, err := os.ReadDir(c.Workspace.ProjectHome)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		dir := filepath.Join(c.Workspace.ProjectHome, e.Name())
+		if !e.IsDir() {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(dir, project.ManifestName)); err != nil {
+			continue
+		}
+		real, err := project.Canonical(dir)
+		if err != nil {
+			continue
+		}
+		if _, _, err := c.Workspace.Project(project.IDFor(real)); err != nil {
+			_, _ = c.OpenProject(dir)
+		}
+	}
 }
 
 func renameManifest(p *project.Project, name string) error {

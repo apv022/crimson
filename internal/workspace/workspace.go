@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/apv022/crimson/internal/jsonx"
@@ -98,13 +99,48 @@ func Open(dir string) (*Workspace, error) {
 	if err := w.load(); err != nil {
 		return nil, err
 	}
-	if err := w.loadApprovals(); err != nil {
+	w.amu.Lock()
+	err := w.loadApprovals()
+	w.amu.Unlock()
+	if err != nil {
 		return nil, err
 	}
 	return w, nil
 }
 
 func (w *Workspace) file() string { return filepath.Join(w.Dir, "workspace.json") }
+
+// lock takes a lock shared with other Crimson processes using this folder.
+func (w *Workspace) lock(name string) (unlock func()) {
+	f, err := os.OpenFile(filepath.Join(w.Dir, name+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return func() {}
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return func() {}
+	}
+	return func() { f.Close() } // closing releases the lock
+}
+
+// change applies fn to the current state on disk and saves it. The caller
+// holds w.mu.
+func (w *Workspace) change(fn func() error) error {
+	defer w.lock("workspace")()
+	w.mtime = time.Time{}
+	if err := w.load(); err != nil {
+		return err
+	}
+	if err := fn(); err != nil {
+		if errors.Is(err, errUnchanged) {
+			return nil
+		}
+		return err
+	}
+	return w.save()
+}
+
+var errUnchanged = errors.New("unchanged")
 
 // load re-reads the state if another process changed it.
 func (w *Workspace) load() error {
@@ -148,9 +184,7 @@ func (w *Workspace) Settings() Settings {
 func (w *Workspace) SetSettings(s Settings) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	_ = w.load()
-	w.state.Settings = s
-	return w.save()
+	return w.change(func() error { w.state.Settings = s; return nil })
 }
 
 // Projects lists registered projects whose folders still exist.
@@ -194,30 +228,32 @@ func (w *Workspace) Register(dir string) (*project.Project, error) {
 	if !w.allowed(p.Root) {
 		return nil, fmt.Errorf("%s is outside the folders Crimson may open here (%s)", p.Root, strings.Join(w.Roots, ", "))
 	}
-	_ = w.load()
-	i := slices.IndexFunc(w.state.Projects, func(e Entry) bool { return e.ID == p.ID })
-	if i < 0 {
-		w.state.Projects = append(w.state.Projects, Entry{ID: p.ID, Path: p.Root, Name: p.Name, Added: time.Now().UTC()})
-		return p, w.save()
-	}
-	if w.state.Projects[i].Name != p.Name {
-		w.state.Projects[i].Name = p.Name
-		return p, w.save()
-	}
-	return p, nil
+	return p, w.change(func() error {
+		i := slices.IndexFunc(w.state.Projects, func(e Entry) bool { return e.ID == p.ID })
+		switch {
+		case i < 0:
+			w.state.Projects = append(w.state.Projects, Entry{ID: p.ID, Path: p.Root, Name: p.Name, Added: time.Now().UTC()})
+		case w.state.Projects[i].Name != p.Name:
+			w.state.Projects[i].Name = p.Name
+		default:
+			return errUnchanged
+		}
+		return nil
+	})
 }
 
 // Forget removes a project from the list; its files stay.
 func (w *Workspace) Forget(id string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	_ = w.load()
-	n := len(w.state.Projects)
-	w.state.Projects = slices.DeleteFunc(w.state.Projects, func(e Entry) bool { return e.ID == id })
-	if len(w.state.Projects) == n {
-		return fmt.Errorf("no project %q", id)
-	}
-	return w.save()
+	return w.change(func() error {
+		n := len(w.state.Projects)
+		w.state.Projects = slices.DeleteFunc(w.state.Projects, func(e Entry) bool { return e.ID == id })
+		if len(w.state.Projects) == n {
+			return fmt.Errorf("no project %q", id)
+		}
+		return nil
+	})
 }
 
 // Project opens a registered project by id, name or path.
@@ -253,13 +289,14 @@ func (w *Workspace) Project(ref string) (*project.Project, *Entry, error) {
 func (w *Workspace) SetAgentCode(id string, on bool) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	_ = w.load()
-	i := slices.IndexFunc(w.state.Projects, func(e Entry) bool { return e.ID == id })
-	if i < 0 {
-		return fmt.Errorf("no project %q", id)
-	}
-	w.state.Projects[i].AgentCode = on
-	return w.save()
+	return w.change(func() error {
+		i := slices.IndexFunc(w.state.Projects, func(e Entry) bool { return e.ID == id })
+		if i < 0 {
+			return fmt.Errorf("no project %q", id)
+		}
+		w.state.Projects[i].AgentCode = on
+		return nil
+	})
 }
 
 var agentName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
@@ -276,23 +313,25 @@ func (w *Workspace) NewToken(agent string) (string, error) {
 	secret := "crm_" + base64.RawURLEncoding.EncodeToString(b)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	_ = w.load()
-	w.state.Tokens = slices.DeleteFunc(w.state.Tokens, func(t token) bool { return t.Agent == agent })
-	w.state.Tokens = append(w.state.Tokens, token{Agent: agent, Hash: hash(secret), Created: time.Now().UTC()})
-	return secret, w.save()
+	return secret, w.change(func() error {
+		w.state.Tokens = slices.DeleteFunc(w.state.Tokens, func(t token) bool { return t.Agent == agent })
+		w.state.Tokens = append(w.state.Tokens, token{Agent: agent, Hash: hash(secret), Created: time.Now().UTC()})
+		return nil
+	})
 }
 
 // RevokeToken removes an agent's token.
 func (w *Workspace) RevokeToken(agent string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	_ = w.load()
-	n := len(w.state.Tokens)
-	w.state.Tokens = slices.DeleteFunc(w.state.Tokens, func(t token) bool { return t.Agent == agent })
-	if n == len(w.state.Tokens) {
-		return fmt.Errorf("no token for %q", agent)
-	}
-	return w.save()
+	return w.change(func() error {
+		n := len(w.state.Tokens)
+		w.state.Tokens = slices.DeleteFunc(w.state.Tokens, func(t token) bool { return t.Agent == agent })
+		if n == len(w.state.Tokens) {
+			return fmt.Errorf("no token for %q", agent)
+		}
+		return nil
+	})
 }
 
 // AgentFor returns the agent a token belongs to.

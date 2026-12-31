@@ -83,27 +83,37 @@ func Resolve(root, rel string, forWrite bool) (string, error) {
 	return cur, nil
 }
 
+// Open opens a regular file, refusing links and special files.
+func Open(path string) (*os.File, fs.FileInfo, error) {
+	st, err := os.Lstat(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, nil, fmt.Errorf("%s is not a regular file", filepath.Base(path))
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	after, err := f.Stat()
+	if err != nil || !os.SameFile(st, after) {
+		f.Close()
+		return nil, nil, fmt.Errorf("%s changed while opening", filepath.Base(path))
+	}
+	return f, after, nil
+}
+
 // ReadRegular reads a regular file of at most limit bytes without following a
 // final symbolic link.
 func ReadRegular(path string, limit int64) ([]byte, error) {
-	st, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !st.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", filepath.Base(path))
-	}
-	if limit > 0 && st.Size() > limit {
-		return nil, fmt.Errorf("%s is larger than %d bytes", filepath.Base(path), limit)
-	}
-	f, err := os.Open(path)
+	f, st, err := Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	after, err := f.Stat()
-	if err != nil || !os.SameFile(st, after) {
-		return nil, fmt.Errorf("%s changed while opening", filepath.Base(path))
+	if limit > 0 && st.Size() > limit {
+		return nil, fmt.Errorf("%s is larger than %d bytes", filepath.Base(path), limit)
 	}
 	if limit <= 0 {
 		return io.ReadAll(f)

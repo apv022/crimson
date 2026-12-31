@@ -1,0 +1,194 @@
+package server
+
+import (
+	"bufio"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/apv022/crimson/internal/actions"
+	"github.com/apv022/crimson/internal/jobs"
+	"github.com/apv022/crimson/internal/workspace"
+)
+
+func setup(t *testing.T) (*httptest.Server, *actions.Core, string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	w, err := workspace.Open(filepath.Join(dir, "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.ProjectHome = filepath.Join(dir, "projects")
+	core := actions.New(w, "test")
+	t.Cleanup(func() { core.Close(context.Background()) })
+	agent, err := w.NewToken("helper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := NewSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewUnstartedServer(nil)
+	auth := NewLocal(owner, Hosts(ts.Listener.Addr(), nil), w.AgentFor)
+	ts.Config.Handler = New(Options{Core: core, Auth: auth, Web: fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>x</title>")}}})
+	ts.Start()
+	t.Cleanup(ts.Close)
+	return ts, core, owner, agent
+}
+
+func req(t *testing.T, ts *httptest.Server, method, path, body string, h map[string]string) (*http.Response, string) {
+	t.Helper()
+	r, err := http.NewRequest(method, ts.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range h {
+		if k == "Host" {
+			r.Host = v
+			continue
+		}
+		r.Header.Set(k, v)
+	}
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := c.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res, string(b)
+}
+
+func TestSignIn(t *testing.T) {
+	ts, _, owner, agent := setup(t)
+	bearer := func(s string) map[string]string { return map[string]string{"Authorization": "Bearer " + s} }
+	post := "/api/v1/actions/projects"
+	for name, c := range map[string]struct {
+		headers map[string]string
+		code    int
+	}{
+		"none":         {nil, 401},
+		"wrong":        {bearer("crk_wrong"), 401},
+		"owner":        {bearer(owner), 200},
+		"agent":        {bearer(agent), 200},
+		"rebound host": {map[string]string{"Authorization": "Bearer " + owner, "Host": "evil.example"}, 421},
+		"cross origin": {map[string]string{"Authorization": "Bearer " + owner, "Origin": "http://evil.example"}, 403},
+		"cross site":   {map[string]string{"Authorization": "Bearer " + owner, "Sec-Fetch-Site": "cross-site"}, 403},
+		"form post":    {map[string]string{"Authorization": "Bearer " + owner, "Content-Type": "application/x-www-form-urlencoded"}, 400},
+	} {
+		res, body := req(t, ts, "POST", post, "{}", c.headers)
+		if res.StatusCode != c.code {
+			t.Errorf("%s: %d %s", name, res.StatusCode, body)
+		}
+	}
+	res, _ := req(t, ts, "GET", "/?token="+owner, "", nil)
+	cookie := res.Header.Get("Set-Cookie")
+	if res.StatusCode != 303 || !strings.Contains(cookie, "HttpOnly") || !strings.Contains(cookie, "SameSite=Strict") {
+		t.Fatal(res.StatusCode, cookie)
+	}
+	res, body := req(t, ts, "GET", "/api/v1/session", "", map[string]string{"Cookie": strings.Split(cookie, ";")[0]})
+	if res.StatusCode != 200 || !strings.Contains(body, `"person"`) {
+		t.Fatal(res.StatusCode, body)
+	}
+	if res, _ := req(t, ts, "GET", "/?token=nope", "", nil); res.StatusCode != 401 {
+		t.Fatal(res.StatusCode)
+	}
+	res, body = req(t, ts, "GET", "/", "", nil)
+	if res.StatusCode != 200 || !strings.Contains(res.Header.Get("Content-Security-Policy"), "default-src 'self'") || !strings.Contains(body, "doctype") {
+		t.Fatal(res.StatusCode, body)
+	}
+	// Agents are told to wait; only the owner decides.
+	do := func(who, name, args string) (int, string) {
+		res, body := req(t, ts, "POST", "/api/v1/actions/"+name, args, bearer(who))
+		return res.StatusCode, body
+	}
+	if code, body := do(owner, "project_create", `{"name":"P"}`); code != 200 {
+		t.Fatal(code, body)
+	}
+	if code, body := do(agent, "write_file", `{"project":"P","path":"n.svg","text":"<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"}`); code != 200 {
+		t.Fatal(code, body)
+	}
+	if code, body := do(agent, "delete_file", `{"project":"P","path":"n.svg"}`); code != 202 || !strings.Contains(body, "approval") {
+		t.Fatal(code, body)
+	}
+	if code, body := do(agent, "approvals", `{}`); code != 200 {
+		t.Fatal(code, body)
+	}
+	if code, _ := do(agent, "approve", `{"id":"ap-x"}`); code != 403 {
+		t.Fatal("agent approved", code)
+	}
+	// Project files are data: no script may run from them.
+	res, body = req(t, ts, "GET", "/api/v1/files/P/n.svg", "", bearer(owner))
+	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Security-Policy"), "sandbox") {
+		t.Fatal(res.StatusCode, res.Header)
+	}
+	for _, path := range []string{"/api/v1/files/P/..%2f..%2fstate%2fworkspace.json", "/api/v1/files/P/%2e%2e/%2e%2e/state/owner.key", "/api/v1/runs/P/x/../../crimson.json"} {
+		res, body := req(t, ts, "GET", path, "", bearer(owner))
+		if res.StatusCode == 200 || strings.Contains(body, "hash") {
+			t.Errorf("%s: %d %s", path, res.StatusCode, body)
+		}
+	}
+}
+
+func TestEventsResume(t *testing.T) {
+	ts, core, owner, _ := setup(t)
+	person := jobs.Actor{Kind: "person", ID: "owner", Via: "test"}
+	create := func(name string) {
+		if _, err := core.Dispatch(context.Background(), person, "project_create", []byte(`{"name":"`+name+`"}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// next connects and returns the first event after the given id.
+	next := func(last string, during func()) (id, data string) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		r, err := http.NewRequestWithContext(ctx, "GET", ts.URL+"/api/v1/events", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Authorization", "Bearer "+owner)
+		if last != "" {
+			r.Header.Set("Last-Event-ID", last)
+		}
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		sc := bufio.NewScanner(res.Body)
+		for sc.Scan() {
+			line := sc.Text()
+			if strings.HasPrefix(line, "retry:") && during != nil {
+				during()
+			}
+			if v, ok := strings.CutPrefix(line, "id: "); ok {
+				id = v
+			}
+			if v, ok := strings.CutPrefix(line, "data: "); ok {
+				return id, v
+			}
+		}
+		t.Fatal("no event", sc.Err())
+		return "", ""
+	}
+	id, data := next("", func() { create("first") })
+	if !strings.Contains(data, "first") {
+		t.Fatal(data)
+	}
+	// Events published while disconnected are replayed.
+	create("second")
+	if _, data = next(id, nil); !strings.Contains(data, "second") {
+		t.Fatal(data)
+	}
+	// An id from before this server started asks the client to reload.
+	if _, data = next("5", nil); !strings.Contains(data, `"reset"`) {
+		t.Fatal(data)
+	}
+}

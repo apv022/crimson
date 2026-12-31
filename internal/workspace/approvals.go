@@ -58,14 +58,19 @@ const maxApprovals = 200
 
 func (w *Workspace) approvalsFile() string { return filepath.Join(w.Dir, "approvals.json") }
 
+// loadApprovals reads the queue, which other processes may have changed. The
+// caller holds w.amu.
 func (w *Workspace) loadApprovals() error {
-	w.amu.Lock()
-	defer w.amu.Unlock()
-	err := jsonx.ReadFile(w.approvalsFile(), &w.approvals)
+	var list []*Approval
+	err := jsonx.ReadFile(w.approvalsFile(), &list)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	w.approvals = list
+	return nil
 }
 
 func (w *Workspace) saveApprovalsLocked() error {
@@ -90,6 +95,10 @@ func (w *Workspace) AddApproval(a Approval) (*Approval, error) {
 	a.ID, a.Status, a.Created = "ap-"+hex.EncodeToString(b), Pending, time.Now().UTC()
 	w.amu.Lock()
 	defer w.amu.Unlock()
+	defer w.lock("approvals")()
+	if err := w.loadApprovals(); err != nil {
+		return nil, err
+	}
 	w.expireLocked()
 	pending := 0
 	for _, x := range w.approvals {
@@ -108,6 +117,7 @@ func (w *Workspace) AddApproval(a Approval) (*Approval, error) {
 func (w *Workspace) Approvals(status string) []Approval {
 	w.amu.Lock()
 	defer w.amu.Unlock()
+	_ = w.loadApprovals()
 	w.expireLocked()
 	out := []Approval{}
 	for _, a := range slices.Backward(w.approvals) {
@@ -132,6 +142,10 @@ func (w *Workspace) Approval(id string) (Approval, error) {
 func (w *Workspace) Decide(id, status string) (Approval, error) {
 	w.amu.Lock()
 	defer w.amu.Unlock()
+	defer w.lock("approvals")()
+	if err := w.loadApprovals(); err != nil {
+		return Approval{}, err
+	}
 	w.expireLocked()
 	for _, a := range w.approvals {
 		if a.ID != id {
@@ -150,6 +164,8 @@ func (w *Workspace) Decide(id, status string) (Approval, error) {
 func (w *Workspace) Outcome(id, run string, result json.RawMessage, errText string) {
 	w.amu.Lock()
 	defer w.amu.Unlock()
+	defer w.lock("approvals")()
+	_ = w.loadApprovals()
 	for _, a := range w.approvals {
 		if a.ID == id {
 			a.Run, a.Result, a.Error = run, result, errText

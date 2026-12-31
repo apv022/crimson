@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/apv022/crimson/internal/events"
 	"github.com/apv022/crimson/internal/jobs"
@@ -218,7 +219,7 @@ func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw 
 	}
 	out, err := a.Run(call)
 	if !a.Quiet && (a.Effect != Read || !actor.IsPerson()) {
-		act := workspace.Activity{Actor: actor.String(), Action: name, Project: str(resolved, "project"), Summary: summarize(name, resolved)}
+		act := workspace.Activity{Time: time.Now().UTC(), Actor: actor.String(), Action: name, Project: c.projectID(str(resolved, "project")), Summary: summarize(name, resolved)}
 		if err != nil {
 			act.Error = err.Error()
 		}
@@ -319,6 +320,17 @@ func (c *Core) Decide(ctx context.Context, actor jobs.Actor, id string, approve 
 	}
 	c.Hub.Publish(events.Event{Type: "approval", Project: ap.Project, Data: ap})
 	return ap, nil
+}
+
+// projectID turns a project reference into its id when it names one.
+func (c *Core) projectID(ref string) string {
+	if ref == "" {
+		return ""
+	}
+	if p, _, err := c.Workspace.Project(ref); err == nil {
+		return p.ID
+	}
+	return ref
 }
 
 // summarize describes a call for the activity log without file contents.

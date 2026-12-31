@@ -27,3 +27,6 @@ func Solvers() fs.FS { s, _ := fs.Sub(solversFS, "solvers"); return s }
 
 // Examples holds example projects, one folder each.
 func Examples() fs.FS { s, _ := fs.Sub(examplesFS, "examples"); return s }
+
+// Icon is the app icon.
+func Icon() ([]byte, error) { return webFS.ReadFile("web/mark.svg") }
