@@ -110,7 +110,10 @@ export function editor(opts = {}) {
     }
     mark();
   };
+  let marked = false;
   const mark = () => {
+    if (!marks.size && !marked) return;
+    marked = marks.size > 0;
     for (const [i, g] of [...gutter.children].entries()) {
       const m = marks.get(i + 1);
       if (!m && !g.dataset.mark) continue;

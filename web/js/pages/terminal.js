@@ -36,9 +36,9 @@ export default async function terminal(ctx) {
   if (!state.session?.terminal) return ctx.el.append(empty("terminal", "The terminal is not available here", state.session?.mode === "sol" ? "It is switched off when Crimson is reached through Sol. It works on the computer that runs Crimson." : "This server does not offer a terminal."));
   const list = open.get(project) || open.set(project, []).get(project);
   let current = list.at(-1);
-  const tabs = h("div.tabs", { role: "tablist", "aria-label": "Shells" }), box = h("div.term-box");
+  const tabs = h("div.tabs", { role: "group", "aria-label": "Shells" }), box = h("div.term-box");
   const draw = () => {
-    fill(tabs, list.map((s, i) => h("span.tab-pair", h("button", { type: "button", role: "tab", "aria-selected": String(s === current), onclick: () => show(s) }, icon("terminal"), h("span", `${i + 1} ${s.title}${s.ended ? " (ended)" : ""}`)), iconButton("close", `Close shell ${i + 1}`, () => { s.close(); list.splice(list.indexOf(s), 1); if (current === s) current = list.at(-1); current ? show(current) : none(); }))), iconButton("plus", "New shell", add));
+    fill(tabs, list.map((s, i) => h("span.tab-pair", h("button.tab", { type: "button", "aria-pressed": String(s === current), onclick: () => show(s) }, icon("terminal"), h("span", `${i + 1} ${s.title}${s.ended ? " (ended)" : ""}`)), iconButton("close", `Close shell ${i + 1}`, () => { s.close(); list.splice(list.indexOf(s), 1); if (current === s) current = list.at(-1); current ? show(current) : none(); }))), iconButton("plus", "New shell", add));
   };
   const none = () => { draw(); fill(box, empty("terminal", "No shell is open", "A shell starts in the project folder, with your own permissions.", button("Open a shell", add, { icon: "terminal", primary: true }))); };
   const show = s => { current = s; draw(); fill(box, s.term.el); requestAnimationFrame(() => { s.term.fit(); s.term.focus(); }); };

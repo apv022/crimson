@@ -13,7 +13,7 @@ export async function connect({ project, kind, path, root, text, onproblems, one
   const uri = "file://" + (root.replace(/\/$/, "") + "/" + path).split("/").map(encodeURIComponent).join("/");
   const es = new EventSource(streamURL(`lsp/${id}/stream`)), waiting = new Map();
   let seq = 0, version = 1, open = true, chain = Promise.resolve();
-  const send = m => (chain = chain.then(() => json(`lsp/${id}/send`, { jsonrpc: "2.0", ...m })).catch(() => {}));
+  const send = m => (chain = chain.then(() => open && json(`lsp/${id}/send`, { jsonrpc: "2.0", ...m })).catch(() => {}));
   const ask = (method, params) => new Promise((ok, no) => { const n = ++seq; waiting.set(n, { ok, no }); send({ id: n, method, params }); });
   const close = () => {
     if (!open) return;

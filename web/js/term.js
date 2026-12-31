@@ -240,7 +240,7 @@ export class Terminal {
   fit() {
     const b = this.probe.getBoundingClientRect();
     if (!b.width || !this.el.clientWidth) return;
-    this.cw = b.width / 50; this.ch = b.height; this.pad = 8;
+    this.cw = b.width / 50; this.ch = this.s[0].el.getBoundingClientRect().height || b.height; this.pad = 8;
     const cols = Math.max(20, Math.min(400, Math.floor((this.el.clientWidth - 2 * this.pad - 2) / this.cw))), rows = Math.max(5, Math.min(200, Math.floor((this.el.clientHeight - 8) / this.ch)));
     this.caret.style.width = `${this.cw}px`; this.caret.style.height = `${this.ch}px`;
     if (cols !== this.cols || rows !== this.rows) { this.resize(cols, rows); this.o.onResize?.(cols, rows); }

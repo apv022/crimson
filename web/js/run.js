@@ -190,7 +190,7 @@ function artifacts(project, rec) {
     h("td", h("a", { href: `#/p/${project}/run/${rec.id}/file/${a.path}` }, a.path)), h("td.num", bytes(a.bytes)), h("td", a.sha256 && hash(a.sha256)),
     h("td", h("a.ui-button.ui-icon-button", { href: runURL(project, rec.id, a.path, true), download: "", "aria-label": `Download ${a.path}`, data: { variant: "quiet", size: "sm" } }, icon("download"))))))));
 }
-export const hash = s => h("button.hash", { type: "button", title: `${s}\nClick to copy`, "aria-label": `SHA-256 ${s}, copy`, onclick: () => copy(s, ok => toast(ok ? "SHA-256 copied" : "The browser refused to copy.")) }, s.slice(0, 10));
+export const hash = s => h("button.hash", { type: "button", title: `${s}\nClick to copy`, "aria-label": `${s.slice(0, 10)}, SHA-256, copy`, onclick: () => copy(s, ok => toast(ok ? "SHA-256 copied" : "The browser refused to copy.")) }, s.slice(0, 10));
 
 function children(box, project, rec, signal) {
   const ids = rec.children, rows = new Map(ids.map(id => [id, state.runs.get(id)]));

@@ -93,7 +93,7 @@ function topbar() {
   const draw = () => {
     label.textContent = current() ? state.project?.name || state.projects.find(p => p.id === current())?.name || "…" : "Projects";
     const n = state.approvals.length;
-    badge.textContent = n || ""; badge.hidden = !n; inbox.dataset.on = String(!!n); inbox.setAttribute("aria-label", n ? `Approvals, ${n} waiting` : "Approvals");
+    fill(badge, n || "", h("span.ui-visually-hidden", " waiting")); badge.hidden = !n; inbox.dataset.on = String(!!n);
     const live = [...state.active.values()].filter(s => !s.parent);
     fill(jobs, live.length > 0 && h("a", { href: live.length === 1 ? `#/p/${live[0].project}/run/${live[0].id}` : current() ? `#/p/${current()}/runs` : "#/", "aria-label": `${live.length} running` }, h("span.spin"), h("span.hide-narrow", live.length === 1 ? live[0].title : `${live.length} running`), h("span.only-narrow", live.length)));
     const c = { live: "", connecting: "", reconnecting: "Reconnecting…", offline: "Offline" }[state.conn];
