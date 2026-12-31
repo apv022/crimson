@@ -1,0 +1,6 @@
+{
+  "format": "crimson-project/2",
+  "name": "Mounting bracket",
+  "description": "A parametric bracket built in FreeCAD, checked against its dimensions, then meshed with Gmsh and loaded in CalculiX.",
+  "example": { "domain": "cad", "needs": ["freecad", "gmsh", "calculix"] }
+}

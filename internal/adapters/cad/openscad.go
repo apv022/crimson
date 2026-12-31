@@ -17,7 +17,7 @@ func init() {
 	tools.Define(tools.Def{
 		ID: "openscad", Name: "OpenSCAD", Domain: "cad", Env: "CRIMSON_OPENSCAD", Binaries: []string{"openscad"},
 		VersionArgs: []string{"--version"}, VersionRe: `version (\S+)`,
-		License: "GPL-2.0-only", Homepage: "https://openscad.org/",
+		License: "GPL-2.0-or-later", Homepage: "https://openscad.org/",
 		Install: map[string]string{"apt": "openscad", "pacman": "openscad"},
 	})
 }

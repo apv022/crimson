@@ -1,0 +1,8 @@
+{
+  "format": "crimson-requirements/1",
+  "requirements": [
+    { "id": "BR-1", "name": "Light", "text": "The bracket weighs at most 250 g.", "study": "dimensions", "metric": "mass", "op": "<=", "value": "250 g", "source": "Example requirement" },
+    { "id": "BR-2", "name": "Strong", "text": "Under 200 N the stress stays below a third of the yield strength away from the bolts.", "study": "stress", "metric": "safety_factor", "op": ">=", "value": 3, "source": "Example requirement" },
+    { "id": "BR-3", "name": "Fits", "text": "M6 bolts pass through every hole with clearance.", "study": "bolted-assembly", "metric": "clearance_min", "op": ">=", "value": "0.2 mm", "source": "Example requirement" }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "format": "crimson-study/1",
+  "title": "5. Measure the STEP file",
+  "description": "Reads models/bracket-m6.step, which study 1 exported, and measures it in aluminium.",
+  "operation": "cad.measure",
+  "params": { "file": "models/bracket-m6.step", "density": "2700 kg/m^3" },
+  "checks": [
+    { "name": "Volume", "metric": "volume", "op": "within", "value": "25952.0 mm^3", "tolerance": "0.01 %", "source": "Same as study 1" },
+    { "name": "Mass", "metric": "mass", "op": "within", "value": "70.07 g", "tolerance": "0.05 %", "source": "Volume times 2700 kg/m^3" },
+    { "name": "Holes", "metric": "holes", "op": "==", "value": 4, "tolerance": "0", "source": "Same as study 1" }
+  ]
+}

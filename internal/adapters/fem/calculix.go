@@ -19,7 +19,7 @@ func init() {
 	tools.Define(tools.Def{
 		ID: "calculix", Name: "CalculiX", Domain: "fem", Env: "CRIMSON_CCX", Binaries: []string{"ccx"},
 		VersionArgs: []string{"-v"}, VersionRe: `Version (\S+)`,
-		License: "GPL-2.0-or-later", Homepage: "https://www.calculix.de/",
+		License: "GPL-2.0-only", Homepage: "https://www.calculix.de/",
 		Install: map[string]string{"apt": "calculix-ccx", "other": "Arch: calculix-ccx from the AUR"},
 	})
 }

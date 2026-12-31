@@ -333,6 +333,7 @@ def task_bracket(p, res):
     s = solid_of(bracket(p))
     progress(0.4, "bracket built")
     report(res, s, p["density"])
+    add_mesh_view(res, "Bracket", [s], p["tolerance"])
     cyl = report_cylinders(res, s)
     ends = {"base": [], "wall": []}
     for g in cyl:
@@ -350,7 +351,6 @@ def task_bracket(p, res):
     for k, v in ends.items():
         if v:
             metric(res, k + "_hole_diameter", max(2 * r for r, _ in v), "mm", "%s hole diameter measured on the solid" % k)
-    add_mesh_view(res, "Bracket", [s], p["tolerance"])
     progress(0.7, "exporting")
     export(res, "bracket", [("Bracket", s)], p["tolerance"])
 
@@ -359,8 +359,8 @@ def task_part(p, res):
     s = solid_of(features(p))
     progress(0.4, "part built")
     report(res, s, p["density"])
-    report_cylinders(res, s)
     add_mesh_view(res, "Part", [s], p["tolerance"])
+    report_cylinders(res, s)
     progress(0.7, "exporting")
     export(res, "part", [("Part", s)], p["tolerance"])
 
@@ -417,8 +417,8 @@ def task_measure(p, res):
     s = read_step(p["file"])
     progress(0.3, "file read")
     report(res, s, p["density"])
-    report_cylinders(res, s)
     add_mesh_view(res, "Imported part", [s], p["tolerance"])
+    report_cylinders(res, s)
     if p["convert"]:
         progress(0.7, "converting")
         export(res, "converted", [("Imported", s)], p["tolerance"], ("stl", "glb"))
