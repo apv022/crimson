@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/apv022/crimson/internal/safepath"
 	"github.com/apv022/crimson/internal/tools"
 )
 
@@ -49,13 +50,17 @@ var specs = map[string]spec{
 			t, err := r.Python("pylsp", "pylsp.python_lsp")
 			if err != nil {
 				return nil, &tools.MissingError{ID: "pylsp", Name: "python-lsp-server",
-					Hint: "Ubuntu/Debian: python3-pylsp; Arch: python-lsp-server; or pip install python-lsp-server"}
+					Hint: "Ubuntu/Debian: python3-pylsp python3-pyflakes; Arch: python-lsp-server python-pyflakes; or pip install python-lsp-server pyflakes"}
 			}
 			return t, nil
 		}},
 	"go": {language: "go", find: byID("gopls"), args: []string{"serve"}, also: []string{"go"},
 		env: func(home string) []string {
-			env := []string{"GOTOOLCHAIN=local", "GOPROXY=off", "GOTELEMETRY=off", "GOFLAGS=-mod=readonly", "CGO_ENABLED=0"}
+			// Go's telemetry is switched by a file, not by the environment.
+			if mode, err := safepath.Resolve(home, ".config/go/telemetry/mode", true); err == nil {
+				_ = os.WriteFile(mode, []byte("off\n"), 0o600)
+			}
+			env := []string{"GOTOOLCHAIN=local", "GOPROXY=off", "GOFLAGS=-mod=readonly", "CGO_ENABLED=0"}
 			if m := tools.GoModCache(); m != "" {
 				env = append(env, "GOMODCACHE="+m)
 			}
