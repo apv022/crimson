@@ -1,0 +1,29 @@
+model MotorThermal "Brushed DC motor with temperature-dependent winding resistance"
+  parameter Real V(unit="V") = {{num .voltage}};
+  parameter Real R0(unit="Ohm") = {{num .resistance}} "at 20 degC";
+  parameter Real alpha(unit="1/K") = {{num .temperature_coefficient}};
+  parameter Real K(unit="N.m/A") = {{num .torque_constant}};
+  parameter Real J(unit="kg.m2") = {{num .inertia}};
+  parameter Real b(unit="N.m.s/rad") = {{num .friction}};
+  parameter Real load(unit="N.m") = {{num .load}};
+  parameter Real Rth(unit="K/W") = {{num .thermal_resistance}};
+  parameter Real C(unit="J/K") = {{num .heat_capacity}};
+  parameter Real ambient(unit="degC") = {{num .ambient}};
+  Real speed(unit="rad/s", start=0, fixed=true);
+  Real temperature(unit="degC", start=ambient, fixed=true);
+  Real current(unit="A");
+  Real R(unit="Ohm");
+  Real loss(unit="W") "copper loss";
+  Real supplied(unit="J", start=0, fixed=true) "electrical energy taken from the supply";
+  Real given(unit="J", start=0, fixed=true) "energy lost to friction, load and ambient";
+  Real residual(unit="J");
+equation
+  R = R0*(1 + alpha*(temperature - 20));
+  V = R*current + K*speed;
+  J*der(speed) = K*current - b*speed - load;
+  loss = R*current^2;
+  C*der(temperature) = loss - (temperature - ambient)/Rth;
+  der(supplied) = V*current;
+  der(given) = b*speed^2 + load*speed + (temperature - ambient)/Rth;
+  residual = supplied - given - J*speed^2/2 - C*(temperature - ambient);
+end MotorThermal;

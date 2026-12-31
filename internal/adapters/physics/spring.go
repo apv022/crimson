@@ -71,7 +71,7 @@ func init() {
 				schema.R("b", schema.Str("To").Doc(`A mass name, or "wall".`)),
 				schema.F("k", schema.Qty("Stiffness", "N/m").AtLeast(0).With(0.0)),
 				schema.F("c", schema.Qty("Damping", "N*s/m").AtLeast(0).With(0.0)),
-			))),
+			)).With([]any{})),
 			schema.F("drive", schema.Obj(
 				schema.F("target", schema.Str("Driven mass")),
 				schema.F("amplitude", schema.Qty("Force amplitude", "N").With(0.0)),

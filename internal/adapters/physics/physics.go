@@ -84,7 +84,7 @@ func init() {
 				schema.F("fy", schema.Qty("World y force", "N").With(0.0)),
 				schema.F("point_x", schema.Qty("Body-frame x of the point", "m").With(0.0)),
 				schema.F("point_y", schema.Qty("Body-frame y of the point", "m").With(0.0)),
-			))),
+			)).With([]any{})),
 		)))}, span("5 s", "0.02 s")...),
 		Metrics: []op.MetricDoc{{Name: "final_x", Unit: "m", Description: "also final_y, final_theta, final_vx, final_vy, final_omega; prefixed with the body name when there are several"},
 			{Name: "energy_balance_error", Description: "mismatch between energy and work done"}},
