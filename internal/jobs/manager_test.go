@@ -280,3 +280,18 @@ func TestDecimateKeepsPeaks(t *testing.T) {
 		t.Fatal("peak lost")
 	}
 }
+
+// Folders that Crimson uses inside a run may not be filled from the project:
+// Python would import a json.py next to a helper script, or run a .pth file
+// from HOME.
+func TestReservedInputFolders(t *testing.T) {
+	m, p := newManager(t)
+	for _, path := range []string{".crimson/json.py", ".home/.local/lib/python3.12/site-packages/x.pth", ".tmp/a", "./.crimson//json.py"} {
+		if err := p.WriteBytes(path, []byte("import os\n")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.Submit(Request{Project: p, Operation: "test.area", Params: map[string]any{"n": 1.0, "notes": path}, Actor: person}); err == nil {
+			t.Errorf("%s was accepted as an input", path)
+		}
+	}
+}
