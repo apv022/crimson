@@ -1,3 +1,5 @@
 module github.com/apv022/crimson
 
-go 1.22
+go 1.27.5
+
+require github.com/apv022/sol v0.3.43 // indirect

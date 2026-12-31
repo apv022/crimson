@@ -1,74 +1,73 @@
 package project
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/apv022/crimson/internal/safepath"
 )
 
-func TestCreateOpenAndPaths(t *testing.T) {
+func TestCreateAndPaths(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "p")
-	p, err := Create(dir, "Demo")
+	p, err := Create(dir, "Demo", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.Name != "Demo" || p.Legacy {
-		t.Fatalf("got %+v", p)
+		t.Fatalf("%+v", p)
 	}
-	for _, d := range StandardFolders {
-		if st, err := os.Stat(filepath.Join(dir, d)); err != nil || !st.IsDir() {
-			t.Errorf("missing folder %s", d)
-		}
-	}
-	if err := p.WriteText("scripts/a.py", "print(1)\n"); err != nil {
+	if err := p.WriteBytes("models/a.cir", []byte("x")); err != nil {
 		t.Fatal(err)
 	}
-	q, err := Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if txt, err := q.ReadText("scripts/a.py"); err != nil || txt != "print(1)\n" {
-		t.Fatalf("read back %q %v", txt, err)
-	}
-	for _, bad := range []string{"../x", "/etc/passwd", "a/../../b", ""} {
-		if _, err := q.Resolve(bad, true); err == nil {
-			t.Errorf("Resolve(%q) should fail", bad)
+	for _, bad := range []string{"../x", "/etc/passwd", "a/../../x", "runs/x/run.json"} {
+		if err := p.WriteBytes(bad, []byte("x")); err == nil {
+			t.Errorf("wrote %q", bad)
 		}
 	}
 	outside := t.TempDir()
-	_ = os.WriteFile(filepath.Join(outside, "secret"), []byte("s"), 0o644)
-	if err := os.Symlink(outside, filepath.Join(dir, "link")); err == nil {
-		if _, err := q.ReadText("link/secret"); err == nil {
-			t.Error("reading through a symlink out of the project should fail")
+	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.WriteBytes("link/x", []byte("x")); !errors.Is(err, safepath.ErrOutside) {
+		t.Fatalf("symlink write: %v", err)
+	}
+	if _, err := p.ReadText("link/x"); err == nil {
+		t.Fatal("read through link")
+	}
+	tree, _, err := p.Tree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, c := range tree.Children {
+		if c.Name == "models" && len(c.Children) == 1 && c.Children[0].Kind == "netlist" {
+			found = true
 		}
+		if c.Name == "runs" || c.Name == "link" {
+			t.Errorf("tree shows %s", c.Name)
+		}
+	}
+	if !found {
+		t.Fatalf("tree %+v", tree)
 	}
 }
 
-func TestLegacyFolder(t *testing.T) {
+func TestOpenLegacyWritesNothing(t *testing.T) {
 	dir := t.TempDir()
-	_ = os.WriteFile(filepath.Join(dir, "model.py"), []byte("x=1\n"), 0o644)
+	if err := os.WriteFile(filepath.Join(dir, "old.py"), []byte("print(1)"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	p, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !p.Legacy {
-		t.Error("a folder without crimson.json should open as legacy")
+		t.Fatal("want legacy")
 	}
-	if _, err := os.Stat(filepath.Join(dir, ManifestName)); err == nil {
-		t.Error("opening must not write into the folder")
-	}
-	if err := p.Adopt(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ManifestName)); err != nil {
-		t.Error("adopt should write crimson.json")
-	}
-}
-
-func TestKindOf(t *testing.T) {
-	for in, want := range map[string]string{"a.py": "python", "x.scene.json": "scene", "x.crimson-circuit.json": "circuit", "old.cir": "netlist", "d.csv": "csv", "r.md": "markdown", "c.json": "json"} {
-		if got := KindOf(in); got != want {
-			t.Errorf("KindOf(%s) = %s, want %s", in, got, want)
-		}
+	items, _ := os.ReadDir(dir)
+	if len(items) != 1 {
+		t.Fatalf("opening wrote files: %v", items)
 	}
 }
