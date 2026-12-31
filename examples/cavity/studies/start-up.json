@@ -1,0 +1,39 @@
+{
+  "format": "crimson-study/1",
+  "title": "Start-up from rest at Re 100",
+  "description": "The transient method ends in the same steady flow.",
+  "operation": "cfd.cavity",
+  "params": {
+    "re": 100,
+    "cells": 64,
+    "method": "transient",
+    "end_time": 60
+  },
+  "checks": [
+    {
+      "metric": "converged",
+      "op": "==",
+      "value": 1,
+      "source": "no velocity changes by more than 1e-6 of the lid speed per L/U"
+    },
+    {
+      "metric": "ghia_u_max",
+      "op": "<=",
+      "value": 0.01,
+      "source": "Ghia, Ghia and Shin, J. Comput. Phys. 48 (1982) 387-411, Table I; the limit is 1 % of the lid speed"
+    },
+    {
+      "metric": "psi_min",
+      "op": "within",
+      "value": -0.1035212,
+      "tolerance": "2 %",
+      "source": "Marchi, Suero and Araki, J. Braz. Soc. Mech. Sci. Eng. 31 (2009) 186-198, 1024 x 1024 grid"
+    },
+    {
+      "metric": "courant_max",
+      "op": "<=",
+      "value": 0.5001,
+      "source": "solver settings of this study"
+    }
+  ]
+}

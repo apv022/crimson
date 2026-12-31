@@ -1,0 +1,26 @@
+{
+  "format": "crimson-study/1",
+  "title": "Backward-facing step, from a case folder",
+  "description": "Runs cases/step as it is. Agents need approval, because a case can contain code.",
+  "operation": "cfd.case",
+  "params": {
+    "case": "cases/step"
+  },
+  "checks": [
+    {
+      "metric": "converged",
+      "op": "==",
+      "value": 1,
+      "source": "residualControl in cases/step/system/fvSolution"
+    },
+    {
+      "metric": "mesh_failures",
+      "op": "==",
+      "value": 0,
+      "source": "checkMesh"
+    }
+  ],
+  "assumptions": [
+    "No reference solution: this study shows how to run a case, not a validated result."
+  ]
+}
