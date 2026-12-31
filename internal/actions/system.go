@@ -32,6 +32,9 @@ type Capability struct {
 	Input       map[string]any `json:"input,omitempty"`
 	Metrics     []op.MetricDoc `json:"metrics,omitempty"`
 	Assumptions []string       `json:"assumptions,omitempty"`
+	// Form is the parameter schema with titles, units, ranges and order, for
+	// building input forms. Input is the same as standard JSON Schema.
+	Form *schema.Schema `json:"form,omitempty"`
 }
 
 // Actions lists actions available to an actor.
@@ -76,7 +79,7 @@ func init() {
 		}})
 
 	register(&Action{Name: "capability", Summary: "One operation: input schema, metrics, assumptions and tool status.", Quiet: true,
-		Params: schema.Obj(schema.R("operation", schema.Str("Operation"))),
+		Params: schema.Obj(schema.R("operation", schema.Str("Operation")), schema.F("form", schema.Bool("Include the form description (units, ranges, order)"))),
 		Run: func(c *Call) (any, error) {
 			o, ok := op.Get(str(c.Args, "operation"))
 			if !ok {
@@ -88,7 +91,11 @@ func init() {
 				}
 				return nil, Errorf("not_found", "there is no operation %q %s", str(c.Args, "operation"), strings.Join(near, ", "))
 			}
-			return c.Core.capability(o, true), nil
+			cp := c.Core.capability(o, true)
+			if form, _ := c.Args["form"].(bool); form {
+				cp.Form = o.Spec().Params
+			}
+			return cp, nil
 		}})
 
 	register(&Action{Name: "tools", Summary: "Solver tools found on this computer, their versions, licenses and how to install missing ones.", Quiet: true,

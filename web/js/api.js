@@ -1,43 +1,76 @@
-// Thin client for the loopback API. Every write carries X-Crimson so a
-// cross-site page cannot forge it with a plain form post.
+// The HTTP API. Every URL is relative to the page, so Crimson also works
+// under a path prefix.
+
+const V1 = "api/v1/";
+const enc = p => p.split("/").map(encodeURIComponent).join("/");
 
 export class ApiError extends Error {
-  constructor(message, missing) { super(message); this.missing = missing; }
+  constructor(code, message, status = 0) { super(message); this.code = code; this.status = status; }
 }
 
-async function call(method, url, body) {
-  const res = await fetch(url, {
-    method,
-    headers: body !== undefined ? { "Content-Type": "application/json", "X-Crimson": "1" } : { "X-Crimson": "1" },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    credentials: "same-origin",
-  });
-  let data = null;
-  try { data = await res.json(); } catch { /* empty */ }
-  if (!res.ok) throw new ApiError(data?.error || `${res.status} ${res.statusText}`, data?.missing);
-  return data;
+async function request(path, options) {
+  let res;
+  try {
+    res = await fetch(V1 + path, { credentials: "same-origin", ...options });
+  } catch (e) {
+    if (e.name === "AbortError") throw e;
+    throw new ApiError("offline", "Crimson cannot be reached.");
+  }
+  let body = null;
+  const text = await res.text();
+  try { body = text ? JSON.parse(text) : {}; } catch { /* a proxy's page, not ours */ }
+  if (!res.ok || !body) {
+    if (!body?.error && [502, 503, 504].includes(res.status)) throw new ApiError("offline", "Crimson is not running or cannot be reached.", res.status);
+    throw new ApiError(body?.error?.code || "error", body?.error?.message || `The server answered ${res.status}.`, res.status);
+  }
+  return body;
 }
 
-const q = params => new URLSearchParams(params).toString();
+export const json = (path, body, options = {}) => request(path, { method: "POST", headers: { "Content-Type": "application/json" },
+  body: typeof body === "string" ? body : JSON.stringify(body ?? {}), ...options });
 
-export const api = {
-  state: () => call("GET", "/api/state"),
-  solvers: () => call("GET", "/api/solvers"),
-  open: path => call("POST", "/api/project/open", { path }),
-  create: (path, name, example) => call("POST", "/api/project/create", { path, name, example }),
-  adopt: () => call("POST", "/api/project/adopt", {}),
-  tree: () => call("GET", "/api/tree"),
-  read: path => call("GET", `/api/file?${q({ path })}`),
-  write: (path, text) => call("PUT", "/api/file", { path, text }),
-  newFile: (path, template) => call("POST", "/api/file/new", { path, template }),
-  circuitCheck: (text, name) => call("POST", "/api/circuit/check", { text, name }),
-  circuitImport: path => call("POST", "/api/circuit/import", { path }),
-  sceneCheck: text => call("POST", "/api/scene/check", { text }),
-  run: (path, sweep) => call("POST", "/api/run", { path, sweep }),
-  job: (id, offset) => call("GET", `/api/job?${q({ id, offset })}`),
-  cancel: job => call("POST", "/api/job/cancel", { job }),
-  runs: () => call("GET", "/api/runs"),
-  runGet: id => call("GET", `/api/run?${q({ id })}`),
-  runDelete: id => call("DELETE", `/api/run?${q({ id })}`),
-  exportCSV: (series, name) => call("POST", "/api/export/csv", { series, name }),
-};
+/** Run an action and return its result. */
+export const action = async (name, args, options) => (await json("actions/" + encodeURIComponent(name), args, options)).result;
+export const session = () => request("session");
+
+export const fileURL = (project, path, save) => `${V1}files/${encodeURIComponent(project)}/${enc(path)}${save ? "?download=1" : ""}`;
+export const runURL = (project, run, path, save) => `${V1}runs/${encodeURIComponent(project)}/${encodeURIComponent(run)}/${enc(path)}${save ? "?download=1" : ""}`;
+export const streamURL = path => V1 + path;
+
+const TYPES = ["run", "log", "approval", "activity", "project", "reset"];
+
+/**
+ * Follow the event stream. The browser reconnects by itself and resumes with
+ * the last id; when it gives up (a proxy error, a restart) we start again.
+ * After repeated failures onPoll runs every few seconds instead.
+ */
+export function follow({ onEvent, onState, onPoll }) {
+  let es, timer, poll, last = "", fails = 0, closed = false;
+  const open = () => {
+    clearTimeout(timer);
+    es = new EventSource(V1 + "events" + (last ? "?since=" + encodeURIComponent(last) : ""));
+    es.onopen = () => { fails = 0; clearInterval(poll); poll = 0; onState("live"); };
+    es.onerror = () => {
+      fails++;
+      onState(navigator.onLine === false ? "offline" : "reconnecting");
+      if (es.readyState === EventSource.CLOSED || fails > 4) {
+        es.close();
+        timer = setTimeout(open, Math.min(15000, 1000 * 2 ** Math.min(fails, 4)));
+      }
+      if (fails >= 3 && !poll) poll = setInterval(onPoll, 4000);
+    };
+    for (const t of TYPES) es.addEventListener(t, e => {
+      last = e.lastEventId || last;
+      let d;
+      try { d = JSON.parse(e.data); } catch { return; }
+      onEvent(d);
+    });
+  };
+  const again = () => { if (!closed && es.readyState !== EventSource.OPEN) { es.close(); fails = 0; open(); } };
+  addEventListener("online", again);
+  addEventListener("offline", () => onState("offline"));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) again(); });
+  addEventListener("pagehide", () => { closed = true; es.close(); clearTimeout(timer); });
+  addEventListener("pageshow", e => { if (e.persisted) { closed = false; open(); } });
+  open();
+}

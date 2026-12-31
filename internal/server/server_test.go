@@ -192,3 +192,12 @@ func TestEventsResume(t *testing.T) {
 		t.Fatal(data)
 	}
 }
+
+// Behind a proxy with a path prefix the browser must resolve the address.
+func TestSignInRedirectIsRelative(t *testing.T) {
+	ts, _, owner, _ := setup(t)
+	res, _ := req(t, ts, "GET", "/?token="+owner, "", nil)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "./" || res.Header.Get("Set-Cookie") == "" {
+		t.Fatalf("%d %v", res.StatusCode, res.Header)
+	}
+}

@@ -86,7 +86,10 @@ func (l *Local) Handle(w http.ResponseWriter, r *http.Request) bool {
 	if e := q.Encode(); e != "" {
 		to += "?" + e
 	}
-	http.Redirect(w, r, to, http.StatusSeeOther)
+	// Not http.Redirect: it would resolve the address against the server's own
+	// path, which is not the browser's behind a proxy with a path prefix.
+	w.Header().Set("Location", to)
+	w.WriteHeader(http.StatusSeeOther)
 	return true
 }
 

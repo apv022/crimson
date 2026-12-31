@@ -22,6 +22,10 @@ The list of actions with their input schemas is the `actions` action.
 Result types: see `internal/op/result.go` (views), `internal/jobs/record.go`
 (runs) and `internal/actions`.
 
+`capability` with `form: true` adds `form`: the full parameter schema with
+titles, units, ranges and order. The UI builds its forms from it. `validate`
+also checks sweep and optimise values, as `run` does.
+
 ## Terminal and language servers
 
 Owner only, server-sent events one way and POST the other (no WebSockets,
