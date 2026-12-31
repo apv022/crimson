@@ -22,8 +22,10 @@ export function ticks(lo, hi, count, log) {
   const out = [], big = Math.max(Math.abs(lo), Math.abs(hi));
   const exp = big >= 1e5 || big < 1e-3 ? Math.floor(Math.log10(big) / 3) * 3 : 0, scale = 10 ** exp;
   const dec = Math.max(0, -Math.floor(Math.log10(step / scale) + 1e-9));
-  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-9; i++) {
-    const v = i * step;
+  if (!(step > 0) || !(big / step < 1e13)) return out; // nothing sensible fits between the ends
+  const first = Math.ceil(lo / step - 1e-9);
+  for (let k = 0; k < 100 && (first + k) * step <= hi + step * 1e-9; k++) {
+    const v = (first + k) * step;
     out.push({ at: v, v, label: v === 0 ? "0" : (v / scale).toFixed(Math.min(dec, 12)).replace("-", "−") });
   }
   out.exp = exp;
@@ -67,7 +69,8 @@ export class Chart {
   extent(x, ys) {
     const fit = (axis, [lo, hi], pad) => {
       if (axis.log) { lo = Math.log10(lo); hi = Math.log10(hi); }
-      if (!(hi > lo)) { const d = Math.abs(lo) * 0.1 || 1; lo -= d; hi += d; }
+      // Values that differ only by rounding are one value, not a curve.
+      if (!(hi - lo > 1e-9 * Math.max(Math.abs(lo), Math.abs(hi)))) { const c = (lo + hi) / 2 || 0, d = Math.abs(c) * 0.1 || 1; lo = c - d; hi = c + d; }
       const m = (hi - lo) * pad;
       axis.home = { lo: lo - m, hi: hi + m };
       Object.assign(axis, axis.home);
@@ -80,7 +83,7 @@ export class Chart {
   reset() { for (const a of [this.x, ...this.panels]) if (a.home) { a.lo = a.home.lo; a.hi = a.home.hi; } this.draw(); }
 
   zoom(factor, cx, cy, axes = "xy") {
-    const about = (a, at) => { const lo = at + (a.lo - at) * factor, hi = at + (a.hi - at) * factor; if (hi - lo > 1e-12 * Math.max(Math.abs(lo), Math.abs(hi))) { a.lo = lo; a.hi = hi; } };
+    const about = (a, at) => { const lo = at + (a.lo - at) * factor, hi = at + (a.hi - at) * factor; if (hi - lo > 1e-10 * Math.max(Math.abs(lo), Math.abs(hi))) { a.lo = lo; a.hi = hi; } };
     this.freeze();
     const { r } = this.fx;
     const tx = cx == null ? (this.x.lo + this.x.hi) / 2 : this.x.lo + (cx - r.x) / r.w * (this.x.hi - this.x.lo);

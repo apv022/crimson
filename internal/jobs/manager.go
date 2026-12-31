@@ -135,7 +135,9 @@ func (m *Manager) Plan(req Request) (*Plan, error) {
 		return nil, fmt.Errorf("unknown operation %q", req.Operation)
 	}
 	spec := o.Spec()
-	resolved, err := spec.Params.ResolveObject(req.Params)
+	// The study's own rules also check every value a sweep or search will use.
+	s := study.Study{Operation: req.Operation, Params: req.Params, Sweep: req.Sweep, Optimize: req.Optimize, Convergence: req.Convergence}
+	_, resolved, err := s.Validate()
 	if err != nil {
 		return nil, err
 	}

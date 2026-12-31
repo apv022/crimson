@@ -33,7 +33,7 @@ export default function overview(ctx) {
           reports.length > 0 && h("section", h("h2", "Reports"), h("ul.rows", reports.slice(-6).reverse().map(f => h("li", h("a.row-link", { href: `#/p/${id}/file/${f.path}` }, icon("report"), h("span.row-text", h("b", f.name))))))))),
     ));
   };
-  on("project files", draw, ctx.signal);
+  on("project files operations", draw, ctx.signal);
   draw();
 }
 

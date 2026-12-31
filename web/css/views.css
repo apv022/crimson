@@ -8,6 +8,7 @@
 .live { display: flex; flex-direction: column; gap: 7px; }
 .live-line { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 .progress-text { color: var(--ui-muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.metric-bar { display: flex; align-items: flex-end; gap: 12px; }
 .metrics { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 0; }
 .metrics > div { display: flex; flex-direction: column; }
 .metrics dt { color: var(--ui-muted); font-size: 12px; }
@@ -99,6 +100,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 12px; }
 .data th[aria-sort="descending"] button::after { content: " ↓"; }
 .data td { padding: 5px 10px; border-bottom: 1px solid var(--ui-border); }
 .data .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.data .nw { white-space: nowrap; }
 .data .clip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .data tbody tr:hover { background: var(--ui-surface-2); }
 

@@ -231,6 +231,7 @@ input[type="checkbox"]:not(.ui-switch) { width: 15px; height: 15px; margin: 0; a
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 .kv dd pre { margin: 0; white-space: pre-wrap; max-height: 160px; overflow: auto; }
 .kv .tag { margin-left: 6px; }
+.nested > div + div { margin-top: 2px; }
 .kv.keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 7px 26px; }
 .kv.keys > div { grid-template-columns: 1fr auto; }
 .kv.keys dt { color: inherit; }
@@ -250,6 +251,9 @@ ul.plain .ui-icon { width: 14px; height: 14px; margin-top: 2px; color: var(--ui-
 .checks li { display: flex; gap: 10px; align-items: baseline; }
 .checks .status { min-width: 48px; }
 .checks b { font-weight: 550; }
+.check-fold > summary { cursor: pointer; }
+.check-fold > summary > .status { vertical-align: bottom; }
+.check-fold > .checks { padding: 7px 0 2px 16px; }
 
 /* ---------- forms ---------- */
 .form, .vary, .rules { display: flex; flex-direction: column; gap: 10px; }
@@ -274,9 +278,14 @@ ul.plain .ui-icon { width: 14px; height: 14px; margin-top: 2px; color: var(--ui-
 .fold > summary { display: inline-flex; padding: 4px 0; color: var(--ui-muted); font-weight: 550; cursor: pointer; }
 .fold[open] > summary { margin-bottom: 6px; }
 .list-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.list-field > .table-wrap { position: relative; width: 100%; }
 .list-item { display: flex; align-items: flex-end; gap: 6px; width: 100%; }
 .list-item > .field { flex: 1; }
 .list-item.block { flex-direction: column; align-items: stretch; padding: 10px; border: 1px solid var(--ui-border); border-radius: 7px; }
+.list-item.block .fields { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+.list-item.block .field-hint { display: none; }
+.list-item.block .field:focus-within > .field-hint { display: block; }
+.block-head { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
 .edit-table { width: 100%; border-collapse: collapse; }
 .edit-table th { padding: 2px 4px; text-align: left; font-size: 12px; font-weight: 550; color: var(--ui-muted); white-space: nowrap; }
 .edit-table td { padding: 2px; vertical-align: top; min-width: 84px; }
@@ -364,6 +373,7 @@ ul.plain .ui-icon { width: 14px; height: 14px; margin-top: 2px; color: var(--ui-
   .grip { display: none; }
   .sidebar nav a, .side-list a, .tree [role="treeitem"], .sidebar summary { min-height: 40px; }
   .side-tools .ui-button { min-height: 40px; width: 40px; }
+  .ui-toasts { inset-block-end: calc(61px + var(--ui-inset-bottom)); }
   .tabbar { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding-bottom: var(--ui-inset-bottom); background: var(--ui-surface); border-top: 1px solid var(--ui-border); }
   .tabbar > * { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 52px; border: 0; background: none; color: var(--ui-muted); font-size: 11px; font-weight: 550; text-decoration: none; }
   .tabbar .ui-icon { width: 20px; height: 20px; }

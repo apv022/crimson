@@ -9,7 +9,8 @@ import { toast } from "./notify.js";
 
 const names = s => [...(s.order || []), ...Object.keys(s.properties || {}).filter(k => !s.order?.includes(k)).sort()];
 const isNum = s => ["number", "integer", "quantity"].includes(s?.type);
-const scalar = s => isNum(s) || s?.type === "boolean" || (s?.type === "string" && !["code", "multiline", "file", "dir"].includes(s.format));
+const isAny = s => !s?.type || s.type === "any"; // a number, or text such as "4.7 uF"
+const scalar = s => isNum(s) || isAny(s) || s?.type === "boolean" || (s?.type === "string" && !["code", "multiline", "file", "dir"].includes(s.format));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
 export const titleOf = (s, name) => s.title || name.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
@@ -48,11 +49,13 @@ function lacking(schema, v) {
 }
 const lookup = (v, path) => path.split(/[.[\]]+/).filter(Boolean).reduce((o, k) => o?.[k], v);
 
-function group(ctx, schema, model, path) {
-  const basic = [], advanced = [];
+function group(ctx, schema, model, path, inList) {
+  const basic = [], advanced = [], unused = [];
   for (const k of names(schema)) {
     const s = schema.properties[k], p = path ? `${path}.${k}` : k;
-    (s.advanced ? advanced : basic).push(field(ctx, s, k, p, { get: () => model[k], set: v => { if (v === undefined) delete model[k]; else model[k] = v; ctx.changed(); } }, schema.required?.includes(k)));
+    // In a list of parts, settings a part does not use are folded away.
+    const idle = inList && !s.advanced && !schema.required?.includes(k) && s.type !== "boolean" && (model[k] === undefined || model[k] === "" || same(model[k], s.default));
+    (s.advanced ? advanced : idle ? unused : basic).push(field(ctx, s, k, p, { get: () => model[k], set: v => { if (v === undefined) delete model[k]; else model[k] = v; ctx.changed(); } }, schema.required?.includes(k)));
   }
   if (!names(schema).length) return h("p.muted", "This operation has no parameters.");
   let fold = null;
@@ -62,7 +65,7 @@ function group(ctx, schema, model, path) {
     // Say so when a folded field differs from its default.
     if (names(schema).some(k => schema.properties[k].advanced && model[k] !== undefined && !same(model[k], schema.properties[k].default))) fold.open = true;
   }
-  return [h("div.fields", basic), fold];
+  return [h("div.fields", basic), unused.length > 0 && h("details.fold", h("summary", `More settings (${unused.length})`), h("div.fields", unused)), fold];
 }
 
 let n = 0;
@@ -130,7 +133,29 @@ function control(ctx, s, o) {
     return { el, wide: true, group: true };
   }
   if (s.type === "array") return arrayField(ctx, s, o);
+  const now = store.get();
+  if (isAny(s) && (now == null || typeof now !== "object")) {
+    const input = h("input.ui-input", { id, type: "text", autocomplete: "off", spellcheck: "false", value: shown(now), oninput: () => store.set(loose(input.value)) });
+    return { el: input, input };
+  }
+  if (s.type === "object" && Object.values(now || {}).every(v => typeof v !== "object")) {
+    const input = h("textarea.ui-textarea.mono", { id, rows: Math.max(2, Object.keys(now || {}).length), spellcheck: "false", placeholder: "name = value, one per line", value: Object.entries(now || {}).map(([k, v]) => `${k} = ${v}`).join("\n"), oninput: () => {
+      const pairs = input.value.split("\n").map(l => l.trim()).filter(Boolean).map(l => { const i = l.indexOf("="); return i < 1 ? null : [l.slice(0, i).trim(), loose(l.slice(i + 1))]; });
+      if (pairs.includes(null)) return o.f.error("Write each line as name = value.");
+      o.f.error(null);
+      store.set(pairs.length ? Object.fromEntries(pairs) : undefined);
+    } });
+    return { el: input, input, wide: true };
+  }
   return jsonField(s, o);
+}
+/** Text to a number, a truth value, JSON or just the text. */
+function loose(text) {
+  const t = text.trim();
+  if (!t) return undefined;
+  if (/^(true|false)$/.test(t)) return t === "true";
+  if (/^[[{"]/.test(t)) try { return JSON.parse(t); } catch { /* text it is */ }
+  return isNaN(Number(t)) ? t : Number(t);
 }
 
 /** An object that is only written into its parent when something in it changes. */
@@ -213,7 +238,7 @@ function arrayField(ctx, s, o) {
       const st = at(i);
       if (!props) return h("div.list-item", field(ctx, { ...item, title: `${i + 1}` }, "", `${path}[${i}]`, st, true), tools(i));
       const model = new Proxy({}, { get: (_, k) => st.get()?.[k], set: (_, k, v) => { st.set({ ...st.get(), [k]: v }); return true; }, deleteProperty: (_, k) => { const c = { ...st.get() }; delete c[k]; st.set(c); return true; } });
-      return flat ? null : h("div.list-item.block", group(ctx, item, model, `${path}[${i}]`), tools(i));
+      return flat ? null : h("div.list-item.block", h("div.block-head", h("b", [model.ref ?? model.name ?? model.id, model.kind ?? model.type].filter(x => typeof x === "string" && x).join(", ") || `${title} ${i + 1}`), tools(i)), group(ctx, item, model, `${path}[${i}]`, true));
     };
     if (flat && list.length) {
       const cell = (k, i) => { const st = at(i), sub = item.properties[k]; const f = field(ctx, sub, k, `${path}[${i}].${k}`, { get: () => st.get()?.[k], set: v => { const c = { ...st.get() }; if (v === undefined) delete c[k]; else c[k] = v; st.set(c); } }, item.required?.includes(k)); return h("td", f); };
@@ -227,14 +252,16 @@ function arrayField(ctx, s, o) {
 }
 const blank = s => s.default !== undefined ? clone(s.default) : s.type === "object" ? Object.fromEntries(names(s).filter(k => s.properties[k].default !== undefined).map(k => [k, clone(s.properties[k].default)])) : s.type === "array" ? [] : s.type === "string" ? "" : isNum(s) ? 0 : null;
 
-/** Parameters a sweep can vary: [{path, title, schema}]. */
-export function sweepable(schema, value, prefix = "", label = "") {
+/** Parameters a sweep can vary, numbers first: [{path, title, schema}]. */
+export const sweepable = (schema, value) => leaves(schema, value).sort((a, b) => !!a.schema.enum - !!b.schema.enum);
+function leaves(schema, value, prefix = "", label = "") {
   const out = [];
   for (const k of names(schema)) {
     const s = schema.properties[k], v = value?.[k] ?? s.default, p = prefix ? `${prefix}.${k}` : k, t = (label ? label + " › " : "") + titleOf(s, k);
-    if (isNum(s) || s.enum?.length) out.push({ path: p, title: t, schema: s });
-    else if (s.type === "object" && s.properties) out.push(...sweepable(s, v, p, t));
-    else if (s.type === "array" && s.items?.type === "object" && Array.isArray(v)) v.forEach((x, i) => { const key = [x?.ref, x?.name, x?.id].find(q => typeof q === "string" && /^[^\]]+$/.test(q)); out.push(...sweepable(s.items, x, key ? `${p}[${key}]` : `${p}.${i}`, `${t} ${key || i + 1}`)); });
+    // Text that starts with a number is a value too ("4.7k" of a component).
+    if (isNum(s) || s.enum?.length > 1 || (isAny(s) && /^[-+]?\.?\d/.test(v ?? "")) || (s.type === "string" && !s.format && /^[-+]?\.?\d.*[a-z%]/i.test(v || ""))) out.push({ path: p, title: t, schema: s, value: v, own: value?.[k] !== undefined });
+    else if (s.type === "object" && s.properties) out.push(...leaves(s, v, p, t));
+    else if (s.type === "array" && s.items?.type === "object" && Array.isArray(v)) v.forEach((x, i) => { const key = [x?.ref, x?.name, x?.id].find(q => typeof q === "string" && /^[^\]]+$/.test(q)); out.push(...leaves(s.items, x, key ? `${p}[${key}]` : `${p}.${i}`, `${t} ${key || i + 1}`)); });
   }
   return out;
 }

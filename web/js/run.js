@@ -2,7 +2,7 @@
 // the run page and next to a study's form.
 
 import { action, runURL } from "./api.js";
-import { actor, button, bytes, copy, empty, fill, h, icon, loading, num, problem, running, seconds, status, time, verdict, withUnit } from "./dom.js";
+import { actor, button, bytes, copy, empty, fill, h, icon, loading, num, problem, running, seconds, status, time, unit, verdict, withUnit } from "./dom.js";
 import { confirm } from "../vendor/uikit/js/dialog.js";
 import { toast } from "./notify.js";
 import { titleOf } from "./form.js";
@@ -79,7 +79,7 @@ function logPane(project, id, signal) {
 export function runPanel(project, id, { signal, compact, onrecord, tab } = {}) {
   const el = h("div.run", { data: { compact: compact || null } }), tabs = h("div.tabs", { role: "tablist", "aria-label": "Results" }), body = h("div.run-body", { role: "tabpanel" });
   const head = h("div.run-top"), side = h("aside.inspector", { "aria-label": "Run record" });
-  let rec = null, chosen = tab || "", current = "", leave = null, log = null;
+  let rec = null, chosen = tab || "", current = "", allMetrics = false, leave = null, log = null;
   const panes = new Map(); // key -> {el, ctl}
   el.append(head, h("div.run-main", h("div.run-work", tabs, body), !compact && side));
 
@@ -139,14 +139,16 @@ export function runPanel(project, id, { signal, compact, onrecord, tab } = {}) {
 
   const bar = h("div.progress", h("div")), msg = h("span.progress-text");
   const drawHead = () => {
-    const live = running(rec.status), m = Object.entries(rec.metrics || {});
+    const live = running(rec.status), judged = n => (rec.checks || []).some(c => c.metric === n);
+    // What was asked about comes first; the rest folds away.
+    const m = Object.entries(rec.metrics || {}).sort(([a], [b]) => judged(b) - judged(a)), most = compact ? 6 : 8, few = m.length > most + 2 && !allMetrics;
     fill(head,
       live && h("div.live", { "aria-live": "off" }, h("div.live-line", status(rec.status), msg,
         h("span.grow"), !rec.kind && (rec.status === "paused" ? button("Resume", () => act.resume(project, id), { icon: "play" }) : rec.status === "running" && button("Pause", () => act.pause(project, id), { icon: "pause", quiet: true })), button("Cancel", () => act.cancel(project, id), { icon: "stop" })), bar),
       rec.error && !live && h("div.alert", { role: "alert", data: { tone: rec.status === "cancelled" || rec.status === "interrupted" ? "warn" : "bad" } }, icon(rec.status === "cancelled" ? "stop" : "error"), h("div", h("b", { missing_tool: "A tool is missing", invalid: "The input was refused", timeout: "The time limit was reached", cancelled: "Cancelled", internal: "Crimson had a problem" }[rec.error.code] || "The run failed"), rec.error.message.toLowerCase() !== rec.status && h("p", rec.error.message), rec.error.code === "missing_tool" && h("a", { href: "#/tools" }, "How to install it"))),
       rec.diagnostics?.length > 0 && h("ul.diagnostics", rec.diagnostics.map(d => h("li", { data: { tone: { error: "bad", warning: "warn" }[d.severity] || "muted" } }, icon(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info"), h("span", d.message), d.file && where(project, d)))),
-      m.length > 0 && h("dl.metrics", m.slice(0, compact ? 8 : 24).map(([name, v]) => { const c = (rec.checks || []).find(k => k.metric === name); return h("div", { title: v.description || null, data: { check: c?.status || null } }, h("dt", name.replace(/_/g, " ")), h("dd", v.text ? v.text : withUnit(num(v.value, 4), v.unit), c && icon(c.status === "pass" ? "check" : c.status === "fail" ? "error" : "info"))); })),
-      compact && rec.checks?.length > 0 && checkList(rec.checks));
+      m.length > 0 && h("div.metric-bar", h("dl.metrics", (few ? m.slice(0, most) : m).map(([name, v]) => { const c = (rec.checks || []).find(k => k.metric === name); return h("div", { title: v.description || null, data: { check: c?.status || null } }, h("dt", name.replace(/_/g, " ")), h("dd", v.text ? v.text : withUnit(num(v.value, 4), v.unit), c && icon(c.status === "pass" ? "check" : c.status === "fail" ? "error" : "info"))); })), m.length > most + 2 && button(few ? `All ${m.length}` : "Fewer", () => { allMetrics = !allMetrics; drawHead(); }, { quiet: true, "aria-expanded": String(!few) })),
+      compact && rec.checks?.length > 0 && checkFold(rec.checks));
     if (live) progress(rec);
   };
   const progress = s => {
@@ -157,9 +159,12 @@ export function runPanel(project, id, { signal, compact, onrecord, tab } = {}) {
     if (p) bar.setAttribute("aria-valuenow", Math.round(p * 100)); else bar.removeAttribute("aria-valuenow");
     msg.textContent = [p ? `${Math.round(p * 100)} %` : "", s.message || (s.status === "queued" ? "Waiting for a free slot" : "")].filter(Boolean).join(" · ");
   };
+  let asked = 0;
   const load = async () => {
+    const mine = ++asked;
     try {
       const r = await action("get_run", { project, run: id }, { signal });
+      if (mine !== asked) return; // a newer answer is on its way
 
       rec = r;
 
@@ -169,11 +174,13 @@ export function runPanel(project, id, { signal, compact, onrecord, tab } = {}) {
     } catch (e) { if (e.name !== "AbortError" && !rec) fill(el, problem(e, () => location.reload())); }
   };
   on("run", s => {
-    if (s.project !== project || !rec) return;
+    if (s.project !== project) return;
+    if (!rec) return void (s.id === id && load()); // the first answer may already be old
     if (s.id === id) { if (running(s.status) && s.status === rec.status) { Object.assign(rec, { progress: s.progress, message: s.message }); progress(s); } else load(); }
     else if (s.parent === id && !rec.children?.includes(s.id)) load();
   }, signal);
   on("reset", load, signal);
+  on("operations", () => { if (rec) { if (!compact) inspector(side, project, rec); onrecord?.(rec); } }, signal);
   fill(head, loading("Loading the run"));
   load();
   return { el, act: (n) => { const items = list(); if (items[n]) { chosen = items[n].key; show(chosen); } } };
@@ -183,7 +190,12 @@ export { facts };
 const where = (project, d) => h("a", { href: `#/p/${project}/file/${d.file}${d.line ? "?line=" + d.line : ""}` }, d.file + (d.line ? `:${d.line}${d.column ? ":" + d.column : ""}` : ""));
 
 const words = t => t.replace(/^<=/, "at most").replace(/^>=/, "at least").replace(/^</, "below").replace(/^>/, "above").replace(/^==/, "exactly").replace(/^between \[?(.*?),? (?:and )?(.*?)\]?$/, "between $1 and $2");
-export const checkList = list => h("ul.checks", list.map(c => h("li", { data: { status: c.status } }, verdict(c.status), h("div", h("b", state.project?.requirements?.find(r => r.id === c.id && r.metric === c.metric)?.text || c.name.replace(/_/g, " ")), h("span.muted", ` ${c.actual ? c.actual + ", " : ""}wanted ${words(c.expected)}${c.error && /^(within|==)/.test(c.expected) && parseFloat(c.error) > 1e-9 ? ` (off by ${c.error})` : ""}`), c.detail && h("p.muted.small", c.detail), c.source && h("p.muted.small", `Source: ${c.source}`)))));
+export const checkList = list => h("ul.checks", list.map(c => h("li", { data: { status: c.status } }, verdict(c.status), h("div", h("b", state.project?.requirements?.find(r => r.id === c.id && r.metric === c.metric)?.text || c.name.replace(/_/g, " ")), h("span.muted", ` ${c.actual ? unit(c.actual) + ", " : ""}wanted ${unit(words(c.expected))}${c.error && /^(within|==)/.test(c.expected) && parseFloat(c.error) > 1e-9 ? ` (off by ${c.error})` : ""}`), c.detail && h("p.muted.small", c.detail), c.source && h("p.muted.small", `Source: ${c.source}`)))));
+
+function checkFold(list) {
+  const n = s => list.filter(c => c.status === s).length, fail = n("fail"), open = n("unknown");
+  return h("details.check-fold", { open: fail > 0 }, h("summary", h("span.status", { data: { tone: fail ? "bad" : open ? "warn" : "ok" } }, icon(fail ? "error" : open ? "info" : "check")), ` ${fail ? `${fail} of ${list.length} checks fail` : open ? `${open} of ${list.length} checks have no result` : list.length === 1 ? "The check passes" : `All ${list.length} checks pass`}`), checkList(list));
+}
 
 function artifacts(project, rec) {
   return h("div.table-wrap", h("table.data", h("thead", h("tr", ["File", "Size", "SHA-256", ""].map(t => h("th", { scope: "col" }, t)))), h("tbody", rec.artifacts.map(a => h("tr",
@@ -201,6 +213,20 @@ function children(box, project, rec, signal) {
   on("run", s => { if (rows.has(s.id)) { rows.set(s.id, s); draw(); } }, signal);
 }
 
+/** A parameter value in words, with units from its schema; nested ones as lines. */
+function value(v, s) {
+  if (v === true || v === false) return v ? "yes" : "no";
+  if (typeof v === "string" && v.length > 80) return h("pre.small", v);
+  if (v === "" || v == null) return "–";
+  if (typeof v !== "object") return withUnit(v, s?.unit);
+  if (Array.isArray(v)) {
+    if (!v.length) return "none";
+    if (v.every(x => typeof x !== "object" || x === null)) return v.length > 24 ? `${v.length} values` : v.map(x => withUnit(x, s?.items?.unit)).join(", ");
+    return h("div.nested", v.slice(0, 40).map(x => h("div", Array.isArray(x) || !x ? value(x, s?.items) : Object.entries(x).filter(([, y]) => y !== "" && y != null).map(([k, y], i) => [i ? ", " : "", h("span.muted", k), " ", typeof y === "object" ? JSON.stringify(y) : value(y, s?.items?.properties?.[k])]))), v.length > 40 && h("div.muted", `and ${v.length - 40} more`));
+  }
+  return h("div.nested", Object.entries(v).map(([k, x]) => { const q = s?.properties?.[k]; return h("div", h("span.muted", q ? titleOf(q, k) : k), " ", value(x, q)); }));
+}
+
 /** The record behind a result: enough to judge and repeat it. */
 function inspector(el, project, r) {
   const row = (k, ...v) => v.some(x => x != null && x !== false && x !== "") ? h("div", h("dt", k), h("dd", v)) : null;
@@ -209,7 +235,7 @@ function inspector(el, project, r) {
   const params = h("dl.kv");
   const drawParams = form => fill(params, Object.entries(r.resolved || r.params || {}).map(([k, v]) => {
     const s = form?.properties?.[k], asked = r.params?.[k], isDefault = asked === undefined;
-    const text = typeof v === "object" && v ? h("pre.small", JSON.stringify(v).length < 90 ? JSON.stringify(v).replace(/,"/g, ", \"").replace(/\],\[/g, "], [") : JSON.stringify(v, null, 1)) : typeof v === "string" && v.length > 80 ? h("pre.small", v) : v === true ? "yes" : v === false ? "no" : withUnit(v === "" ? "–" : v, s?.unit);
+    const text = value(v, s);
     return h("div", { title: k }, h("dt", s ? titleOf(s, k) : k), h("dd", text, isDefault ? h("span.tag", "default") : typeof asked === "string" && typeof v === "number" && h("span.muted", ` (${asked})`)));
   }));
   drawParams();

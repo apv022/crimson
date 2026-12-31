@@ -53,7 +53,7 @@ export default async function file(ctx) {
   if (!names.length) { fill(tools, more); return fill(body, empty("file", "No viewer for this kind of file", `${bytes(f.size)}. Download it to open it elsewhere.`, h("a.ui-button", { href: url(true), download: "" }, icon("download"), "Download"))); }
   const seg = names.length > 1 ? h("div.seg", { role: "group", "aria-label": "Show as" }, names.map(n => h("button", { type: "button", onclick: () => look(n) }, n))) : null;
   const saveBtn = button("Save", () => save(), { icon: "save", primary: true, disabled: true });
-  const kern = !ofRun && KERNEL[f.kind] && state.kernels.some(k => k.id === KERNEL[f.kind]);
+  const kern = !ofRun && KERNEL[f.kind] && (!state.kernels.length || state.kernels.some(k => k.id === KERNEL[f.kind]));
   const look = n => { seg && [...seg.children].forEach(b => b.setAttribute("aria-pressed", String(b.textContent === n))); if (ed) f.text = ed.value; saveBtn.hidden = n !== "Text" || ofRun; fill(body, looks[n]()); };
   fill(tools, seg, kern && h("a.ui-button", { href: `#/p/${project}/notebook/${KERNEL[f.kind]}?file=${encodeURIComponent(path)}`, data: { size: "sm" } }, icon("notebook"), h("span", "Open as notebook")), f.kind === "study" && h("a.ui-button", { href: `#/p/${project}/study/${name.replace(/\.json$/, "")}`, data: { size: "sm" } }, icon("study"), h("span", "Open study")), !ofRun && saveBtn, more);
   look(query.get("line") && looks.Text ? "Text" : names[0]);

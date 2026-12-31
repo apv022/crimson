@@ -45,5 +45,5 @@ export function autoMap([lo, hi]) {
 }
 export const spanFor = (map, [lo, hi]) => {
   if (map === "diverging" && lo < 0 && hi > 0) { const m = Math.max(-lo, hi); return [-m, m]; }
-  return lo === hi ? [lo - (Math.abs(lo) || 1) * 0.5, hi + (Math.abs(hi) || 1) * 0.5] : [lo, hi];
+  return !(hi - lo > 1e-9 * Math.max(Math.abs(lo), Math.abs(hi))) ? [lo - (Math.abs(lo) || 1) * 0.5, hi + (Math.abs(hi) || 1) * 0.5] : [lo, hi];
 };

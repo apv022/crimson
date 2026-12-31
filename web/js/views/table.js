@@ -11,7 +11,7 @@ export function tableView(view, { link } = {}) {
   const draw = () => {
     body.replaceChildren(...rows.slice(0, shown).map(r => h("tr", cols.map((c, i) => {
       const v = r[i], href = link?.(c, v);
-      return h("td", { class: numeric[i] ? "num" : "", title: typeof v === "number" ? String(v) : null }, href ? h("a", { href }, v) : v == null ? "–" : num(v, 6));
+      return h("td", { class: numeric[i] ? "num" : typeof v === "string" && v.length > 32 ? "" : "nw", title: typeof v === "number" ? String(v) : null }, href ? h("a", { href }, v) : v == null ? "–" : num(v, 6));
     }))));
     more.replaceChildren(...(rows.length > shown ? [button(`Show more (${rows.length - shown} left)`, () => { shown += PAGE * 4; draw(); })] : []));
   };

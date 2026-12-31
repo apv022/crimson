@@ -2,12 +2,12 @@
 // see the result without leaving the page.
 
 import { action } from "../api.js";
-import { actor, button, debounce, empty, fill, h, icon, iconButton, loading, menuButton, num, plural, problem, running, slug, time, toolNames, domainName } from "../dom.js";
+import { actor, button, debounce, empty, fill, h, icon, iconButton, loading, menuButton, plural, problem, running, slug, time, toolNames, domainName } from "../dom.js";
 import { askText } from "../dialogs.js";
 import { schemaForm, sweepable } from "../form.js";
 import { rules } from "../rules.js";
 import { act, runHref, runPanel } from "../run.js";
-import { describe, on, sortedRuns, state } from "../store.js";
+import { describe, known, on, sortedRuns, state } from "../store.js";
 import { toast } from "../notify.js";
 import { confirm } from "../../vendor/uikit/js/dialog.js";
 
@@ -50,12 +50,13 @@ export default async function studyPage(ctx) {
   const small = (obj, key, label, ph) => h("label.field", h("span.field-label", label), h("input.ui-input", { value: obj[key] ?? "", placeholder: ph, autocomplete: "off", oninput: e => { const v = parse(e.target.value); if (v === undefined) delete obj[key]; else obj[key] = v; changed(); } }));
   const drawVary = () => {
     const mode = study.sweep ? "sweep" : study.optimize ? "optimize" : "one", params = sweepable(cap.form, study.params), numeric = params.filter(p => !p.schema.enum);
-    const pick = (obj, list) => h("label.field", h("span.field-label", "Parameter"), h("select.ui-select", { onchange: e => { obj.param = e.target.value; changed(); } }, !list.some(p => p.path === obj.param) && h("option", { value: obj.param }, obj.param || "Choose…"), list.map(p => h("option", { value: p.path, selected: p.path === obj.param }, p.title))));
+    const pick = (obj, list) => h("label.field", h("span.field-label", "Parameter"), h("select.ui-select", { onchange: e => { obj.param = e.target.value; const c = list.find(p => p.path === obj.param)?.schema.enum; if (obj === study.sweep && c) { study.sweep = { param: obj.param, values: [...c] }; drawVary(); } changed(); } }, !list.some(p => p.path === obj.param) && h("option", { value: obj.param }, obj.param || "Choose…"), list.map(p => h("option", { value: p.path, selected: p.path === obj.param }, p.title))));
     const set = m => {
       delete study.sweep; delete study.optimize; delete study.convergence;
-      const p = numeric[0], u = p?.schema.unit ? " " + p.schema.unit : "", base = p ? parseFloat(p.schema.default ?? 1) || 1 : 1;
-      if (m === "sweep") study.sweep = { param: p?.path || params[0]?.path || "", from: `${num(base / 2, 4)}${u}`.replace("−", "-"), to: `${num(base * 2, 4)}${u}`.replace("−", "-"), steps: 5 };
-      if (m === "optimize") study.optimize = { param: p?.path || "", from: `${num(base / 2, 4)}${u}`.replace("−", "-"), to: `${num(base * 2, 4)}${u}`.replace("−", "-"), metric: metrics()[0]?.name || "", goal: "min", runs: 20 };
+      const p = numeric.find(x => x.own && parseFloat(x.value)) || numeric[0], [, n, own] = /^([-+\d.eE]+)\s*(.*)$/.exec(p?.value ?? "") || [], base = parseFloat(n) || 1;
+      const at = k => { const v = p?.schema.type === "integer" ? Math.max(1, Math.round(base * k)) : +(base * k).toPrecision(4), u = own || p?.schema.unit; return u ? `${v} ${u}` : v; };
+      if (m === "sweep") study.sweep = { param: p?.path || params[0]?.path || "", from: at(0.5), to: at(2), steps: 5 };
+      if (m === "optimize") study.optimize = { param: p?.path || "", from: at(0.5), to: at(2), metric: metrics()[0]?.name || "", goal: "min", runs: 20 };
       drawVary(); changed();
     };
     const seg = h("div.seg", { role: "radiogroup", "aria-label": "How to run" }, [["one", "One run"], ["sweep", "Sweep"], ["optimize", "Optimise"]].map(([k, t]) => h("button", { type: "button", role: "radio", "aria-checked": String(mode === k), tabindex: mode === k ? 0 : -1, disabled: k !== "one" && !params.length, onclick: () => mode !== k && set(k) }, t)));
@@ -174,7 +175,7 @@ export default async function studyPage(ctx) {
   on("project", () => { if (!shown && mine()[0]) showRun(mine()[0].id); }, ctx.signal);
   on("operations", () => validate(), ctx.signal);
   if (!isNew) on("activity", async a => { // an agent may edit the same study
-    if (a.action !== "save_study" || a.project !== project || !a.summary?.includes(study.id)) return;
+    if (a.error || a.action !== "save_study" || a.project !== project || !a.summary?.includes(study.id)) return;
     const s = await action("study", { project, study: study.id }).catch(() => null);
     if (!s || canon(s) === canon(study)) return;
     if (dirty()) toast("This study was changed elsewhere. Saving replaces that version.", { action: { label: "Load it", onAction: () => ctx.reload(true) } }); else ctx.reload(true);
@@ -206,7 +207,10 @@ export default async function studyPage(ctx) {
 function catalogue(ctx) {
   const { project } = ctx.route, list = h("div.stack");
   ctx.title("New study");
+  let settled = false;
+  known().then(() => { settled = true; if (!ctx.signal.aborted) draw(q.value.toLowerCase().trim()); });
   const draw = (q = "") => {
+    if (!settled && !state.operations.length) return fill(list, loading("Looking for solvers"));
     const ops = state.operations.filter(o => `${o.id} ${o.title} ${o.summary} ${o.domain}`.toLowerCase().includes(q)), by = new Map();
     for (const o of ops) (by.get(o.domain) || by.set(o.domain, []).get(o.domain)).push(o);
     fill(list, [...by].map(([d, l]) => h("section", h("h2", domainName(d)), h("ul.rows", l.map(o => h("li", h("a.row-link", { href: `#/p/${project}/new?op=${encodeURIComponent(o.id)}` }, icon(o.missing?.length ? "warning" : "study"), h("span.row-text", h("b", o.title), h("span.muted.small", o.summary)), o.missing?.length ? h("span.muted.small", `needs ${toolNames(o.missing)}`) : o.risk && h("span.tag", { data: { tone: "warn" } }, o.risk === "hardware" ? "hardware" : "runs code"))))))),

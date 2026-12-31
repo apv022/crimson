@@ -16,7 +16,7 @@ export function animView(view, { signal, wheel } = {}) {
     for (const f of s.frames) for (let i = 0; i + 1 < (s.kind === "rect" || s.kind === "circle" || s.kind === "point" ? 2 : f.length); i += 2) { xs.push(f[i] - pad, f[i] + pad); ys.push(f[i + 1] - pad, f[i + 1] + pad); }
   }
   chart.extent(range(xs), [range(ys)]);
-  let k = 0, playing = false, speed = 1, clock = 0, was = 0, names = true;
+  let k = 0, playing = false, speed = 1, clock = 0, was = 0, names = a.shapes.length < 5;
   const frame = s => s.frames[Math.min(k, s.frames.length - 1)] || [];
 
   chart.paint = (g, p, t) => {

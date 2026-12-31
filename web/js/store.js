@@ -20,7 +20,9 @@ export function on(types, fn, signal) {
 }
 export const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
 
-let following = false;
+let following = false, ready = null;
+/** Settles once the operations and kernels are known. */
+export const known = () => ready;
 export async function start() {
   state.session = await session();
   if (!following) follow({
@@ -29,7 +31,9 @@ export async function start() {
     onPoll: () => refreshAll(true),
   });
   following = true;
-  await Promise.all([loadProjects(), loadOperations(), loadApprovals(), loadJobs()]);
+  // The first look for solver tools can take seconds; the page need not wait.
+  ready = loadOperations().catch(() => {});
+  await Promise.all([loadProjects(), loadApprovals(), loadJobs()]);
 }
 
 export async function loadProjects() {

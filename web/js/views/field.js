@@ -7,7 +7,7 @@ import { csv } from "./plot.js";
 
 export function fieldView(view, { signal, wheel } = {}) {
   const f = view.field, full = range(f.values);
-  let map = autoMap(full), smooth = true, arrows = !!(f.u?.length && f.v?.length), dark = null, img = null;
+  let map = autoMap(full), smooth = f.nx * f.ny > 1600, arrows = !!(f.u?.length && f.v?.length), dark = null, img = null;
   const chart = new Chart({ signal, wheel, equal: true, pad: 0, grid: false, label: `${view.title}: ${f.name} from ${withUnit(full[0], f.unit)} to ${withUnit(full[1], f.unit)}` });
   chart.x = { label: axisLabel("x", f.xunit) };
   chart.panels = [{ label: axisLabel("y", f.xunit) }];

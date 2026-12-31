@@ -5,7 +5,7 @@ import { action } from "../api.js";
 import { button, debounce, empty, fill, h, iconButton, seconds } from "../dom.js";
 import { askText } from "../dialogs.js";
 import { editor } from "../editor.js";
-import { memory, state } from "../store.js";
+import { known, memory, state } from "../store.js";
 import { viewPanel } from "../views/index.js";
 import { toast } from "../notify.js";
 
@@ -13,6 +13,7 @@ const MARK = { python: "# %%", julia: "# %%", octave: "%%" }, EXT = { python: "p
 const live = new Map(); // project/lang -> cells with their output, while the page lives
 
 export default async function notebook(ctx) {
+  await known();
   const { project, args, query } = ctx.route, usable = state.kernels.filter(k => !k.missing);
   ctx.title("Notebook");
   if (!state.kernels.length) return ctx.el.append(empty("notebook", "No interpreters in this build", "Python, Octave and Julia kernels appear here when this Crimson has them."));

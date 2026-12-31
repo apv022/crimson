@@ -280,3 +280,21 @@ func TestDecimateKeepsPeaks(t *testing.T) {
 		t.Fatal("peak lost")
 	}
 }
+
+// A plan must not call a sweep ready when one of its values is refused.
+func TestPlanChecksSweepValues(t *testing.T) {
+	m, p := newManager(t)
+	req := Request{Project: p, Operation: "test.area", Params: map[string]any{"n": 10.0}, Sweep: &study.Sweep{Param: "n", Values: []any{8.0, 16.0}}}
+	plan, err := m.Plan(req)
+	if err != nil || plan.Runs != 2 {
+		t.Fatal(plan, err)
+	}
+	req.Sweep = &study.Sweep{Param: "n", Values: []any{8.0, -1.0}}
+	if _, err := m.Plan(req); err == nil || !strings.Contains(err.Error(), "sweep value -1") {
+		t.Fatalf("err %v", err)
+	}
+	req.Sweep, req.Optimize = nil, &study.Optimize{Param: "n", From: 1.0, To: 5.0, Goal: "min"}
+	if _, err := m.Plan(req); err == nil {
+		t.Fatal("a search without a metric is not ready")
+	}
+}
