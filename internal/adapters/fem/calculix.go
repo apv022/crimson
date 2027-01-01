@@ -99,7 +99,10 @@ func solveCCX(ctx context.Context, env *op.Env, d *deck, nodes int) (map[string]
 			take--
 		}
 	})
-	_, err = env.Exec(ctx, t, sandbox.Cmd{Args: []string{"-i", "job"}, Stdout: sink, Stderr: sink})
+	// One thread: with several, CalculiX 2.21 here sometimes returned reaction
+	// forces that did not balance the loads at all.
+	_, err = env.Exec(ctx, t, sandbox.Cmd{Args: []string{"-i", "job"}, Stdout: sink, Stderr: sink, Env: []string{
+		"OMP_NUM_THREADS=1", "NUMBER_OF_CPUS=1", "CCX_NPROC_EQUATION_SOLVER=1", "CCX_NPROC_STIFFNESS=1", "CCX_NPROC_RESULTS=1"}})
 	if ctx.Err() != nil {
 		return nil, nil, nil, err
 	}

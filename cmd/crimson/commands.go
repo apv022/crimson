@@ -333,7 +333,11 @@ func cmdShort(ctx context.Context, name string, words []string) error {
 	switch name {
 	case "projects":
 		var out struct {
-			Projects []struct{ ID, Name, Path string }
+			Projects []struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+				Path string `json:"path"`
+			} `json:"projects"`
 		}
 		if err := call("projects", nil, &out); err != nil {
 			return err
@@ -396,7 +400,10 @@ func cmdShort(ctx context.Context, name string, words []string) error {
 			return err
 		}
 		var out []struct {
-			ID, Title, Operation, Error string
+			ID        string `json:"id"`
+			Title     string `json:"title"`
+			Operation string `json:"operation"`
+			Error     string `json:"error,omitempty"`
 		}
 		if err := call("studies", map[string]any{"project": *proj}, &out); err != nil {
 			return err
@@ -554,11 +561,16 @@ func cmdShort(ctx context.Context, name string, words []string) error {
 	case "doctor":
 		var out struct {
 			Tools []struct {
-				ID, Name, Domain, Version, Path, Problem string
-				Found                                    bool
-				Install                                  map[string]string
-			}
-			Sandbox string
+				ID      string            `json:"id"`
+				Name    string            `json:"name"`
+				Domain  string            `json:"domain,omitempty"`
+				Version string            `json:"version,omitempty"`
+				Path    string            `json:"path,omitempty"`
+				Problem string            `json:"problem,omitempty"`
+				Found   bool              `json:"found"`
+				Install map[string]string `json:"install,omitempty"`
+			} `json:"tools"`
+			Sandbox string `json:"sandbox"`
 		}
 		if err := call("tools", map[string]any{"refresh": true}, &out); err != nil {
 			return err

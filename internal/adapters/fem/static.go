@@ -401,6 +401,9 @@ func (s *Static) Run(ctx context.Context, env *op.Env) (*op.Result, error) {
 	}
 	bal := norm(add(reaction, applied)) / scaleF
 	res.Set("balance_error", op.M(bal, "", "support forces plus loads, relative to the loads; zero in equilibrium"))
+	if !(bal <= brokenBalance) {
+		return res, fmt.Errorf("the solver's support forces do not balance the loads (%.2g %% off); the results are wrong and should not be used", bal*100)
+	}
 	if bal > 1e-3 {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("Loads and support forces do not balance (%.2g %%).", bal*100))
 	}

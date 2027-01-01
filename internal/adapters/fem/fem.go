@@ -18,6 +18,9 @@ import (
 	"github.com/apv022/crimson/internal/schema"
 )
 
+// brokenBalance is the equilibrium error above which a solution is rejected.
+const brokenBalance = 0.02
+
 const (
 	domain  = "fem"
 	timeout = 2 * time.Hour

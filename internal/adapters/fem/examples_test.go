@@ -51,9 +51,7 @@ func TestExamples(t *testing.T) {
 						t.Errorf("%s: %+v", s.ID, o)
 					}
 				}
-				// Each run of a sweep has no value for checks on the sweep's own
-				// metrics (extrapolated and so on), which counts as unknown.
-				if r.Check != checks.Pass && !(st.Convergence != nil && r.Check == checks.Unknown) {
+				if r.Check != checks.Pass {
 					t.Errorf("%s: checks %s: %+v", s.ID, r.Check, r.Checks)
 				}
 				for _, w := range r.Warnings {

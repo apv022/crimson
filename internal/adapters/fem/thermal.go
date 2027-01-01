@@ -290,6 +290,9 @@ func (s *Thermal) Run(ctx context.Context, env *op.Env) (*op.Result, error) {
 	if size > 0 {
 		bal := math.Abs(in) / size
 		res.Set("balance_error", op.M(bal, "", "net heat into the part, relative to all heat flows; zero in a steady state"))
+		if !(bal <= brokenBalance) {
+			return res, fmt.Errorf("the solver's heat flows do not balance (%.2g %% off); the results are wrong and should not be used", bal*100)
+		}
 		if bal > 1e-3 {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("The heat flows do not balance (%.2g %%).", bal*100))
 		}
