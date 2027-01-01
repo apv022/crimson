@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<!-- Two bars that hang from a pivot 1 m up, and a ball fixed to the lower one.
+     Both hinges turn about the world's +y. The frames are turned on purpose:
+     the inertia of the upper bar is given in a frame turned by 90 degrees about
+     y, which exchanges ixx and izz, and the lower bar sits in a frame turned by
+     180 degrees about z, so its axis is written as -y. -->
+<robot name="bars">
+  <material name="steel"><color rgba="0.62 0.66 0.72 1"/></material>
+  <material name="ball"><color rgba="0.85 0.33 0.20 1"/></material>
+
+  <link name="base">
+    <visual><origin xyz="0 -0.05 1"/><geometry><box size="0.06 0.04 0.06"/></geometry></visual>
+  </link>
+
+  <joint name="shoulder" type="revolute">
+    <origin xyz="0 0 1"/>
+    <parent link="base"/><child link="upper"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-3" upper="3" effort="20" velocity="20"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+  <link name="upper">
+    <inertial>
+      <origin xyz="0 0 -0.2" rpy="0 1.5707963267948966 0"/>
+      <mass value="1.2"/>
+      <inertia ixx="0.0002" iyy="0.01604" izz="0.01616" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual><origin xyz="0 0 -0.2"/><geometry><box size="0.02 0.04 0.4"/></geometry><material name="steel"/></visual>
+  </link>
+
+  <joint name="elbow" type="revolute">
+    <origin xyz="0 0 -0.4" rpy="0 0 3.141592653589793"/>
+    <parent link="upper"/><child link="lower"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-3" upper="3" effort="20" velocity="20"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+  <link name="lower">
+    <inertial>
+      <origin xyz="0 0 -0.15"/>
+      <mass value="0.6"/>
+      <inertia ixx="0.00458" iyy="0.00452" izz="0.0001" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual><origin xyz="0 0 -0.15"/><geometry><box size="0.02 0.04 0.3"/></geometry><material name="steel"/></visual>
+  </link>
+
+  <joint name="ball_mount" type="fixed">
+    <origin xyz="0 0 -0.3"/>
+    <parent link="lower"/><child link="ball"/>
+  </joint>
+  <link name="ball">
+    <inertial><mass value="0.25"/><inertia ixx="0.00009" iyy="0.00009" izz="0.00009" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><geometry><sphere radius="0.03"/></geometry><material name="ball"/></visual>
+  </link>
+</robot>

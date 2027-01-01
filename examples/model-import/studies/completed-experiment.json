@@ -1,0 +1,35 @@
+{
+  "format": "crimson-study/1",
+  "title": "9. The same, with the gaps declared",
+  "description": "The experiment states what was missing, with reasons, and can be simulated.",
+  "operation": "experiment.check",
+  "params": {
+    "experiment": "experiments/completed.json"
+  },
+  "checks": [
+    {
+      "name": "Ready",
+      "metric": "ready",
+      "op": "==",
+      "value": 1,
+      "tolerance": "0",
+      "source": "Nothing that decides the motion is missing"
+    },
+    {
+      "name": "Errors",
+      "metric": "errors",
+      "op": "==",
+      "value": 0,
+      "tolerance": "0",
+      "source": "As above"
+    },
+    {
+      "name": "Total mass",
+      "metric": "total_mass",
+      "op": "within",
+      "value": "1.9296 kg",
+      "tolerance": "1e-9 kg",
+      "source": "1.2 + 0.6 + 0.1296 kg"
+    }
+  ]
+}

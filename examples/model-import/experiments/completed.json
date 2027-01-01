@@ -1,0 +1,65 @@
+{
+  "format": "crimson-experiment/1",
+  "title": "Completed",
+  "description": "The same with what was missing declared, each with a reason.",
+  "model": {
+    "file": "models/incomplete.urdf",
+    "fixed_base": true
+  },
+  "world": {
+    "gravity": [
+      0,
+      0,
+      "-1 gn"
+    ]
+  },
+  "actuators": [
+    {
+      "name": "shoulder",
+      "joint": "shoulder",
+      "type": "dc-motor",
+      "gear": 100,
+      "voltage": "24 V",
+      "circuit": {
+        "file": "circuits/shoulder.cir",
+        "resistor": "Rw",
+        "inductor": "Lw"
+      },
+      "torque_constant": "0.068 N*m/A"
+    }
+  ],
+  "control": {
+    "type": "none"
+  },
+  "simulation": {
+    "duration": "2 s",
+    "timestep": "1 ms"
+  },
+  "materials": {
+    "al6061": {
+      "density": "2700 kg/m^3",
+      "source": "typical data sheet value"
+    }
+  },
+  "assume": [
+    {
+      "body": "lower",
+      "inertia": [
+        "0.00458 kg*m^2",
+        "0.00452 kg*m^2",
+        "0.0001 kg*m^2"
+      ],
+      "reason": "a solid bar of 20 x 40 x 300 mm that weighs 0.6 kg"
+    },
+    {
+      "body": "gripper",
+      "material": "al6061",
+      "reason": "the drawing says a solid aluminium block"
+    },
+    {
+      "joint": "elbow",
+      "damping": "0.01 N*m*s/rad",
+      "reason": "guess for a plain bearing"
+    }
+  ]
+}

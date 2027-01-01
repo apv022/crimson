@@ -1,0 +1,25 @@
+<!-- The mechanism of bars.urdf as MJCF. Angles are in degrees, MJCF's default.
+     The masses sit on the geoms, which are solid and uniform, so MuJoCo and
+     Crimson work out the inertias. -->
+<mujoco model="bars">
+  <default>
+    <joint damping="0" frictionloss="0" range="-171.88733853924697 171.88733853924697"/>
+    <geom contype="0" conaffinity="0" rgba="0.62 0.66 0.72 1"/>
+  </default>
+  <worldbody>
+    <body name="base">
+      <geom type="box" size="0.03 0.02 0.03" pos="0 -0.05 1" mass="0"/>
+      <body name="upper" pos="0 0 1">
+        <joint name="shoulder" axis="0 1 0"/>
+        <geom type="box" size="0.01 0.02 0.2" pos="0 0 -0.2" mass="1.2"/>
+        <body name="lower" pos="0 0 -0.4" euler="0 0 180">
+          <joint name="elbow" axis="0 -1 0"/>
+          <geom type="box" size="0.15 0.02 0.01" pos="0 0 -0.15" euler="0 90 0" mass="0.6"/>
+          <body name="ball" pos="0 0 -0.3">
+            <geom size="0.03" mass="0.25" rgba="0.85 0.33 0.20 1"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>

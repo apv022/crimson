@@ -156,7 +156,7 @@ func TestCheck(t *testing.T) {
 		t.Error("the experiment gives the gear ratio")
 	}
 	facts := rows(b, r, "Who says what")
-	for _, w := range [][]string{{"undetermined", "torque constant", "nobody"}, {"assumed", "joint slide: friction", "0 N", "Crimson"}, {"assumed", "the larger one counts", "MuJoCo"}, {"determined", "actuators[m].voltage", "24 V", "the experiment"}, {"determined", "body arm", "2 kg", "models/r.urdf"}} {
+	for _, w := range [][]string{{"undetermined", "torque_constant", "nobody"}, {"assumed", "no rotor_inertia given", "Crimson"}, {"assumed", "joint slide: friction", "0 N", "Crimson"}, {"assumed", "the larger one counts", "MuJoCo"}, {"determined", "actuators[m].voltage", "24 V", "the experiment"}, {"determined", "body arm", "2 kg", "models/r.urdf"}} {
 		if !has(facts, w...) {
 			t.Errorf("no fact %v in %v", w, facts)
 		}

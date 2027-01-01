@@ -309,6 +309,7 @@ type CircuitReport struct {
 	Fixes   []string // what the netlist determines
 	Missing []string // what no schematic says
 	Open    []string // what neither it nor the experiment says
+	Left    []string // the part of Open that the simulation has no place for
 }
 
 // addCircuit looks at the netlist of a motor. given tells which fields of the
@@ -393,6 +394,9 @@ func (r *Report) addCircuit(file, motor string, n *netlist, given func(field str
 		rep.Missing = append(rep.Missing, x.what)
 		if x.field == "" || !given(x.field) && !(x.field == "viscous_friction" && given("coulomb_friction")) {
 			rep.Open = append(rep.Open, x.what+" of motor "+motor)
+			if x.field == "" {
+				rep.Left = append(rep.Left, x.what+" of motor "+motor)
+			}
 		}
 	}
 	rep.Missing = append(rep.Missing, "the mechanical load and how the motor is mounted")

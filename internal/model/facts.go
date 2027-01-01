@@ -115,8 +115,9 @@ func (c *compiler) account() {
 		c.fact(Fact{Status: Undetermined, What: i.Where, Why: why})
 	}
 	for _, k := range c.rep.Circuits {
-		for _, s := range k.Open {
-			c.fact(Fact{Status: Undetermined, What: s, Why: fmt.Sprintf("the schematic %s does not say it and neither does the experiment; the simulation leaves it out or stops", k.File)})
+		// The rest of what it leaves open is an error or an assumption already.
+		for _, s := range k.Left {
+			c.fact(Fact{Status: Undetermined, What: s, Why: fmt.Sprintf("the schematic %s does not say it; the simulation leaves it out", k.File)})
 		}
 	}
 }

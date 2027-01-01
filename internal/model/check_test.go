@@ -97,12 +97,12 @@ func TestSchematicDoesNotDetermineMotion(t *testing.T) {
 		}
 		return false
 	}
-	if !open(rep, "torque constant") || !open(rep, "rotor inertia") || open(rep, "gear ratio") {
+	if !open(rep, "torque_constant") || !open(rep, "tolerances") || open(rep, "gear") {
 		t.Errorf("%+v", rep.Facts)
 	}
 	f = f.with("experiments/e.json", experiment("models/arm.urdf", `,"actuators":[{`+motor+`,"torque_constant":"0.07 N*m/A"}]`))
 	rep = check(f)
-	if rep.Compiled == nil || open(rep, "torque constant") || !open(rep, "rotor inertia") {
+	if rep.Compiled == nil || open(rep, "torque_constant") || !open(rep, "tolerances") {
 		t.Errorf("%+v %+v", rep.Issues, rep.Facts)
 	}
 	near(t, "resistance", rep.Compiled.Actuators[0].Resistance, 1.1, 0)

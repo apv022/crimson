@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<!-- Incomplete on purpose, in the ways that CAD exports often are:
+     - lower has a mass but no inertia,
+     - gripper has a shape and nothing else,
+     - the joints say nothing about damping and friction, and wrist no speed limit,
+     - a ros_control transmission holds the gear ratio, which a model reader
+       cannot apply. -->
+<robot name="incomplete">
+  <link name="base">
+    <visual><origin xyz="0 -0.05 1"/><geometry><box size="0.06 0.04 0.06"/></geometry></visual>
+  </link>
+  <joint name="shoulder" type="revolute">
+    <origin xyz="0 0 1"/>
+    <parent link="base"/><child link="upper"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-3" upper="3" effort="20" velocity="20"/>
+  </joint>
+  <link name="upper">
+    <inertial>
+      <origin xyz="0 0 -0.2"/>
+      <mass value="1.2"/>
+      <inertia ixx="0.01616" iyy="0.01604" izz="0.0002" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual><origin xyz="0 0 -0.2"/><geometry><box size="0.02 0.04 0.4"/></geometry></visual>
+  </link>
+  <joint name="elbow" type="revolute">
+    <origin xyz="0 0 -0.4"/>
+    <parent link="upper"/><child link="lower"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-3" upper="3" effort="20" velocity="20"/>
+  </joint>
+  <link name="lower">
+    <inertial><origin xyz="0 0 -0.15"/><mass value="0.6"/></inertial>
+    <visual><origin xyz="0 0 -0.15"/><geometry><box size="0.02 0.04 0.3"/></geometry></visual>
+  </link>
+  <joint name="wrist" type="continuous">
+    <origin xyz="0 0 -0.3"/>
+    <parent link="lower"/><child link="gripper"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="2"/>
+  </joint>
+  <link name="gripper">
+    <visual><origin xyz="0 0 -0.01"/><geometry><box size="0.06 0.04 0.02"/></geometry></visual>
+  </link>
+  <transmission name="shoulder_gear">
+    <joint name="shoulder"/>
+    <actuator name="motor"><mechanicalReduction>100</mechanicalReduction></actuator>
+  </transmission>
+</robot>

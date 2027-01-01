@@ -1,0 +1,27 @@
+{
+  "format": "crimson-study/1",
+  "title": "8. A schematic does not determine the motion",
+  "description": "The checks pass when the experiment is refused for the right number of reasons.",
+  "operation": "experiment.check",
+  "params": {
+    "experiment": "experiments/incomplete.json"
+  },
+  "checks": [
+    {
+      "name": "Refused",
+      "metric": "ready",
+      "op": "==",
+      "value": 0,
+      "tolerance": "0",
+      "source": "Three things that decide the motion are missing"
+    },
+    {
+      "name": "Errors",
+      "metric": "errors",
+      "op": "==",
+      "value": 3,
+      "tolerance": "0",
+      "source": "The two of the model, and the torque constant that no schematic holds"
+    }
+  ]
+}

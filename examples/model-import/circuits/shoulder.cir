@@ -1,0 +1,5 @@
+Shoulder motor and its supply. A schematic gives the winding, not the torque.
+Vbat  supply 0    DC 24
+Rw    supply a    1.1
+Lw    a      0    0.4m
+.end

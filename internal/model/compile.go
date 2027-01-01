@@ -1050,6 +1050,9 @@ func (c *compiler) simulation(o *object) {
 		s.Seed = int64(*f)
 	}
 	s.Integrator = o.pick("integrator", s.Integrator, "Euler", "RK4", "implicit", "implicitfast")
+	if !o.has("integrator") {
+		c.assume(byCrimson, "The integrator is implicitfast, the default; RK4 keeps the energy better in long swings without friction.")
+	}
 	o.done()
 }
 

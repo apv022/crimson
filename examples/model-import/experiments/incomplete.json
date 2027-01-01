@@ -1,0 +1,37 @@
+{
+  "format": "crimson-experiment/1",
+  "title": "Incomplete",
+  "description": "A model and a schematic that do not determine the motion. The check says what is missing.",
+  "model": {
+    "file": "models/incomplete.urdf",
+    "fixed_base": true
+  },
+  "world": {
+    "gravity": [
+      0,
+      0,
+      "-1 gn"
+    ]
+  },
+  "actuators": [
+    {
+      "name": "shoulder",
+      "joint": "shoulder",
+      "type": "dc-motor",
+      "gear": 100,
+      "voltage": "24 V",
+      "circuit": {
+        "file": "circuits/shoulder.cir",
+        "resistor": "Rw",
+        "inductor": "Lw"
+      }
+    }
+  ],
+  "control": {
+    "type": "none"
+  },
+  "simulation": {
+    "duration": "2 s",
+    "timestep": "1 ms"
+  }
+}

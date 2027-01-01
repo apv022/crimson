@@ -1,0 +1,11 @@
+{
+  "format": "crimson-project/2",
+  "name": "Model import",
+  "description": "One two-bar mechanism as URDF, SDF and MJCF, measured and swung against hand calculations, and a model and a schematic that leave things out.",
+  "example": {
+    "domain": "robotics",
+    "needs": [
+      "python:mujoco,numpy"
+    ]
+  }
+}

@@ -49,6 +49,7 @@ func check(_ context.Context, env *op.Env) (*op.Result, error) {
 	}
 	res.Set("verdict", op.Metric{Text: verdict})
 
+	res.Add(op.View{Type: op.ViewText, Title: "What decides the result", Text: explain(rep, verdict, n)})
 	d := newDrawing()
 	d.world(rep)
 	if rep.Robot != nil {
@@ -58,7 +59,6 @@ func check(_ context.Context, env *op.Env) (*op.Result, error) {
 	if len(d.scene.Bodies) > 1 || len(d.scene.Bodies[0].Geoms) > 0 {
 		res.Add(op.View{Type: op.ViewScene, Title: "Start", Scene: d.done(res)})
 	}
-	res.Add(op.View{Type: op.ViewText, Title: "What decides the result", Text: explain(rep, verdict, n)})
 	res.Add(findings(res, allIssues(rep)))
 	rows := [][]any{}
 	for _, status := range []string{model.Undetermined, model.Assumed, model.Determined} {
@@ -107,8 +107,8 @@ func explain(rep *model.Report, verdict string, n map[string]int) string {
 	fmt.Fprintf(&b, "%d are assumed: %d by the experiment, with its reasons, %d by Crimson and %d by MuJoCo.\n", n[model.Assumed], by["the experiment"], by["Crimson"], by["MuJoCo"])
 	fmt.Fprintf(&b, "%d are not determined by any file.\n", n[model.Undetermined])
 	for _, c := range rep.Circuits {
-		fmt.Fprintf(&b, "\nThe schematic %s says %s of motor %q. On its own it does not determine how anything moves: it cannot hold %s.\n",
-			c.File, strings.Join(c.Fixes, " and "), c.Motor, strings.Join(c.Missing, "; "))
+		fmt.Fprintf(&b, "\nThe schematic %s of motor %q says %s. On its own it does not determine how anything moves: it cannot hold %s.\n",
+			c.File, c.Motor, strings.Join(c.Fixes, " and "), strings.Join(c.Missing, "; "))
 		if len(c.Open) == 0 {
 			continue
 		}

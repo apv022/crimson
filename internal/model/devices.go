@@ -72,6 +72,8 @@ func (c *compiler) motor(o *object, a *Actuator) {
 			if from == nil {
 				return
 			}
+			unit := map[string]string{"resistance": "ohm", "inductance": "H"}[field]
+			c.fact(Fact{Status: Determined, What: o.at(field), Value: short(*from) + " " + unit, By: k.str("file")})
 			if given && math.Abs(*own-*from) > 1e-6*math.Abs(*from) {
 				c.fail(o.at(field), "remove it, or change the circuit", "%s differs from %s in the circuit", num(*own), num(*from))
 			}

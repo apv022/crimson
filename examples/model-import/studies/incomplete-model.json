@@ -1,0 +1,71 @@
+{
+  "format": "crimson-study/1",
+  "title": "7. What an incomplete model lacks",
+  "description": "The checks pass when the inspection finds exactly what was left out.",
+  "operation": "model.inspect",
+  "params": {
+    "file": "models/incomplete.urdf",
+    "density": "2700 kg/m^3",
+    "links": [
+      "gripper"
+    ]
+  },
+  "checks": [
+    {
+      "name": "Errors found",
+      "metric": "errors",
+      "op": "==",
+      "value": 2,
+      "tolerance": "0",
+      "source": "No inertia for lower, no mass for gripper"
+    },
+    {
+      "name": "Links that lack a mass or inertia",
+      "metric": "links_without_mass",
+      "op": "==",
+      "value": 2,
+      "tolerance": "0",
+      "source": "lower and gripper"
+    },
+    {
+      "name": "Joint values not given",
+      "metric": "joint_gaps",
+      "op": "==",
+      "value": 7,
+      "tolerance": "0",
+      "source": "Damping and friction of three joints, and the speed limit of wrist"
+    },
+    {
+      "name": "Warnings",
+      "metric": "warnings",
+      "op": "==",
+      "value": 8,
+      "tolerance": "0",
+      "source": "The seven gaps and the transmission"
+    },
+    {
+      "name": "The sum leaves the gripper out",
+      "metric": "total_mass",
+      "op": "within",
+      "value": "1.8 kg",
+      "tolerance": "1e-9 kg",
+      "source": "1.2 + 0.6 kg; nothing is filled in"
+    },
+    {
+      "name": "Suggested mass of the gripper",
+      "metric": "suggested_gripper_mass",
+      "op": "within",
+      "value": "0.1296 kg",
+      "tolerance": "1e-9 kg",
+      "source": "60 x 40 x 20 mm times 2700 kg/m^3"
+    },
+    {
+      "name": "Suggested Izz of the gripper",
+      "metric": "suggested_gripper_izz",
+      "op": "within",
+      "value": "5.616e-5 kg*m^2",
+      "tolerance": "1e-12 kg*m^2",
+      "source": "m/12 (0.06^2 + 0.04^2)"
+    }
+  ]
+}

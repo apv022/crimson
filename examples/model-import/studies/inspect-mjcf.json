@@ -1,0 +1,120 @@
+{
+  "format": "crimson-study/1",
+  "title": "3. Inspect the MJCF",
+  "description": "Masses, positions and inertia with the shoulder at 30 and the elbow at 45 degrees, against the hand calculation.",
+  "operation": "model.inspect",
+  "params": {
+    "file": "models/bars.xml",
+    "links": [
+      "ball"
+    ],
+    "pose": [
+      {
+        "joint": "shoulder",
+        "position": "30 deg"
+      },
+      {
+        "joint": "elbow",
+        "position": "45 deg"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "Nothing impossible",
+      "metric": "errors",
+      "op": "==",
+      "value": 0,
+      "tolerance": "0",
+      "source": "Every value is given"
+    },
+    {
+      "name": "No gaps",
+      "metric": "joint_gaps",
+      "op": "==",
+      "value": 0,
+      "tolerance": "0",
+      "source": "Effort, velocity, damping and friction are all written"
+    },
+    {
+      "name": "Total mass",
+      "metric": "total_mass",
+      "op": "within",
+      "value": "2.05 kg",
+      "tolerance": "1e-9 kg",
+      "source": "1.2 + 0.6 + 0.25 kg"
+    },
+    {
+      "name": "Ball x",
+      "metric": "ball_x",
+      "op": "within",
+      "value": "-0.489777748 m",
+      "tolerance": "1e-8 m",
+      "source": "reference.py; derived in README.md"
+    },
+    {
+      "name": "Ball y",
+      "metric": "ball_y",
+      "op": "within",
+      "value": "0 m",
+      "tolerance": "1e-8 m",
+      "source": "The motion stays in the x-z plane"
+    },
+    {
+      "name": "Ball z",
+      "metric": "ball_z",
+      "op": "within",
+      "value": "0.575944125 m",
+      "tolerance": "1e-8 m",
+      "source": "reference.py; derived in README.md"
+    },
+    {
+      "name": "Centre of mass x",
+      "metric": "com_x",
+      "op": "within",
+      "value": "-0.219208664 m",
+      "tolerance": "1e-8 m",
+      "source": "reference.py; derived in README.md"
+    },
+    {
+      "name": "Centre of mass z",
+      "metric": "com_z",
+      "op": "within",
+      "value": "0.734146402 m",
+      "tolerance": "1e-8 m",
+      "source": "reference.py; derived in README.md"
+    },
+    {
+      "name": "Ixx",
+      "metric": "ixx",
+      "op": "within",
+      "value": "0.037768458 kg*m^2",
+      "tolerance": "1e-8 kg*m^2",
+      "source": "reference.py; derived in README.md"
+    },
+    {
+      "name": "Iyy",
+      "metric": "iyy",
+      "op": "within",
+      "value": "0.090590418 kg*m^2",
+      "tolerance": "1e-8 kg*m^2",
+      "source": "reference.py; derived in README.md"
+    },
+    {
+      "name": "Izz",
+      "metric": "izz",
+      "op": "within",
+      "value": "0.053391960 kg*m^2",
+      "tolerance": "1e-8 kg*m^2",
+      "source": "reference.py; derived in README.md"
+    },
+    {
+      "name": "Ixz",
+      "metric": "ixz",
+      "op": "within",
+      "value": "-0.040987630 kg*m^2",
+      "tolerance": "1e-8 kg*m^2",
+      "source": "reference.py; derived in README.md"
+    }
+  ]
+}
