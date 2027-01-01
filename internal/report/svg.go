@@ -3,8 +3,10 @@
 package report
 
 import (
+	"encoding/base64"
 	"fmt"
 	"html"
+	"image/color"
 	"math"
 	"sort"
 	"strconv"
@@ -305,7 +307,7 @@ func MeshSVG(title string, m *op.Mesh) string {
 	if n == 0 || len(m.Triangles) < 3 {
 		return "<p>No mesh data.</p>"
 	}
-	if len(m.Triangles)/3 > 40000 {
+	if len(m.Triangles)/3 > 2_000_000 {
 		return fmt.Sprintf("<p>Mesh with %d triangles; open the run in Crimson to view it.</p>", len(m.Triangles)/3)
 	}
 	// View from (1,-1,0.8) with z up.
@@ -349,6 +351,11 @@ func MeshSVG(title string, m *op.Mesh) string {
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="100%%" role="img" aria-label="%s" font-family="sans-serif" font-size="11" fill="#222"><rect width="640" height="400" fill="#fff"/>`, esc(title))
 	sx := func(i int) float64 { return 10 + (px[i]-x0)*k }
 	sy := func(i int) float64 { return 380 - (py[i]-y0)*k }
+	// As paths, a fine mesh takes megabytes.
+	var pic *canvas
+	if len(tris) > 2000 {
+		pic = newCanvas(640, 400)
+	}
 	for _, t := range tris {
 		a, bb, c := m.Triangles[t.i], m.Triangles[t.i+1], m.Triangles[t.i+2]
 		fill := ""
@@ -367,7 +374,17 @@ func MeshSVG(title string, m *op.Mesh) string {
 			g := int(shade * 235)
 			fill = fmt.Sprintf("#%02x%02x%02x", g, g, min(255, g+8))
 		}
+		if pic != nil {
+			var col color.NRGBA
+			_, _ = fmt.Sscanf(fill, "#%02x%02x%02x", &col.R, &col.G, &col.B)
+			col.A = 255
+			pic.fill([3]vec{{stillScale * sx(a), stillScale * sy(a), -pz[a]}, {stillScale * sx(bb), stillScale * sy(bb), -pz[bb]}, {stillScale * sx(c), stillScale * sy(c), -pz[c]}}, col)
+			continue
+		}
 		fmt.Fprintf(&b, `<path d="M%.1f %.1fL%.1f %.1fL%.1f %.1fZ" fill="%s" stroke="%s" stroke-width="0.4"/>`, sx(a), sy(a), sx(bb), sy(bb), sx(c), sy(c), fill, fill)
+	}
+	if pic != nil {
+		fmt.Fprintf(&b, `<image width="640" height="400" href="data:image/png;base64,%s"/>`, base64.StdEncoding.EncodeToString(pic.png()))
 	}
 	if scalars != nil {
 		colorbar(&b, 560, 60, 220, lo, hi, label)

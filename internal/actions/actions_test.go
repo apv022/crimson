@@ -110,7 +110,7 @@ func TestWorkflow(t *testing.T) {
 	if st["status"] != "fail" {
 		t.Fatalf("requirement %v", st)
 	}
-	cmp := do(t, c, agent, "compare", map[string]any{"project": id, "runs": []any{r1["run"], r2["run"]}})
+	cmp := do(t, c, agent, "compare", map[string]any{"project": id, "runs": []any{r1["run"], r2["run"]}, "full": true})
 	if len(cmp["views"].([]any)) != 2 {
 		t.Fatalf("compare %v", cmp)
 	}

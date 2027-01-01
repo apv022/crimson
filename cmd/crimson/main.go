@@ -45,6 +45,7 @@ Usage:
   crimson do ACTION [--name value]  call any action (JSON result)
 
   crimson token add|revoke|list     tokens for agents
+  crimson skills [install DIR]      instructions for agents, one per area
   crimson mcp                       Model Context Protocol bridge on stdio
   crimson sol-install DIR           write the Sol app folder
   crimson version
@@ -125,6 +126,8 @@ func run(ctx context.Context, args []string) error {
 		return cmdSolInstall(rest)
 	case "token":
 		return cmdToken(rest)
+	case "skills":
+		return cmdSkills(rest)
 	case "mcp":
 		return cmdMCP(ctx, rest)
 	case "do":

@@ -124,7 +124,7 @@ type Record struct {
 	Format    string    `json:"format"`
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
-	Kind      string    `json:"kind,omitempty"` // "", sweep, optimize
+	Kind      string    `json:"kind,omitempty"` // "", sweep, optimize, pipeline
 	Operation string    `json:"operation"`
 	Study     string    `json:"study,omitempty"`
 	Status    string    `json:"status"`

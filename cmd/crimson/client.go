@@ -43,9 +43,6 @@ func wantFull(name string, args map[string]any) map[string]any {
 }
 
 func (l *local) call(ctx context.Context, name string, args map[string]any) (json.RawMessage, error) {
-	if l.actor.Via == "cli" {
-		args = wantFull(name, args)
-	}
 	b, err := json.Marshal(args)
 	if err != nil {
 		return nil, err
@@ -79,9 +76,6 @@ type serverError struct{ code, msg string }
 func (e *serverError) Error() string { return e.msg }
 
 func (r *remote) call(ctx context.Context, name string, args map[string]any) (json.RawMessage, error) {
-	if r.via == "cli" {
-		args = wantFull(name, args)
-	}
 	b, err := json.Marshal(args)
 	if err != nil {
 		return nil, err
@@ -147,9 +141,9 @@ func connect(ctx context.Context, via string) (conn, error) {
 	return &local{core: actions.New(w, crimson.Version), actor: actor}, nil
 }
 
-// decode calls an action and unmarshals the result.
+// decode calls an action and unmarshals the complete result.
 func decode(ctx context.Context, c conn, name string, args map[string]any, v any) error {
-	raw, err := c.call(ctx, name, args)
+	raw, err := c.call(ctx, name, wantFull(name, args))
 	if err != nil {
 		return err
 	}

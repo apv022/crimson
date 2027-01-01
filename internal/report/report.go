@@ -1,6 +1,7 @@
 package report
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -47,11 +48,18 @@ func Slug(title string) string {
 	return s
 }
 
-// Write builds the report and saves reports/<slug>.md and .html.
+// Write builds the report and saves reports/<slug>.md and .html, and the
+// drawings that the Markdown shows in reports/<slug>-figures/.
 func Write(p *project.Project, o Options) (mdPath, htmlPath string, err error) {
-	md, page, err := Build(p, o)
+	d, page, err := build(p, o)
 	if err != nil {
 		return "", "", err
+	}
+	md := d.markdown()
+	for _, f := range d.figures {
+		if err := p.WriteBytes(path.Join("reports", f.name), f.data); err != nil {
+			return "", "", err
+		}
 	}
 	mdPath = path.Join("reports", Slug(o.Title)+".md")
 	htmlPath = path.Join("reports", Slug(o.Title)+".html")
@@ -69,7 +77,8 @@ func pick(p *project.Project, ids []string) ([]*jobs.Record, error) {
 		}
 		seen := map[string]bool{}
 		for _, s := range list {
-			if s.Status != jobs.Succeeded {
+			// The parts of a sweep or a chain are reported with the whole.
+			if s.Status != jobs.Succeeded || s.Parent != "" {
 				continue
 			}
 			key := s.Study
@@ -134,6 +143,57 @@ func value(v any) string {
 
 type doc struct {
 	md, html strings.Builder
+	slug     string
+	figures  []figure
+	drawn    int // bytes of drawings in the page
+}
+
+// figure is a drawing kept as its own file, for the Markdown report.
+type figure struct {
+	name string // in the reports folder
+	data []byte
+}
+
+// maxDrawn bounds the drawings of one page; it must open on a phone.
+const maxDrawn = 6 << 20
+
+func (d *doc) markdown() string { return strings.TrimLeft(d.md.String(), "\n") }
+
+// figure adds a drawing: svg goes into the page, and data, when given, is the
+// file for the Markdown instead of the svg.
+func (d *doc) figure(title, svg, ext string, data []byte, caption string) {
+	if svg == "" {
+		return
+	}
+	d.heading(3, title)
+	if d.drawn += len(svg); d.drawn > maxDrawn {
+		d.para("Not drawn here, to keep the report small; open the run in Crimson.")
+		return
+	}
+	if data == nil {
+		data = []byte(svg)
+	}
+	if strings.HasPrefix(svg, "<svg") {
+		name := fmt.Sprintf("%s-figures/%02d.%s", d.slug, len(d.figures)+1, ext)
+		d.figures = append(d.figures, figure{name, data})
+		alt := strings.Map(func(r rune) rune {
+			if strings.ContainsRune("[]()<>!`\\\r\n", r) {
+				return ' '
+			}
+			return r
+		}, title)
+		fmt.Fprintf(&d.md, "![%s](%s)\n\n", strings.Join(strings.Fields(alt), " "), name)
+	}
+	fmt.Fprintf(&d.html, "<figure>%s</figure>\n", svg)
+	if caption != "" {
+		d.para(caption)
+	}
+}
+
+// picture wraps a PNG as a drawing for the page.
+func picture(title string, png []byte, w, h int) string {
+	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="100%%" role="img" aria-label="%s"><image width="%d" height="%d" href="data:image/png;base64,%s"/></svg>`,
+		w, h, esc(title), w, h, base64.StdEncoding.EncodeToString(png))
 }
 
 func (d *doc) heading(level int, text string) {
@@ -196,6 +256,14 @@ svg{max-width:100%;height:auto;border:1px solid #eee}code{font-size:12px}@media 
 
 // Build returns the Markdown and the HTML of a report.
 func Build(p *project.Project, o Options) (string, string, error) {
+	d, page, err := build(p, o)
+	if err != nil {
+		return "", "", err
+	}
+	return d.markdown(), page, nil
+}
+
+func build(p *project.Project, o Options) (*doc, string, error) {
 	if strings.TrimSpace(o.Title) == "" {
 		o.Title = p.Name + " report"
 	}
@@ -204,9 +272,9 @@ func Build(p *project.Project, o Options) (string, string, error) {
 	}
 	runs, err := pick(p, o.Runs)
 	if err != nil {
-		return "", "", err
+		return nil, "", err
 	}
-	d := &doc{}
+	d := &doc{slug: Slug(o.Title)}
 	d.heading(1, o.Title)
 	d.para(fmt.Sprintf("Project %s. Generated %s by Crimson.", strings.Join(strings.Fields(p.Name), " "), o.Generated.UTC().Format("2006-01-02 15:04 UTC")))
 	if o.Notes != "" {
@@ -220,16 +288,39 @@ func Build(p *project.Project, o Options) (string, string, error) {
 		}
 		d.table([]string{"ID", "Requirement", "Metric", "Status", "Actual", "Run"}, rows)
 	}
+	listed := map[string]bool{}
 	for _, r := range runs {
-		writeRun(d, p, r)
+		listed[r.ID] = true
+	}
+	for _, r := range runs {
+		var parts []*jobs.Record
+		for _, id := range r.Children {
+			if c, err := jobs.ReadRecord(p, id); err == nil {
+				parts = append(parts, c)
+			}
+		}
+		writeRun(d, p, r, parts)
+		if r.Kind != "pipeline" {
+			continue
+		}
+		// A chain is its stages; the whole only says how they are linked.
+		for _, c := range parts {
+			if !listed[c.ID] {
+				listed[c.ID] = true
+				writeRun(d, p, c, nil)
+			}
+		}
 	}
 	page := "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
 		"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:\">" +
 		"<title>" + esc(o.Title) + "</title><style>" + style + "</style></head><body>\n" + d.html.String() + "</body></html>\n"
-	return strings.TrimLeft(d.md.String(), "\n"), page, nil
+	return d, page, nil
 }
 
-func writeRun(d *doc, p *project.Project, r *jobs.Record) {
+// columns is how many a table may have before it is turned on its side.
+const columns = 9
+
+func writeRun(d *doc, p *project.Project, r *jobs.Record, parts []*jobs.Record) {
 	d.heading(2, r.Title)
 	facts := [][]string{
 		{"Run", r.ID},
@@ -258,7 +349,7 @@ func writeRun(d *doc, p *project.Project, r *jobs.Record) {
 		d.para("Error: " + r.Error.Message)
 	}
 
-	if len(r.Metrics) > 0 {
+	if len(r.Metrics) > 0 && r.Kind != "pipeline" {
 		d.heading(3, "Results")
 		var names []string
 		for n := range r.Metrics {
@@ -287,8 +378,11 @@ func writeRun(d *doc, p *project.Project, r *jobs.Record) {
 		}
 		d.table([]string{"Check", "Result", "Expected", "Actual", "Error", "Reference"}, rows)
 	}
+	if r.Kind != "pipeline" {
+		partChecks(d, parts)
+	}
 	for _, ref := range r.Views {
-		v, err := jobs.LoadView(p, r.ID, ref.Index, 1000)
+		v, err := jobs.LoadView(p, r.ID, ref.Index, 300)
 		if err != nil {
 			continue
 		}
@@ -336,6 +430,45 @@ func writeRun(d *doc, p *project.Project, r *jobs.Record) {
 	}
 }
 
+// partChecks lists the checks that each run of a sweep or search had.
+func partChecks(d *doc, parts []*jobs.Record) {
+	var rows [][]string
+	for _, c := range parts {
+		name := c.ID
+		if c.Point != nil {
+			name = value(c.Point.Value)
+		}
+		if c.Status != jobs.Succeeded {
+			rows = append(rows, []string{name, "", strings.ToUpper(c.Status), "", "", ""})
+		}
+		for _, k := range c.Checks {
+			rows = append(rows, []string{name, k.Name, strings.ToUpper(k.Status), k.Expected, k.Actual, k.Source})
+		}
+	}
+	if len(rows) == 0 {
+		return
+	}
+	d.heading(3, "Checks of each run")
+	d.table([]string{"Value", "Check", "Result", "Expected", "Actual", "Reference"}, rows)
+}
+
+// onItsSide turns rows into columns.
+func onItsSide(head []string, rows [][]string) ([]string, [][]string) {
+	top := []string{head[0]}
+	for _, r := range rows {
+		top = append(top, r[0])
+	}
+	var out [][]string
+	for j := 1; j < len(head); j++ {
+		line := []string{head[j]}
+		for _, r := range rows {
+			line = append(line, r[j])
+		}
+		out = append(out, line)
+	}
+	return top, out
+}
+
 func writeView(d *doc, r *jobs.Record, v *op.View) {
 	var svg string
 	switch v.Type {
@@ -372,16 +505,35 @@ func writeView(d *doc, r *jobs.Record, v *op.View) {
 			if i == 100 {
 				break
 			}
-			out := make([]string, len(row))
-			for j, x := range row {
+			out := make([]string, len(head))
+			for j, x := range row[:min(len(row), len(head))] {
 				out[j] = value(x)
 			}
 			rows = append(rows, out)
+		}
+		if len(head) > columns && len(rows) < columns && len(rows) > 0 {
+			head, rows = onItsSide(head, rows)
 		}
 		d.table(head, rows)
 		if len(v.Table.Rows) > 100 {
 			d.para(fmt.Sprintf("First 100 of %d rows; the rest is in run %s.", len(v.Table.Rows), r.ID))
 		}
+		return
+	case op.ViewScene:
+		if v.Scene == nil {
+			return
+		}
+		last := Frames(v.Scene) - 1
+		if png := SceneStill(v.Scene, last); png != nil {
+			caption := "Blue lines show where the bodies went. Seen without perspective; the page in Crimson plays it back."
+			if last > 0 {
+				caption = fmt.Sprintf("The scene at %s s. ", short(v.Scene.Time[last])) + caption
+			}
+			d.figure(v.Title, picture(v.Title, png, stillW, stillH), "png", png, caption)
+		} else {
+			d.heading(3, v.Title)
+		}
+		writeView(d, r, &op.View{Type: op.ViewTable, Title: "Poses", Table: ScenePoses(v.Scene)})
 		return
 	case op.ViewText:
 		if v.Text != "" {
@@ -397,11 +549,5 @@ func writeView(d *doc, r *jobs.Record, v *op.View) {
 	default:
 		return
 	}
-	if svg == "" {
-		return
-	}
-	d.heading(3, v.Title)
-	// Markdown keeps a pointer to the drawing; the HTML report holds it.
-	fmt.Fprintf(&d.md, "_Figure: see the HTML report, or run %s in Crimson._\n\n", r.ID)
-	fmt.Fprintf(&d.html, "<figure>%s</figure>\n", svg)
+	d.figure(v.Title, svg, "svg", nil, "")
 }

@@ -300,17 +300,34 @@ func sweepResult(req Request, children []*Record, values []any) *op.Result {
 		xs[i] = f
 	}
 	if numeric {
-		for _, n := range names {
+		// The plots are few, so what the checks look at comes first and what
+		// the swept value does not change comes not at all.
+		plotted := slices.Clone(names)
+		checked := map[string]bool{}
+		for _, c := range req.Checks {
+			checked[c.Metric] = true
+		}
+		slices.SortStableFunc(plotted, func(a, b string) int {
+			switch {
+			case checked[a] == checked[b]:
+				return 0
+			case checked[a]:
+				return -1
+			}
+			return 1
+		})
+		for _, n := range plotted {
 			ys := make([]float64, len(children))
-			finite := 0
+			finite, varies := 0, false
 			for i, c := range children {
 				ys[i] = math.NaN()
 				if mt, ok := c.Metrics[n]; ok && c.Status == Succeeded && mt.Text == "" {
 					ys[i] = float64(mt.Value)
+					varies = varies || ys[i] != float64(children[0].Metrics[n].Value)
 					finite++
 				}
 			}
-			if finite < 2 {
+			if finite < 2 || !varies && !checked[n] {
 				continue
 			}
 			s := op.Line(n, xs, ys)

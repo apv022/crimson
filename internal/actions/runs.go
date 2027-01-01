@@ -18,9 +18,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/apv022/crimson/internal/checks"
 	"github.com/apv022/crimson/internal/jobs"
+	"github.com/apv022/crimson/internal/jsonx"
 	"github.com/apv022/crimson/internal/op"
 	"github.com/apv022/crimson/internal/project"
 	"github.com/apv022/crimson/internal/safepath"
@@ -333,7 +335,7 @@ func init() {
 		}})
 
 	register(&Action{Name: "get_run", Summary: "A run: status, metrics, checks, views and files, with provenance when full.", Quiet: true,
-		Params: schema.Obj(projectParam, runParam, waitField, fullField),
+		Params: schema.Obj(projectParam, runParam, waitField, fullField, schema.F("metrics", schema.Str("Only these metrics").Doc("In the short form: names or patterns separated by commas, such as peak_*,tool_error"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -387,22 +389,33 @@ func init() {
 			return map[string]any{"samples": samples, "next": next}, nil
 		}})
 
-	register(&Action{Name: "view", Summary: "One result view (plot, table, mesh, field, animation or 3-D scene). max_points thins long series for previews.", Quiet: true,
-		Params: schema.Obj(projectParam, runParam, schema.F("index", schema.Int("View").With(0).AtLeast(0)), schema.F("max_points", schema.Int("Points per series").With(2000).Range(0, 1_000_000))),
+	register(&Action{Name: "view", Summary: "One result view (plot, table, mesh, field, animation or 3-D scene). Agents get a description of large kinds, unless full. samples reads single curves.", Quiet: true,
+		Params: schema.Obj(projectParam, runParam, schema.F("index", schema.Int("View").With(0).AtLeast(0)), schema.F("max_points", schema.Int("Points per series").Doc("Thins long series; 0 keeps all. Without it 2000, and 100 in the short form for agents").Range(0, 1_000_000)), fullField),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
 				return nil, err
 			}
-			v, err := jobs.LoadView(p, str(c.Args, "run"), int(c.Args["index"].(float64)), int(c.Args["max_points"].(float64)))
+			full := wantsFull(c)
+			points := 2000
+			if !full {
+				points = 100
+			}
+			if n, ok := c.Args["max_points"].(float64); ok {
+				points = int(n)
+			}
+			v, err := jobs.LoadView(p, str(c.Args, "run"), int(c.Args["index"].(float64)), points)
 			if err != nil {
 				return nil, Errorf("not_found", "%v", err)
+			}
+			if !full {
+				return briefView(v), nil
 			}
 			return v, nil
 		}})
 
-	register(&Action{Name: "artifact", Summary: "Read a file a run produced (text or base64, up to 4 MB).", Quiet: true,
-		Params: schema.Obj(projectParam, runParam, schema.R("path", schema.Str("File"))),
+	register(&Action{Name: "artifact", Summary: "Read a file a run produced (text or base64, up to 4 MB). offset and limit read a part of it; agents get 32 KiB at a time.", Quiet: true,
+		Params: schema.Obj(projectParam, runParam, schema.R("path", schema.Str("File")), schema.F("offset", schema.Int("First byte").With(0).AtLeast(0)), schema.F("limit", schema.Int("Bytes").Range(1, 4<<20))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -416,10 +429,35 @@ func init() {
 			if err != nil {
 				return nil, Errorf("bad_request", "%v (download it from the web page instead)", err)
 			}
-			if strings.ContainsRune(string(b), 0) || !validUTF8(b) {
-				return map[string]any{"base64": base64.StdEncoding.EncodeToString(b)}, nil
+			out := map[string]any{}
+			text := !strings.ContainsRune(string(b), 0) && validUTF8(b)
+			size, limit := len(b), 4<<20
+			if !c.Actor.IsPerson() {
+				limit = 32 << 10
 			}
-			return map[string]any{"text": string(b)}, nil
+			if n, ok := c.Args["limit"].(float64); ok {
+				limit = int(n)
+			}
+			from := min(int(c.Args["offset"].(float64)), size)
+			to := min(from+limit, size)
+			if text {
+				// Cut between characters.
+				for from > 0 && from < size && !utf8.RuneStart(b[from]) {
+					from--
+				}
+				for to < size && to > from && !utf8.RuneStart(b[to]) {
+					to--
+				}
+			}
+			if b = b[from:to]; to < size || from > 0 {
+				out["size"], out["next"] = size, to
+			}
+			if text {
+				out["text"] = string(b)
+			} else {
+				out["base64"] = base64.StdEncoding.EncodeToString(b)
+			}
+			return out, nil
 		}})
 
 	register(&Action{Name: "cancel", Effect: Write, Summary: "Stop a queued or running job.", Params: schema.Obj(projectParam, runParam),
@@ -470,8 +508,9 @@ func init() {
 			return map[string]any{"deleted": str(c.Args, "run")}, nil
 		}})
 
-	register(&Action{Name: "compare", Summary: "Compare runs: metrics side by side and matching plots overlaid.", Quiet: true,
-		Params: schema.Obj(projectParam, schema.R("runs", schema.ArrayOf("Run ids", schema.Str("Run")))),
+	register(&Action{Name: "compare", Summary: "Compare runs: metrics side by side and, when full, matching plots overlaid.", Quiet: true,
+		Params: schema.Obj(projectParam, schema.R("runs", schema.ArrayOf("Run ids", schema.Str("Run"))), fullField,
+			schema.F("metrics", schema.Str("Only these metrics").Doc("In the short form: names or patterns separated by commas"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -481,7 +520,11 @@ func init() {
 			for _, v := range c.Args["runs"].([]any) {
 				ids = append(ids, v.(string))
 			}
-			return Compare(p, ids)
+			full, err := Compare(p, ids)
+			if err != nil || wantsFull(c) {
+				return full, err
+			}
+			return briefCompare(full, str(c.Args, "metrics")), nil
 		}})
 
 	register(&Action{Name: "export", Effect: Write, Summary: "Export a run into reports/: its plotted data as CSV, or the whole run as a zip.",
@@ -574,15 +617,19 @@ func Compare(p *project.Project, ids []string) (*Comparison, error) {
 					v = c
 				}
 			}
-			row = append(row, m.Value)
+			row = append(row, jsonx.Float(v))
 			if i == 0 {
 				base = v
+			} else if base == 0 && v != 0 {
+				worst = math.Inf(1)
 			} else if base != 0 && !math.IsNaN(base) {
 				worst = math.Max(worst, math.Abs(v-base)/math.Abs(base))
 			}
 		}
 		diff := any(nil)
-		if !math.IsNaN(base) {
+		if math.IsInf(worst, 1) {
+			diff = "from zero"
+		} else if !math.IsNaN(base) {
 			diff = strconv.FormatFloat(worst*100, 'g', 3, 64) + " %"
 		}
 		rows = append(rows, append(row, diff))
