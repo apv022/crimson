@@ -1,8 +1,12 @@
 # Handoff
 
-Branch `workbench/suite`. It starts from `rewrite/go-workbench` with `master`
-(the AGPL license) merged in. Nothing is released or deployed, and no pull
-request is open. Merging to `master` is the owner's call.
+The workbench is on `master`, merged on 1 January 2027 at the owner's word. It
+was built on `workbench/suite`, which started from `rewrite/go-workbench` with
+the AGPL license from `master` merged in. Nothing is released or deployed, and
+there is no CI: run the commands in AGENTS.md before pushing.
+
+The earlier Electron app is no longer in the tree. Its last version is commit
+`18c84f3`.
 
 ## The brief, in short
 

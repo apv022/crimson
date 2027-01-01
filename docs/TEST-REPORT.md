@@ -1,6 +1,6 @@
 # Test report
 
-1 January 2027, branch `workbench/suite`.
+1 January 2027, run on `workbench/suite` before it was merged into `master`.
 
 **All of this ran on one cloud machine** (Ubuntu 24.04, x86-64, 4 virtual
 cores, no GPU, as root, display through Xvfb) or in containers on it. Nothing

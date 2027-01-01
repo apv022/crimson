@@ -30,7 +30,7 @@ warm starts each, in shuffled order; median, with the range.
   the last change before 1.5 s of stillness. Caches were dropped for cold
   starts; the host may still have cached the virtual disk.
 - Reproduce with `scripts/bench_window.py`, giving it both programs. The old
-  app is the `master` branch, built with its own `npm run build`.
+  app is commit `18c84f3`, built with its own `npm run build`.
 
 ## Size
 
