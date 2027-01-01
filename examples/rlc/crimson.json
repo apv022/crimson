@@ -1,0 +1,11 @@
+{
+  "format": "crimson-project/2",
+  "name": "Series RLC",
+  "description": "A resistor, inductor and capacitor in series, solved by ngspice in time and frequency and checked against the textbook formulas.",
+  "example": {
+    "domain": "electronics",
+    "needs": [
+      "ngspice"
+    ]
+  }
+}

@@ -1,0 +1,332 @@
+package actions
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/apv022/crimson/internal/examples"
+	"github.com/apv022/crimson/internal/op"
+	"github.com/apv022/crimson/internal/project"
+	"github.com/apv022/crimson/internal/safepath"
+	"github.com/apv022/crimson/internal/schema"
+	"github.com/apv022/crimson/internal/study"
+)
+
+var projectParam = schema.R("project", schema.Str("Project").Doc("Project id, name or folder path (see the projects action)"))
+
+var folderName = regexp.MustCompile(`[^A-Za-z0-9._ -]+`)
+
+// openArg opens the project named by the "project" argument.
+func openArg(c *Call) (*project.Project, error) {
+	p, _, err := c.Core.Workspace.Project(str(c.Args, "project"))
+	if err != nil {
+		return nil, Errorf("not_found", "%v", err)
+	}
+	return p, nil
+}
+
+type projectInfo struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Path      string `json:"path"`
+	Legacy    bool   `json:"legacy,omitempty"`
+	AgentCode bool   `json:"agentCode,omitempty"`
+}
+
+func init() {
+	register(&Action{Name: "projects", Summary: "List the projects Crimson knows, and example projects that can be created.",
+		Run: func(c *Call) (any, error) {
+			c.Core.adoptHome()
+			list := []projectInfo{}
+			for _, e := range c.Core.Workspace.Projects() {
+				p, err := project.Open(e.Path)
+				if err != nil {
+					continue
+				}
+				list = append(list, projectInfo{ID: p.ID, Name: p.Name, Path: p.Root, Legacy: p.Legacy, AgentCode: e.AgentCode})
+			}
+			return map[string]any{"projects": list, "examples": examples.List(), "home": c.Core.Workspace.ProjectHome}, nil
+		}})
+
+	register(&Action{Name: "project_create", Effect: Write,
+		Summary: "Create a new project (optionally from an example) in the projects folder.",
+		Params: schema.Obj(
+			schema.R("name", schema.Str("Name")),
+			schema.F("example", schema.Str("Example id").Doc("See projects.examples; empty for a blank project")),
+			schema.F("description", schema.Str("Description")),
+			schema.F("path", schema.Str("Folder").Doc("Owner only; agents always create inside the projects folder")),
+		),
+		Run: func(c *Call) (any, error) {
+			name := strings.TrimSpace(str(c.Args, "name"))
+			if name == "" || len(name) > 80 {
+				return nil, Errorf("bad_request", "give the project a name of at most 80 characters")
+			}
+			dir := str(c.Args, "path")
+			if dir != "" && !c.Actor.IsPerson() {
+				return nil, Errorf("forbidden", "agents create projects only inside the projects folder")
+			}
+			if dir == "" {
+				slug := strings.Trim(folderName.ReplaceAllString(name, "-"), " .-")
+				if slug == "" {
+					slug = "project"
+				}
+				dir = filepath.Join(c.Core.Workspace.ProjectHome, slug)
+			}
+			if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+				return nil, Errorf("conflict", "%s already exists and is not empty", dir)
+			} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return nil, err
+			}
+			if ex := str(c.Args, "example"); ex != "" {
+				if err := examples.Copy(ex, dir); err != nil {
+					return nil, Errorf("bad_request", "%v", err)
+				}
+			}
+			p, err := project.Create(dir, name, str(c.Args, "description"))
+			if err != nil {
+				return nil, err
+			}
+			if ex := str(c.Args, "example"); ex != "" {
+				// The example ships its own manifest; keep the chosen name.
+				if err := renameManifest(p, name); err != nil {
+					return nil, err
+				}
+			}
+			p, err = c.Core.OpenProject(p.Root)
+			if err != nil {
+				return nil, err
+			}
+			return projectInfo{ID: p.ID, Name: p.Name, Path: p.Root}, nil
+		}})
+
+	register(&Action{Name: "project_open", Effect: Write, PersonOnly: true, Summary: "Open an existing folder as a project. Nothing in it runs.",
+		Params: schema.Obj(schema.R("path", schema.Str("Folder"))),
+		Run: func(c *Call) (any, error) {
+			p, err := c.Core.OpenProject(str(c.Args, "path"))
+			if err != nil {
+				return nil, Errorf("bad_request", "%v", err)
+			}
+			return projectInfo{ID: p.ID, Name: p.Name, Path: p.Root, Legacy: p.Legacy}, nil
+		}})
+
+	register(&Action{Name: "project_forget", Effect: Write, PersonOnly: true, Summary: "Remove a project from the list. Its files are kept.",
+		Params: schema.Obj(projectParam),
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"forgotten": p.ID}, c.Core.Workspace.Forget(p.ID)
+		}})
+
+	register(&Action{Name: "project_trust", Effect: Write, PersonOnly: true, Summary: "Choose whether agents may run code in this project without asking.",
+		Params: schema.Obj(projectParam, schema.R("agent_code", schema.Bool("Agents may run code"))),
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			on, _ := c.Args["agent_code"].(bool)
+			return map[string]any{"agentCode": on}, c.Core.Workspace.SetAgentCode(p.ID, on)
+		}})
+
+	register(&Action{Name: "project", Summary: "One project: files, studies, recent runs, requirement status and open kernels.",
+		Params: schema.Obj(projectParam),
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			_, _ = c.Core.Jobs.Recover(p)
+			return c.Core.overview(p)
+		}})
+
+	register(&Action{Name: "files", Summary: "The project's file tree.", Params: schema.Obj(projectParam), Quiet: true,
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			tree, truncated, err := p.Tree()
+			return map[string]any{"tree": tree, "truncated": truncated}, err
+		}})
+
+	register(&Action{Name: "read_file", Summary: "Read a project file (text, or base64 for binary files).", Quiet: true,
+		Params: schema.Obj(projectParam, schema.R("path", schema.Str("Path"))),
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			path := str(c.Args, "path")
+			b, err := p.ReadBytes(path, 8<<20)
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, Errorf("not_found", "there is no file %q", path)
+			}
+			if err != nil {
+				return nil, Errorf("bad_request", "%v", err)
+			}
+			out := map[string]any{"path": path, "kind": project.KindOf(path), "size": len(b)}
+			if utf8.Valid(b) && !strings.ContainsRune(string(b), 0) {
+				out["text"] = string(b)
+			} else {
+				out["base64"] = base64.StdEncoding.EncodeToString(b)
+			}
+			return out, nil
+		}})
+
+	register(&Action{Name: "write_file", Effect: Write, Summary: "Create or replace a project file. Run results cannot be written.",
+		Params: schema.Obj(projectParam, schema.R("path", schema.Str("Path")),
+			schema.F("text", schema.Str("Text")), schema.F("base64", schema.Str("Binary content, base64")),
+			schema.F("create_only", schema.Bool("Fail if the file exists"))),
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			path, data := str(c.Args, "path"), []byte(str(c.Args, "text"))
+			if b := str(c.Args, "base64"); b != "" {
+				if data, err = base64.StdEncoding.DecodeString(b); err != nil {
+					return nil, Errorf("bad_request", "base64: %v", err)
+				}
+			}
+			if only, _ := c.Args["create_only"].(bool); only {
+				if _, err := p.Resolve(path, false); err == nil {
+					return nil, Errorf("conflict", "%s already exists", path)
+				}
+			}
+			if err := p.WriteBytes(path, data); err != nil {
+				return nil, Errorf("bad_request", "%v", err)
+			}
+			return map[string]any{"path": path, "size": len(data)}, nil
+		}})
+
+	register(&Action{Name: "delete_file", Effect: Destructive, Summary: "Delete a project file or empty folder.",
+		Params: schema.Obj(projectParam, schema.R("path", schema.Str("Path"))),
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			path := str(c.Args, "path")
+			if err := p.Delete(path); err != nil {
+				return nil, Errorf("bad_request", "%v", err)
+			}
+			return map[string]any{"deleted": path}, nil
+		}})
+
+	register(&Action{Name: "studies", Summary: "List a project's studies (saved simulation configurations).", Params: schema.Obj(projectParam), Quiet: true,
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			return study.List(p)
+		}})
+
+	register(&Action{Name: "study", Summary: "Read one study.", Params: schema.Obj(projectParam, schema.R("study", schema.Str("Study"))), Quiet: true,
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			s, err := study.Load(p, str(c.Args, "study"))
+			if err != nil {
+				return nil, Errorf("not_found", "%v", err)
+			}
+			return s, nil
+		}})
+
+	register(&Action{Name: "save_study", Effect: Write, Summary: "Create or replace a study after checking it against its operation.",
+		Params: schema.Obj(projectParam, schema.R("study", schema.Str("Study name")),
+			schema.R("definition", &schema.Schema{Type: schema.Object, Open: true, Title: "Study JSON", Description: "crimson-study/1: title, operation, params, sweep, optimize, convergence, checks, assumptions"})),
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			b, err := json.Marshal(c.Args["definition"])
+			if err != nil {
+				return nil, err
+			}
+			s, err := study.Parse(b)
+			if err != nil {
+				return nil, Errorf("bad_request", "%v", err)
+			}
+			if _, _, err := s.Validate(); err != nil {
+				return nil, Errorf("bad_request", "%v", err)
+			}
+			if err := study.Save(p, str(c.Args, "study"), s); err != nil {
+				return nil, Errorf("bad_request", "%v", err)
+			}
+			rel, _ := study.PathFor(str(c.Args, "study"))
+			return map[string]any{"path": rel}, nil
+		}})
+
+	register(&Action{Name: "migrate", Effect: Write, Summary: "Adopt an old or plain folder: add crimson.json and studies for old circuits and scenes. Existing files are never changed.",
+		Params: schema.Obj(projectParam, schema.F("dry_run", schema.Bool("Only list what would be added"))),
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			dry, _ := c.Args["dry_run"].(bool)
+			return Migrate(p, dry)
+		}})
+}
+
+// adoptHome registers projects found in the projects folder, so that the
+// desktop app, the server and the Sol app on one machine show the same ones.
+func (c *Core) adoptHome() {
+	entries, err := os.ReadDir(c.Workspace.ProjectHome)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		dir := filepath.Join(c.Workspace.ProjectHome, e.Name())
+		if !e.IsDir() {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(dir, project.ManifestName)); err != nil {
+			continue
+		}
+		real, err := project.Canonical(dir)
+		if err != nil {
+			continue
+		}
+		if _, _, err := c.Workspace.Project(project.IDFor(real)); err != nil {
+			_, _ = c.OpenProject(dir)
+		}
+	}
+}
+
+func renameManifest(p *project.Project, name string) error {
+	path, err := safepath.Resolve(p.Root, project.ManifestName, false)
+	if err != nil {
+		return err
+	}
+	b, err := safepath.ReadRegular(path, 1<<20)
+	if err != nil {
+		return err
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		return err
+	}
+	m["name"] = name
+	out, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return p.WriteBytes(project.ManifestName, append(out, '\n'))
+}
+
+// toolNeeds lists what an operation needs and whether it is there.
+func (c *Core) toolNeeds(spec op.Spec) []string { return c.Jobs.Missing(spec) }

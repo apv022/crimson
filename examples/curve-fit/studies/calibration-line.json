@@ -1,0 +1,13 @@
+{
+  "format": "crimson-study/1",
+  "title": "Calibration line (NIST Norris)",
+  "operation": "data.regression",
+  "params": {"file": "data/norris.csv", "x": ["x"], "y": "y"},
+  "checks": [
+    {"metric": "slope", "op": "within", "value": 1.00211681802045, "tolerance": "1e-10 %", "source": "NIST StRD Norris, certified B1"},
+    {"metric": "slope_se", "op": "within", "value": 0.000429796848199937, "tolerance": "1e-8 %", "source": "NIST StRD Norris, certified standard deviation of B1"},
+    {"metric": "intercept", "op": "within", "value": -0.262323073774029, "tolerance": "1e-8 %", "source": "NIST StRD Norris, certified B0"},
+    {"metric": "intercept_se", "op": "within", "value": 0.232818234301152, "tolerance": "1e-8 %", "source": "NIST StRD Norris, certified standard deviation of B0"},
+    {"metric": "residual_std", "op": "within", "value": 0.884796396144373, "tolerance": "1e-8 %", "source": "NIST StRD Norris, certified residual standard deviation"}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "format": "crimson-project/2",
+  "name": "Lid-driven cavity and channel flow",
+  "description": "Laminar flow with OpenFOAM: the lid-driven cavity against Ghia, Ghia and Shin (1982) at Re 100, 400 and 1000, grid convergence, start-up from rest, channel flow against its exact solution, and a case folder of your own.",
+  "example": {
+    "domain": "cfd",
+    "needs": [
+      "openfoam"
+    ]
+  }
+}

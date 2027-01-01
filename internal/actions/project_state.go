@@ -1,0 +1,222 @@
+package actions
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"strings"
+
+	"github.com/apv022/crimson/internal/checks"
+	"github.com/apv022/crimson/internal/jobs"
+	"github.com/apv022/crimson/internal/project"
+	"github.com/apv022/crimson/internal/report"
+	"github.com/apv022/crimson/internal/schema"
+	"github.com/apv022/crimson/internal/study"
+)
+
+// RequirementsFile holds the project's requirements.
+const (
+	RequirementsFile   = "requirements.json"
+	requirementsFormat = "crimson-requirements/1"
+)
+
+type requirementsDoc struct {
+	Format       string         `json:"format"`
+	Requirements []checks.Check `json:"requirements"`
+}
+
+// readRequirements returns the requirements, or none when there is no file.
+func readRequirements(p *project.Project) ([]checks.Check, error) {
+	b, err := p.ReadBytes(RequirementsFile, 1<<20)
+	if errors.Is(err, fs.ErrNotExist) {
+		return []checks.Check{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var doc requirementsDoc
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return nil, fmt.Errorf("%s: %w", RequirementsFile, err)
+	}
+	if doc.Format != requirementsFormat {
+		return nil, fmt.Errorf("%s: unknown format %q", RequirementsFile, doc.Format)
+	}
+	for _, r := range doc.Requirements {
+		if err := r.Validate(); err != nil {
+			return nil, fmt.Errorf("%s: %w", RequirementsFile, err)
+		}
+	}
+	return doc.Requirements, nil
+}
+
+// Requirements is readRequirements with problems ignored; the requirements
+// action reports them.
+func Requirements(p *project.Project) []checks.Check {
+	r, _ := readRequirements(p)
+	return r
+}
+
+// RequirementStatus is a requirement with its latest evidence.
+type RequirementStatus struct {
+	checks.Check
+	Status string          `json:"status"` // pass, fail, unknown
+	Actual string          `json:"actual,omitempty"`
+	Run    string          `json:"run,omitempty"`
+	Detail *checks.Outcome `json:"outcome,omitempty"`
+}
+
+// requirementStatus evaluates each requirement against the newest successful
+// single run of its study.
+func requirementStatus(p *project.Project, runs []jobs.Summary) ([]RequirementStatus, error) {
+	reqs, err := readRequirements(p)
+	out := []RequirementStatus{}
+	latest := map[string]*jobs.Record{}
+	for _, r := range reqs {
+		s := RequirementStatus{Check: r, Status: checks.Unknown}
+		rec, seen := latest[r.Study]
+		if !seen {
+			for _, x := range runs { // newest first
+				if x.Study == r.Study && x.Status == jobs.Succeeded && x.Kind == "" {
+					rec, _ = jobs.ReadRecord(p, x.ID)
+					break
+				}
+			}
+			latest[r.Study] = rec
+		}
+		if rec != nil {
+			o := checks.Evaluate(r, rec.Metrics)
+			s.Status, s.Actual, s.Run, s.Detail = o.Status, o.Actual, rec.ID, &o
+		}
+		out = append(out, s)
+	}
+	return out, err
+}
+
+type overview struct {
+	projectInfo
+	Description  string              `json:"description,omitempty"`
+	Studies      []study.Summary     `json:"studies"`
+	Runs         []jobs.Summary      `json:"runs"`
+	Requirements []RequirementStatus `json:"requirements"`
+	Problems     []string            `json:"problems,omitempty"`
+	Kernels      []string            `json:"kernels,omitempty"`
+}
+
+func (c *Core) overview(p *project.Project) (any, error) {
+	o := overview{projectInfo: projectInfo{ID: p.ID, Name: p.Name, Path: p.Root, Legacy: p.Legacy}, Description: p.Manifest.Description}
+	if _, e, err := c.Workspace.Project(p.ID); err == nil {
+		o.AgentCode = e.AgentCode
+	}
+	var err error
+	if o.Studies, err = study.List(p); err != nil {
+		return nil, err
+	}
+	runs, err := jobs.List(p, 0)
+	if err != nil {
+		return nil, err
+	}
+	if o.Requirements, err = requirementStatus(p, runs); err != nil {
+		o.Problems = append(o.Problems, err.Error())
+	}
+	if len(runs) > 30 {
+		runs = runs[:30]
+	}
+	o.Runs = runs
+	o.Kernels = c.Kernels.Running(p)
+	return o, nil
+}
+
+func init() {
+	register(&Action{Name: "requirements", Summary: "The project's requirements and whether the latest runs meet them.", Params: schema.Obj(projectParam), Quiet: true,
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			runs, err := jobs.List(p, 0)
+			if err != nil {
+				return nil, err
+			}
+			st, err := requirementStatus(p, runs)
+			if err != nil {
+				return nil, Errorf("bad_request", "%v", err)
+			}
+			return st, nil
+		}})
+
+	register(&Action{Name: "save_requirements", Effect: Write, Summary: "Replace the project's requirements (pass/fail rules on study metrics).",
+		Params: schema.Obj(projectParam, schema.R("requirements", schema.ArrayOf("Requirements", &schema.Schema{Type: schema.Object, Open: true,
+			Description: `{"id","text","study","metric","op":"<=|>=|<|>|==|within|between","value","tolerance","source"}`}))),
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			var list []checks.Check
+			if err := into(c.Args["requirements"], &list); err != nil {
+				return nil, Errorf("bad_request", "%v", err)
+			}
+			for i, r := range list {
+				if err := r.Validate(); err != nil {
+					return nil, Errorf("bad_request", "%v", err)
+				}
+				if strings.TrimSpace(r.Study) == "" {
+					return nil, Errorf("bad_request", "requirement %d needs a study", i+1)
+				}
+				if r.ID == "" {
+					list[i].ID = fmt.Sprintf("R%d", i+1)
+				}
+			}
+			b, err := json.MarshalIndent(requirementsDoc{Format: requirementsFormat, Requirements: list}, "", "  ")
+			if err != nil {
+				return nil, err
+			}
+			if err := p.WriteBytes(RequirementsFile, append(b, '\n')); err != nil {
+				return nil, err
+			}
+			return map[string]any{"path": RequirementsFile, "count": len(list)}, nil
+		}})
+}
+
+// into decodes a generic JSON value strictly into v.
+func into(from, v any) error {
+	b, err := json.Marshal(from)
+	if err != nil {
+		return err
+	}
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
+}
+
+func init() {
+	register(&Action{Name: "report", Effect: Write, Summary: "Write a report (Markdown and HTML with plots) of runs and requirements into reports/.",
+		Params: schema.Obj(projectParam, schema.F("title", schema.Str("Title")), schema.F("notes", schema.Str("Your own summary, shown first")),
+			schema.F("runs", schema.ArrayOf("Run ids", schema.Str("Run")))),
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			o := report.Options{Title: str(c.Args, "title"), Notes: str(c.Args, "notes")}
+			if list, ok := c.Args["runs"].([]any); ok {
+				for _, v := range list {
+					o.Runs = append(o.Runs, v.(string))
+				}
+			}
+			runs, err := jobs.List(p, 0)
+			if err != nil {
+				return nil, err
+			}
+			st, _ := requirementStatus(p, runs)
+			for _, r := range st {
+				o.Requirements = append(o.Requirements, report.Requirement{ID: r.ID, Text: r.Text, Metric: r.Metric, Status: strings.ToUpper(r.Status), Actual: r.Actual, Run: r.Run})
+			}
+			md, page, err := report.Write(p, o)
+			if err != nil {
+				return nil, Errorf("bad_request", "%v", err)
+			}
+			return map[string]any{"markdown": md, "html": page}, nil
+		}})
+}

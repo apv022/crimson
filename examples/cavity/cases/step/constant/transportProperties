@@ -1,0 +1,11 @@
+FoamFile
+{
+    version 2.0;
+    format ascii;
+    class dictionary;
+    object transportProperties;
+}
+
+// Mean speed 1 m/s and gap 1 m: Re = 100 before the step.
+transportModel Newtonian;
+nu [0 2 -1 0 0 0 0] 0.01;

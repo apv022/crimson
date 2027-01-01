@@ -1,0 +1,47 @@
+{
+  "format": "crimson-study/1",
+  "title": "Motor and winding as two coupled FMUs",
+  "operation": "systems.co-simulation",
+  "params": {
+    "components": [
+      {
+        "name": "motor",
+        "file": "models/motor.mo",
+        "model": "Motor"
+      },
+      {
+        "name": "winding",
+        "file": "models/winding.mo",
+        "model": "Winding"
+      }
+    ],
+    "connections": [
+      {
+        "from": "motor.loss",
+        "to": "winding.loss"
+      },
+      {
+        "from": "winding.temperature",
+        "to": "motor.temperature"
+      }
+    ],
+    "stop": "1500 s",
+    "step": "1 s"
+  },
+  "checks": [
+    {
+      "metric": "final_winding_temperature",
+      "op": "within",
+      "value": "36.68242 degC",
+      "tolerance": "0.001 K",
+      "source": "steady balance: R i^2 = (T - 20) / Rth with R = R0 (1 + alpha (T - 20)) and i = b V / (b R + K^2), solved by bisection"
+    },
+    {
+      "metric": "final_motor_speed",
+      "op": "within",
+      "value": "197.8382 rad/s",
+      "tolerance": "0.001 rad/s",
+      "source": "K V / (b R + K^2) at that temperature"
+    }
+  ]
+}

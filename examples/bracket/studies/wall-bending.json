@@ -1,0 +1,18 @@
+{
+  "format": "crimson-study/1",
+  "title": "2. Wall bending against beam theory",
+  "description": "A tall bracket glued down by its underside and pushed at the wall holes. Half way up, the wall is a plain cantilever strip.",
+  "operation": "fem.bracket",
+  "params": {
+    "bracket": { "wall_height": "85 mm", "wall_hole_height": "75 mm", "fillet_radius": "0 mm" },
+    "held": "base_underside",
+    "force": ["100 N", 0, 0],
+    "mesh": { "size": "2.5 mm", "per_circle": 16 },
+    "probes": [ { "name": "wall", "point": ["5 mm", "25 mm", "25 mm"] } ]
+  },
+  "checks": [
+    { "name": "Bending stress in the wall", "metric": "wall_szz", "op": "within", "value": "-24 MPa", "tolerance": "3 %", "source": "Euler-Bernoulli: 6*F*(75 - 25)/(b*t^2) = 6*100*50/(50*5^2), compression on the inner face" },
+    { "name": "Support force", "metric": "reaction_x", "op": "within", "value": "-100 N", "tolerance": "0.1 %", "source": "Equilibrium" },
+    { "name": "Mesh keeps the volume", "metric": "mesh_volume", "op": "within", "value": "34315.8 mm^3", "tolerance": "0.1 %", "source": "(60*5 + 80*5)*50 - 4*(pi/4)*6.6^2*5" }
+  ]
+}

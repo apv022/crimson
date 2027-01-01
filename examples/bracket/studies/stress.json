@@ -1,0 +1,18 @@
+{
+  "format": "crimson-study/1",
+  "title": "3. Strength under 200 N",
+  "description": "The bracket of study 1 bolted through its base holes, carrying 200 N downwards on the wall holes.",
+  "operation": "fem.bracket",
+  "params": {
+    "material": { "name": "steel_s235" },
+    "held": "base_holes",
+    "force": [0, 0, "-200 N"],
+    "mesh": { "size": "2.5 mm", "per_circle": 16 },
+    "stress_exclusion": "5 mm"
+  },
+  "checks": [
+    { "name": "Safety against yield", "metric": "safety_factor", "op": ">=", "value": 3, "source": "Design choice of this example" },
+    { "name": "Deflection", "metric": "max_displacement", "op": "<=", "value": "0.1 mm", "source": "Design choice of this example" },
+    { "name": "Support force", "metric": "reaction_z", "op": "within", "value": "200 N", "tolerance": "0.1 %", "source": "Equilibrium" }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "format": "crimson-study/1",
+  "title": "6. Do the bolts fit?",
+  "description": "The bracket on a steel plate with two 6 mm bolts through the base holes: nothing may overlap.",
+  "operation": "cad.assembly",
+  "params": {
+    "parts": [
+      { "name": "Bracket", "kind": "step", "file": "models/bracket-m6.step" },
+      { "name": "Plate", "kind": "box", "width": "100 mm", "depth": "80 mm", "height": "8 mm", "anchor": "corner", "position": ["-20 mm", "-15 mm", "-8.5 mm"] },
+      { "name": "Bolt 1", "kind": "cylinder", "diameter": "6 mm", "height": "5.4 mm", "anchor": "base", "position": ["40 mm", "12.5 mm", "0 mm"] },
+      { "name": "Bolt 2", "kind": "cylinder", "diameter": "6 mm", "height": "5.4 mm", "anchor": "base", "position": ["40 mm", "37.5 mm", "0 mm"] }
+    ]
+  },
+  "checks": [
+    { "name": "No overlaps", "metric": "interferences", "op": "==", "value": 0, "tolerance": "0", "source": "Requirement" },
+    { "name": "Clearance round the bolts", "metric": "clearance_min", "op": "within", "value": "0.3 mm", "tolerance": "0.001 mm", "source": "(6.6 - 6)/2; the plate is 0.5 mm below" },
+    { "name": "Mass", "metric": "mass", "op": "within", "value": "0.708520 kg", "tolerance": "0.01 %", "source": "7850 kg/m^3 times (25952.0 + 100*80*8 + 2*(pi/4)*6^2*5.4) mm^3" }
+  ]
+}

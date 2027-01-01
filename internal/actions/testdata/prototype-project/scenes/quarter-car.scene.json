@@ -1,0 +1,17 @@
+{
+  "format": "crimson-scene/1",
+  "type": "mass-spring",
+  "title": "Quarter-car suspension",
+  "duration": 3,
+  "dt": 0.002,
+  "solver": "builtin",
+  "masses": [
+    { "name": "wheel", "mass": 40, "x0": 0, "v0": 0 },
+    { "name": "body", "mass": 250, "x0": 0.05, "v0": 0 }
+  ],
+  "springs": [
+    { "a": "wall", "b": "wheel", "k": 160000, "c": 0 },
+    { "a": "wheel", "b": "body", "k": 16000, "c": 1000 }
+  ],
+  "sweep": { "param": "springs[1].c", "start": 300, "stop": 4000, "count": 5 }
+}

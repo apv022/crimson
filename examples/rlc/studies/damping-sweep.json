@@ -1,0 +1,54 @@
+{
+  "format": "crimson-study/1",
+  "title": "Step response against resistance",
+  "operation": "circuit.tran",
+  "params": {
+    "components": [
+      {
+        "ref": "V1",
+        "kind": "V",
+        "n1": "in",
+        "n2": "0",
+        "value": "5 V",
+        "waveform": "step"
+      },
+      {
+        "ref": "R1",
+        "kind": "R",
+        "n1": "in",
+        "n2": "a",
+        "value": "10 ohm"
+      },
+      {
+        "ref": "L1",
+        "kind": "L",
+        "n1": "a",
+        "n2": "out",
+        "value": "1 mH"
+      },
+      {
+        "ref": "C1",
+        "kind": "C",
+        "n1": "out",
+        "n2": "0",
+        "value": "1 uF"
+      }
+    ],
+    "stop": "3 ms",
+    "step": "0.5 us",
+    "output": "out",
+    "signals": [
+      "out",
+      "I(L1)"
+    ]
+  },
+  "sweep": {
+    "param": "components[R1].value",
+    "values": [
+      "5 ohm",
+      "10 ohm",
+      "20 ohm",
+      "40 ohm"
+    ]
+  }
+}

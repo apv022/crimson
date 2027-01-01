@@ -1,0 +1,30 @@
+{
+  "format": "crimson-study/1",
+  "title": "Motor and winding as one model",
+  "operation": "systems.motor-thermal",
+  "params": {
+    "duration": "1500 s"
+  },
+  "checks": [
+    {
+      "metric": "final_temperature",
+      "op": "within",
+      "value": "36.68242 degC",
+      "tolerance": "0.001 K",
+      "source": "steady balance: R i^2 = (T - 20) / Rth with R = R0 (1 + alpha (T - 20)) and i = b V / (b R + K^2), solved by bisection"
+    },
+    {
+      "metric": "final_speed",
+      "op": "within",
+      "value": "197.8382 rad/s",
+      "tolerance": "0.001 rad/s",
+      "source": "K V / (b R + K^2) at that temperature"
+    },
+    {
+      "metric": "energy_balance_error",
+      "op": "<=",
+      "value": 1e-06,
+      "source": "energy supplied equals energy stored plus energy given off"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "format": "crimson-study/1",
+  "title": "4. How thick does it need to be?",
+  "description": "Mass, deflection and stress for four thicknesses.",
+  "operation": "fem.bracket",
+  "params": {
+    "held": "base_holes",
+    "force": [0, 0, "-200 N"],
+    "mesh": { "size": "3 mm", "per_circle": 12 },
+    "stress_exclusion": "5 mm"
+  },
+  "sweep": { "param": "bracket.thickness", "values": ["4 mm", "5 mm", "6 mm", "8 mm"] },
+  "checks": [
+    { "name": "Balance", "metric": "balance_error", "op": "<=", "value": 0.001, "source": "Equilibrium" }
+  ]
+}

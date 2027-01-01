@@ -1,0 +1,11 @@
+{
+  "format": "crimson-study/1",
+  "title": "Middle displacement against spring stiffness",
+  "operation": "math.linear",
+  "params": {
+    "a": "2*k -k 0 0 0; -k 2*k -k 0 0; 0 -k 2*k -k 0; 0 0 -k 2*k -k; 0 0 0 -k 2*k",
+    "b": "10 10 10 10 10",
+    "constants": {"k": "2 kN/m"}
+  },
+  "sweep": {"param": "constants.k", "from": "1 kN/m", "to": "5 kN/m", "steps": 5}
+}

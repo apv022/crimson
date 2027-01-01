@@ -1,0 +1,29 @@
+{
+  "format": "crimson-study/1",
+  "title": "Pendulum period against amplitude",
+  "operation": "physics.pendulum",
+  "params": {
+    "length": "1 m",
+    "duration": "60 s"
+  },
+  "sweep": {
+    "param": "angle",
+    "values": [
+      "5 deg",
+      "30 deg",
+      "60 deg",
+      "90 deg",
+      "120 deg",
+      "150 deg",
+      "170 deg"
+    ]
+  },
+  "checks": [
+    {
+      "metric": "period_error",
+      "op": "<=",
+      "value": 1e-06,
+      "source": "the complete elliptic integral at each amplitude"
+    }
+  ]
+}

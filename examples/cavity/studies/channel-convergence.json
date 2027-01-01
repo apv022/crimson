@@ -1,0 +1,38 @@
+{
+  "format": "crimson-study/1",
+  "title": "Grid convergence of the channel pressure drop",
+  "operation": "cfd.channel",
+  "params": {
+    "inlet": "developed",
+    "tolerance": 1e-08,
+    "vtk": false
+  },
+  "sweep": {
+    "param": "cells",
+    "values": [
+      10,
+      20,
+      40
+    ]
+  },
+  "convergence": {
+    "metric": "pressure_gradient",
+    "size": "n"
+  },
+  "checks": [
+    {
+      "metric": "convergence_order",
+      "op": "within",
+      "value": 2,
+      "tolerance": "0.05",
+      "source": "the discrete equations give 12 mu U / H^2 / (1 + 2 / n^2)"
+    },
+    {
+      "metric": "extrapolated",
+      "op": "within",
+      "value": "240 Pa/m",
+      "tolerance": "0.1 %",
+      "source": "exact solution, 12 mu U / H^2"
+    }
+  ]
+}

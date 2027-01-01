@@ -1,0 +1,11 @@
+{
+  "format": "crimson-project/2",
+  "name": "Oscillators and rotation",
+  "description": "Mass-spring systems, pendulums at any amplitude, a double pendulum and a tumbling body, each checked against its exact solution or a conservation law.",
+  "example": {
+    "domain": "physics",
+    "needs": [
+      "python:numpy,scipy"
+    ]
+  }
+}

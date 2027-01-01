@@ -1,0 +1,135 @@
+// Approvals, activity, tools and requirements.
+
+import { action } from "../api.js";
+import { actor, button, copy, empty, fill, h, icon, loading, problem, time, toolNames, domainName } from "../dom.js";
+import { hash, runHref } from "../run.js";
+import { rules } from "../rules.js";
+import { describe, isOwner, loadApprovals, loadOperations, on, operation, state } from "../store.js";
+import { toast } from "../notify.js";
+import { requirement } from "./overview.js";
+
+const RISK = { code: ["Runs code", "This can run a program on your computer, inside Crimson's sandbox."], hardware: ["Touches hardware", "This sends commands to a physical device."], destructive: ["Deletes", "This removes something from the project."], write: ["Changes files", ""] };
+const projectName = id => state.projects.find(p => p.id === id)?.name || id;
+
+export function approvals(ctx) {
+  ctx.title("Approvals");
+  const list = h("div.stack"), old = h("ul.rows.small-rows"), cards = new Map();
+  ctx.el.append(h("div.page.narrow", h("header.page-head", h("div", h("h1", "Approvals"), h("p.muted", "Agents ask here before they run code, touch hardware or delete something."))), list, h("details.sec", { ontoggle: e => e.target.open && past() }, h("summary", "Decided earlier"), old)));
+  const decide = async (a, yes, el) => {
+    el.dataset.busy = "true";
+    for (const b of el.querySelectorAll("button")) b.disabled = true;
+    try {
+      const r = await action(yes ? "approve" : "deny", { id: a.id });
+      if (r.error) toast(`Approved, but it did not run: ${r.error}`, { tone: "danger" });
+      else toast(yes ? "Approved" : "Denied", r.run ? { action: { label: "Watch the run", onAction: () => { location.hash = runHref(a.project, r.run); } } } : {});
+    } catch (e) { toast(e.message, { tone: "danger" }); }
+    loadApprovals().catch(() => {});
+  };
+  const card = a => {
+    const [label, why] = RISK[a.risk] || [a.risk, ""], args = { ...a.args };
+    delete args.project; delete args.code; delete args.full; // how much of the result the caller wants
+    const op = operation(args.operation), el = h("article.approval", { "aria-label": a.summary, tabindex: -1 },
+      h("header", actor({ kind: a.actorKind, id: a.actorId, via: a.via }), h("span", "wants to"), h("b", { run: "run", retry: "run again", rerun: "reproduce", kernel_run: "run code in the notebook", delete_file: "delete a file", delete_run: "delete a run" }[a.action] || a.action.replace(/_/g, " ")), h("span.grow"), h("span.tag", { data: { tone: "warn" } }, label), time(a.created)),
+      h("p", op ? op.title : a.summary.replace(a.action + " ", "").replace(/^\S+$/, x => x === a.action ? "In the notebook" : x), a.project && h("span.muted", ` in ${projectName(a.project)}`)), why && h("p.muted.small", why),
+      Object.keys(args).length > 0 && h("details", { open: true }, h("summary", "What it asked for"), h("pre.output", JSON.stringify(args, null, 2))),
+      a.preview?.map(p => h("details", { open: a.preview.length < 3 }, h("summary", h("span.mono", { code: "Code", request: "What the study or earlier run holds" }[p.path] || p.path)), a.inputs?.[p.path] && h("p.muted.small", "SHA-256 ", hash(a.inputs[p.path])), h("pre.output", p.text), p.truncated && h("p.muted.small", "Only the beginning is shown. ", a.project && a.inputs?.[p.path] && h("a", { href: `#/p/${a.project}/file/${p.path}` }, "Open the whole file")))),
+      a.preview?.length > 0 && a.inputs && h("p.muted.small", "Approval holds for exactly these file contents. If a file changes first, nothing runs."),
+      isOwner() ? h("footer.row", button("Approve", () => decide(a, true, el), { icon: "check", primary: true, small: false }), button("Deny", () => decide(a, false, el), { small: false })) : h("p.muted", "Only the owner can decide."));
+    return el;
+  };
+  const draw = () => {
+    for (const [id, c] of cards) if (!state.approvals.some(a => a.id === id)) { c.el.remove(); cards.delete(id); }
+    for (const a of state.approvals) {
+      // A card drawn before the operations arrived lacks the title: draw it again.
+      const named = !!operation(a.args?.operation), was = cards.get(a.id);
+      if (!was || was.named !== named) cards.set(a.id, { el: card(a), named });
+    }
+    fill(list, state.approvals.length ? state.approvals.map(a => cards.get(a.id).el) : empty("shield", "Nothing is waiting", "New requests appear here and at the top of every page."));
+  };
+  const past = async () => { try { const all = (await action("approvals", { status: "all" })).filter(a => a.status !== "pending"); fill(old, all.length ? all.slice(0, 100).map(a => h("li", h("span.status", { data: { tone: a.status === "approved" ? "ok" : "muted" } }, icon(a.status === "approved" ? "check" : a.status === "denied" ? "close" : "timer"), a.status.replace(/^./, c => c.toUpperCase())), h("span.row-text", h("span", a.summary, a.project && h("span.muted", ` in ${projectName(a.project)}`)), a.error && h("span.bad.small", a.error)), actor({ kind: a.actorKind, id: a.actorId }), a.run && a.project ? h("a", { href: runHref(a.project, a.run) }, "Run") : null, time(a.decided || a.created))) : h("li.muted", "Nothing yet.")); } catch (e) { fill(old, h("li", e.message)); } };
+  on("approvals operations projects", draw, ctx.signal);
+  draw();
+}
+
+const VERB = { run: "started a run", retry: "ran again", rerun: "reproduced a run", cancel: "cancelled a run", pause: "paused a run", resume: "resumed a run", delete_run: "deleted a run", write_file: "wrote", delete_file: "deleted", save_study: "saved the study", save_requirements: "changed the requirements", project_create: "created a project", project_open: "opened a folder", project_forget: "removed a project from the list", project_trust: "changed who may run code", report: "wrote a report", export: "exported a run", git_commit: "committed", git_init: "started tracking changes", kernel_run: "ran a cell", kernel_reset: "cleared variables", kernel_interrupt: "stopped a cell", migrate: "added project files", decide_approval: "decided", validate: "checked a setup", project: "looked at the project", projects: "listed projects" };
+export async function activity(ctx) {
+  ctx.title("Activity");
+  const list = h("ul.rows.small-rows.feed", loading()), f = { project: ctx.route.query.get("project") || "", who: "" };
+  let all = [];
+  const select = (label, key, opts, reload) => h("select.ui-select.mini", { "aria-label": label, onchange: e => { f[key] = e.target.value; reload ? load() : draw(); } }, opts.map(([v, t]) => h("option", { value: v, selected: v === f[key] }, t)));
+  const draw = () => {
+    const show = all.filter(a => (!f.who || a.actor?.startsWith(f.who)) && (!f.project || a.project === f.project));
+    fill(list, show.length ? show.slice(0, 400).map(a => {
+      const rest = (a.summary || "").replace(new RegExp("^" + a.action + " ?"), ""), path = /^(write_file|save_study)$/.test(a.action) && rest;
+      return h("li", { data: { error: a.error ? "1" : null } }, actor(a.actor), h("span.row-text", h("span", rest.startsWith("waiting for approval") ? "asked for approval: " + rest.replace("waiting for approval: ", "") : [VERB[a.action] || (rest ? "" : a.action.replace(/_/g, " ")), " ", path && a.project ? h("a", { href: a.action === "write_file" ? `#/p/${a.project}/file/${rest}` : `#/p/${a.project}/study/${rest}` }, rest) : h("span.muted", rest)], a.project && !f.project && h("span.muted", ` in ${projectName(a.project)}`)), a.error && h("span.bad.small", a.error)), a.run && a.project && h("a", { href: runHref(a.project, a.run) }, "Run"), time(a.time));
+    }) : empty("pulse", "Nothing here yet", "Everything you and your agents change is listed here."));
+  };
+  const load = async () => { try { all = await action("activity", { limit: 400, ...(f.project ? { project: f.project } : {}) }); draw(); } catch (e) { fill(list, problem(e, load)); } };
+  ctx.el.append(h("div.page.narrow", h("header.page-head", h("h1", "Activity"), h("div.row", select("Project", "project", [["", "All projects"], ...state.projects.map(p => [p.id, p.name])], true), select("Who", "who", [["", "Anyone"], ["person", "You"], ["agent", "Agents"]]))), list));
+  on("activity", a => { if (a?.action) { all.unshift(a); draw(); } }, ctx.signal);
+  on("reset", load, ctx.signal);
+  await load();
+}
+
+const SYSTEMS = { apt: "Ubuntu and Debian", pacman: "Arch", other: "Other" };
+export async function tools(ctx) {
+  ctx.title("Tools");
+  const body = h("div.stack", loading("Looking for solvers"));
+  const load = async refresh => {
+    again.setAttribute("aria-busy", "true");
+    try {
+      const [t] = await Promise.all([action("tools", { refresh: !!refresh }), refresh && loadOperations()]);
+      if (ctx.signal.aborted) return;
+      const by = new Map();
+      for (const x of t.tools || []) (by.get(x.domain || "other") || by.set(x.domain || "other", []).get(x.domain || "other")).push(x);
+      const blocked = state.operations.filter(o => o.missing?.length);
+      fill(body, h("dl.kv.wide", h("div", h("dt", "Isolation"), h("dd", t.sandbox)), h("div", h("dt", "Computer"), h("dd", `${t.os} ${t.arch}, ${t.cpus} processors`)), h("div", h("dt", "Crimson"), h("dd", t.version))),
+        !t.tools?.length && empty("wrench", "This build knows no solvers", "Operations and their tools appear here when adapters are built in."),
+        [...by].map(([d, l]) => h("section", h("h2", domainName(d)), h("ul.rows.tools", l.sort((a, b) => b.found - a.found || a.name.localeCompare(b.name)).map(x => h("li", h("span.status", { data: { tone: x.found ? "ok" : "muted" } }, icon(x.found ? "check" : "dash"), x.found ? "Found" : "Not found"),
+          h("span.row-text", h("span", h("b", x.name), x.version && h("span.muted", ` ${x.version}`), x.license && h("span.muted.small", `  ${x.license}`)), x.found ? h("span.muted.small.mono", x.path) : [x.problem && h("span.muted.small", x.problem), Object.entries(x.install || {}).map(([m, c]) => { return h("span.cmd", h("span.muted.small", `${SYSTEMS[m] || m}: `), h("code", c), h("button.ui-button.ui-icon-button", { type: "button", "aria-label": `Copy: ${c}`, data: { variant: "quiet", size: "sm" }, onclick: () => copy(c, ok => toast(ok ? "Command copied" : "The browser refused to copy.")) }, icon("copy"))); })]),
+          x.homepage && h("a.small", { href: x.homepage, target: "_blank", rel: "noreferrer noopener" }, "Website")))))),
+        blocked.length > 0 && h("section", h("h2", "Waiting for a tool"), h("p.muted", "Everything else works without these."), h("ul.rows", blocked.map(o => h("li", h("span.row-text", h("b", o.title), h("span.muted.small", o.summary)), h("span.muted.small", `needs ${toolNames(o.missing)}`))))),
+        state.kernels.length > 0 && h("section", h("h2", "Notebook languages"), h("ul.rows", state.kernels.map(k => h("li", h("span.status", { data: { tone: k.missing ? "muted" : "ok" } }, icon(k.missing ? "dash" : "check"), k.missing ? "Not ready" : "Ready"), h("span.row-text", h("b", k.title), k.missing && h("span.muted.small", k.missing)))))));
+    } catch (e) { fill(body, problem(e, () => load())); }
+    again.removeAttribute("aria-busy");
+  };
+  const again = button("Look again", () => load(true), { icon: "refresh" });
+  const prefs = h("section");
+  ctx.el.append(h("div.page.narrow", h("header.page-head", h("div", h("h1", "Tools"), h("p.muted", "Solvers found on the computer running Crimson. Crimson never installs anything itself.")), again), body, prefs));
+  if (isOwner()) settings(prefs).catch(e => fill(prefs, problem(e, () => settings(prefs))));
+  await load();
+}
+
+async function settings(box) {
+  const s = await action("settings");
+  const save = async (change, undo) => { try { await action("save_settings", change); toast("Saved"); } catch (e) { undo?.(); toast(e.message, { tone: "danger" }); } };
+  const row = (title, hint, control) => h("div.setting", h("label", { for: control.id }, h("b", title), h("span.field-hint", hint)), control);
+  const remote = h("input", { id: "set-terminal", type: "checkbox", role: "switch", class: "ui-switch", checked: !!s.remoteTerminal, onchange: () => save({ remote_terminal: remote.checked }, () => { remote.checked = !remote.checked; }) });
+  const mode = h("select.ui-select.mini", { id: "set-sandbox", onchange: () => save({ sandbox: mode.value }) }, [["auto", "Use it when it works"], ["required", "Require it"], ["off", "Off"]].map(([v, t]) => h("option", { value: v, selected: v === (s.sandbox || "auto") }, t)));
+  const jobs = h("input.ui-input.mini", { id: "set-jobs", type: "number", min: 1, max: 64, value: s.concurrency || "", placeholder: "Automatic", onchange: () => jobs.value && save({ concurrency: Number(jobs.value) }) });
+  fill(box, h("h2", "Settings"), h("div.stack",
+    row("Terminal on other devices", "Let devices paired through Sol, or browsers on your network, open a shell on this computer.", remote),
+    row("Isolation", "Runs solvers and project code in a sandbox. Applies after a restart.", mode),
+    row("Runs at once", "How many jobs run in parallel. Applies after a restart.", jobs)));
+}
+
+export async function requirements(ctx) {
+  const { project } = ctx.route;
+  ctx.title("Requirements");
+  const now = h("ul.rows.reqs"), box = h("div");
+  let list = [], saved = "";
+  const known = new Map();
+  try { list = (await action("requirements", { project })).map(({ status, actual, run, outcome, ...r }) => r); } catch (e) { ctx.el.append(h("div.page.narrow", h("header.page-head", h("h1", "Requirements")), problem(e), h("p.center", h("a", { href: `#/p/${project}/file/requirements.json` }, "Open requirements.json")))); return; }
+  saved = JSON.stringify(list);
+  const studies = state.project?.studies || [];
+  for (const s of studies) if (operation(s.operation)) describe(s.operation).then(d => { known.set(s.id, d.metrics || []); }, () => {});
+  const save = async () => { const good = list.filter(r => r.metric && r.study); try { await action("save_requirements", { project, requirements: good }); saved = JSON.stringify(list); mark(); toast("Requirements saved"); } catch (e) { toast(e.message, { tone: "danger" }); } };
+  const saveBtn = button("Save", save, { icon: "save", primary: true });
+  const mark = () => { const d = JSON.stringify(list) !== saved; ctx.dirty = d; saveBtn.disabled = !d; };
+  const draw = () => { const r = state.project?.requirements || []; fill(now, r.map(x => requirement(x, project))); now.hidden = !r.length; };
+  ctx.el.append(h("div.page.narrow", h("header.page-head", h("div", h("h1", "Requirements"), h("p.muted", "What the design must achieve. Each one is judged by the newest finished run of its study.")), saveBtn), now, h("h2", "Edit"), studies.length ? box : empty("study", "Make a study first", "A requirement reads a number that a study produces.", h("a.ui-button", { href: `#/p/${project}/new` }, "New study"))));
+  if (studies.length) box.append(rules({ list, studies, metrics: r => known.get(r?.study) || [], onchange: mark, noun: "requirement" }).el);
+  on("project", draw, ctx.signal);
+  ctx.keys = { save };
+  draw(); mark();
+}

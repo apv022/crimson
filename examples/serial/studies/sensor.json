@@ -1,0 +1,26 @@
+{
+  "format": "crimson-study/1",
+  "title": "Room temperature swinging by 5 degrees",
+  "description": "The simulated TMP36 gives 0.75 V (25 degC) with a 50 mV (5 degC) sine at 0.5 Hz.",
+  "operation": "avr.simulate",
+  "params": {
+    "dir": "firmware",
+    "duration": "12 s",
+    "analog": [{"channel": 0, "offset": "0.75 V", "amplitude": "50 mV", "frequency": "0.5 Hz"}],
+    "pins": ["B5"],
+    "input": "?",
+    "input_at": "1.02 s"
+  },
+  "checks": [
+    {"metric": "temp_mean", "op": "within", "value": "25 degC", "tolerance": "0.2 K", "source": "TMP36: (0.75 V - 0.5 V) / 10 mV per degree, over five whole periods; two steps of the 10-bit converter at 1.1 V are 0.21 K"},
+    {"metric": "temp_max", "op": "within", "value": "30 degC", "tolerance": "0.2 K", "source": "(0.80 V - 0.5 V) / 10 mV per degree"},
+    {"metric": "temp_min", "op": "within", "value": "20 degC", "tolerance": "0.2 K", "source": "(0.70 V - 0.5 V) / 10 mV per degree"},
+    {"metric": "temp_period", "op": "within", "value": "100 ms", "tolerance": "0.1 %", "source": "Timer 1: 64 * 25000 cycles at 16 MHz"},
+    {"metric": "temp_samples", "op": "==", "value": 100, "source": "READINGS in sensor.c"},
+    {"metric": "pin_b5_frequency", "op": "within", "value": "5 Hz", "tolerance": "0.1 %", "source": "The LED changes at every reading, 10 times a second"},
+    {"metric": "pin_b5_duty", "op": "within", "value": "50 %", "tolerance": "0.1 %", "source": "Equal times on and off"},
+    {"metric": "version_samples", "op": "==", "value": 1, "source": "The board answers one question once"},
+    {"metric": "stopped", "op": "==", "value": 1, "source": "The firmware sleeps with interrupts off after its last reading"}
+  ],
+  "assumptions": ["The sensor itself is replaced by its nominal voltage: no noise, no lag, no tolerance."]
+}
