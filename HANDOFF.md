@@ -1,7 +1,8 @@
 # Handoff
 
 Branch `workbench/suite`. It starts from `rewrite/go-workbench` with `master`
-(the AGPL license) merged in. Nothing is released or deployed.
+(the AGPL license) merged in. Nothing is released or deployed, and no pull
+request is open. Merging to `master` is the owner's call.
 
 ## The brief, in short
 
@@ -12,30 +13,35 @@ CLI, Sol app and Raygent use one command model. Real solvers for math,
 signals and control, physics, CAD, electronics, FEM, CFD, robotics and
 systems, programming, embedded and data analysis, as optional installs.
 Portable project folders, durable jobs with full provenance, approvals for
-risky agent actions, first-party agent skills, seven checked example
-projects (linear system, oscillator, RLC, CAD bracket, cantilever FEM with
-mesh convergence, lid-driven cavity CFD, simulated serial device), docs with
-capability matrix, security model, SBOM, measured benchmarks, screenshots and
-a test report.
+risky agent actions, first-party agent skills, checked example projects, docs
+with capability matrix, security model, SBOM, measured benchmarks,
+screenshots and a test report. No deploy to the owner's Anchor and no release
+without the owner's approval.
 
-## Done
+## Where it stands
 
-- Research of the solver tools and a measured shell comparison (Electron,
-  Wails, Tauri, own WebKitGTK window). Choice: own small cgo GTK3 and
-  WebKitGTK 4.1 window, plus a static headless build.
-- Core packages with tests: units, schema, sandbox, tools, op, project,
-  study, checks, events, jobs, workspace, actions, report.
-- Independent numerical check of every example and adapter (units, sweeps,
-  searches, numerics, signals, physics, circuits, FEM, CFD, Modelica), with the
-  quiet errors it found fixed and tested. CalculiX must stay on one thread: of
-  40 runs of the bracket with three threads, one returned 169 N for a 200 N
-  load and exited 0; 40 of 40 agreed on one thread.
+The brief is built. What was run, and what was not, is in
+[docs/TEST-REPORT.md](docs/TEST-REPORT.md); measurements are in
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md); supported operations per domain are
+in [docs/CAPABILITIES.md](docs/CAPABILITIES.md).
 
-## Next
+## Things that look odd and are on purpose
 
-1. internal/server (HTTP and events), internal/solapp, internal/mcp,
-   cmd/crimson, internal/desktop.
-2. Solver adapters in internal/adapters/<domain>, each with an example in
-   examples/, a skill in skills/ and notes in docs/domains/.
-3. Web UI in web/.
-4. Docs, benchmarks, test report.
+- CalculiX runs on one thread. Of 40 runs of the bracket with three threads,
+  one returned 169 N for a 200 N load and exited 0; 40 of 40 agreed on one
+  thread. A solution whose reactions miss the loads by more than 2 % fails.
+- The sandbox runs `/bin/sh` as process one. Without it bubblewrap loses the
+  program's CPU time and memory figures.
+- No session cookie. A browser sends cookies to every port on 127.0.0.1.
+- Agents get a short run result (`RunBrief`). Raygent clips long results.
+- OpenFOAM runs in a temporary folder when the project path has spaces.
+
+## Next, most useful first
+
+1. Try it on a real Linux desktop (GPU, Wayland), on the Pixel through Sol,
+   and on a real serial or AVR board. None of these has been tried.
+2. Test KiCad ERC and DRC against a real KiCad 8 or newer.
+3. Try Arch.
+4. Give approved kernel code the files as they were reviewed.
+5. Bring over the planning canvas from the prototype, if it is wanted.
+6. Limits on processes and disk for jobs; signed run records.

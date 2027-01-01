@@ -22,16 +22,28 @@ and an MCP bridge. Read HANDOFF.md for where the work stands.
 
 | Path | What it is |
 | --- | --- |
+| cmd/crimson | The one binary: CLI, server, Sol app, MCP bridge, window |
 | internal/actions | The command model: typed actions, approvals |
 | internal/op | Operations (solver adapters): schema, results, execution |
+| internal/adapters/DOMAIN | The adapters, with their tests |
 | internal/jobs | Durable runs, provenance, sweeps, cancel, recovery |
 | internal/sandbox | bubblewrap and prlimit process isolation |
-| internal/tools | Solver discovery and versions |
+| internal/tools, proc, safepath | Solver discovery, process checks, safe paths |
 | internal/workspace | Projects, agent tokens, approval queue, activity |
 | internal/project, study, checks, units, schema | The project format |
+| internal/server, solapp, mcp, desktop | HTTP and events, Sol app mode, MCP, GTK window |
+| internal/kernel, pty, terminal, lsp | Notebooks, terminal, language servers |
+| internal/report, events, webio, jsonx, langkit | Reports and shared helpers |
+| web | The interface (no build step), vendored ui-kit |
+| examples | Example projects; every study has checks |
+| skills | Agent skills, one folder per domain |
+| docs | Documentation; docs/ADAPTERS.md before writing an adapter |
 
 ## Commands
 
 ```sh
-go build ./... && go test ./...
+go build ./... && go vet ./... && go test ./...
+make build desktop sol-app                 # headless, window, Sol app folder
+python3 scripts/run_examples.py            # every example study, real solvers
+go run ./scripts/captable                  # regenerate docs/CAPABILITIES.md tables
 ```

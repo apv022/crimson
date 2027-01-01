@@ -60,7 +60,7 @@ arguments, the desktop build opens the window when there is a display.
 On a computer that only runs the binary, Ubuntu needs `libgtk-3-0t64
 libwebkit2gtk-4.1-0`, and `xdg-utils` to open outside links. The window was
 tested on a virtual X11 display; Wayland and real graphics hardware are
-untested. If it stays blank, try `WEBKITWINDOW_GPU=0`.
+untested. If it stays blank, try `CRIMSON_GPU=0`.
 
 The headless build works with a browser instead: `crimson app` prints the
 address to open. There is no desktop menu entry yet.

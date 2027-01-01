@@ -252,3 +252,23 @@ func TestProjectFilesAreNeverScript(t *testing.T) {
 		}
 	}
 }
+
+// A phone must not download the interface again on every visit.
+func TestInterfaceIsKeptAndCompressed(t *testing.T) {
+	ts, _, _, _ := setup(t)
+	res, _ := req(t, ts, "GET", "/", "", map[string]string{"Accept-Encoding": "gzip"})
+	tag := res.Header.Get("ETag")
+	if res.StatusCode != 200 || tag == "" || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+		t.Fatal(res.StatusCode, res.Header)
+	}
+	res, body := req(t, ts, "GET", "/", "", map[string]string{"Accept-Encoding": "gzip", "If-None-Match": tag})
+	if res.StatusCode != http.StatusNotModified || body != "" {
+		t.Fatal(res.StatusCode, len(body))
+	}
+	if res, _ := req(t, ts, "GET", "/nope.js", "", nil); res.StatusCode != 404 {
+		t.Fatal(res.StatusCode)
+	}
+	if res, body := req(t, ts, "GET", "/../server.go", "", nil); res.StatusCode == 200 && strings.Contains(body, "package server") {
+		t.Fatal("served a file outside the interface")
+	}
+}

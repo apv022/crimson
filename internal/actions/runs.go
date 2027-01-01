@@ -292,11 +292,17 @@ func init() {
 			if err != nil {
 				return nil, err
 			}
-			// A run whose process died is reported as interrupted, not running.
-			_, _ = c.Core.Jobs.Recover(p)
 			list, err := jobs.List(p, 0)
 			if err != nil {
 				return nil, err
+			}
+			// A run whose process died is reported as interrupted, not running.
+			if slices.ContainsFunc(list, func(x jobs.Summary) bool { return !jobs.Terminal(x.Status) }) {
+				if n, _ := c.Core.Jobs.Recover(p); n > 0 {
+					if list, err = jobs.List(p, 0); err != nil {
+						return nil, err
+					}
+				}
 			}
 			if s := str(c.Args, "study"); s != "" {
 				list = slices.DeleteFunc(list, func(x jobs.Summary) bool { return x.Study != s })
@@ -315,8 +321,10 @@ func init() {
 			if err != nil {
 				return nil, err
 			}
-			_, _ = c.Core.Jobs.Recover(p)
 			id := str(c.Args, "run")
+			if r, err := c.Core.Jobs.Get(p, id); err == nil && !jobs.Terminal(r.Status) {
+				_, _ = c.Core.Jobs.Recover(p)
+			}
 			if wait, _ := c.Args["wait"].(float64); wait > 0 {
 				ctx, cancel := context.WithTimeout(c.Ctx, time.Duration(wait*float64(time.Second)))
 				defer cancel()

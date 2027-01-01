@@ -168,7 +168,7 @@ program is a static binary with no graphics libraries, and `crimson app` prints
 the address instead.
 
 The window uses OpenGL only when `/dev/dri/renderD*` exists.
-`WEBKITWINDOW_GPU=0` or `1` overrides that.
+`CRIMSON_GPU=0` or `1` overrides that.
 
 ### Why Go with our own small WebKitGTK window
 

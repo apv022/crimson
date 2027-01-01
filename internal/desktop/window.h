@@ -1,5 +1,5 @@
-#ifndef WEBKITWINDOW_H
-#define WEBKITWINDOW_H
+#ifndef CRIMSON_WINDOW_H
+#define CRIMSON_WINDOW_H
 
 enum { WW_OK = 0, WW_NO_DISPLAY = 1, WW_PAGE_CRASHED = 2 };
 

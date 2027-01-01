@@ -34,10 +34,10 @@ static void fix_signal_handlers(void) {
 
 /* Without a GPU, WebKit's OpenGL compositing is emulated on the CPU, which costs
  * far more memory and CPU than plain software drawing. So use it only when the
- * kernel offers a render device. WEBKITWINDOW_GPU=0 or 1 overrides the check,
+ * kernel offers a render device. CRIMSON_GPU=0 or 1 overrides the check,
  * for example on a machine whose graphics driver draws a blank window. */
 static gboolean use_gpu(void) {
-	const char *choice = getenv("WEBKITWINDOW_GPU");
+	const char *choice = getenv("CRIMSON_GPU");
 	if (choice && *choice)
 		return strcmp(choice, "0") != 0;
 	glob_t found;

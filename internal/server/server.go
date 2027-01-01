@@ -71,7 +71,7 @@ type Server struct {
 
 // New builds the handler.
 func New(o Options) *Server {
-	s := &Server{o: o, static: http.FileServerFS(o.Web), mux: http.NewServeMux()}
+	s := &Server{o: o, static: &static{fsys: o.Web}, mux: http.NewServeMux()}
 	s.mux.HandleFunc("POST /api/v1/actions/{name}", s.action)
 	s.mux.HandleFunc("GET /api/v1/events", s.events)
 	s.mux.HandleFunc("GET /api/v1/session", s.session)
@@ -100,6 +100,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/api/") && !sameSite(r) {
 		writeError(w, actions.Errorf("forbidden", "requests from other sites are refused"))
 		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/v1/actions/") && acceptsGzip(r) {
+		w = compressing{w}
 	}
 	s.mux.ServeHTTP(w, r)
 }
@@ -185,6 +188,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
+	// Results with plot data are large and repetitive.
+	if _, ok := w.(compressing); ok && len(b) > 4<<10 {
+		b = compress(b)
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Vary", "Accept-Encoding")
+	}
 	w.WriteHeader(status)
 	_, _ = w.Write(b)
 }
@@ -367,7 +376,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 		writeError(w, actions.Errorf("not_found", "no such path"))
 		return
 	}
-	// The files are part of the binary; let the browser revalidate them.
+	// Let the browser keep the files and ask whether they changed.
 	w.Header().Set("Cache-Control", "no-cache")
 	s.static.ServeHTTP(w, r)
 }
