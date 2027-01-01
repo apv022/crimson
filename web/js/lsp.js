@@ -1,6 +1,6 @@
 // A language-server client that only asks for problems (diagnostics).
 
-import { json, streamURL } from "./api.js";
+import { farewell, json, streamURL } from "./api.js";
 import { state } from "./store.js";
 
 const SERVED = { python: "python", c: "c", cpp: "cpp", arduino: "cpp" };
@@ -18,7 +18,7 @@ export async function connect({ project, kind, path, root, text, onproblems, one
   const close = () => {
     if (!open) return;
     open = false; es.close();
-    navigator.sendBeacon?.(streamURL(`lsp/${id}/close`), new Blob(["{}"], { type: "application/json" })) || json(`lsp/${id}/close`).catch(() => {});
+    farewell(`lsp/${id}/close`);
   };
   es.addEventListener("message", e => {
     let m;

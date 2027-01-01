@@ -7,6 +7,16 @@ import (
 	"io/fs"
 )
 
+//go:embed LICENSE THIRD-PARTY-NOTICES.md
+var notices embed.FS
+
+// Licenses is Crimson's licence followed by the notices of what it contains.
+func Licenses() string {
+	own, _ := notices.ReadFile("LICENSE")
+	others, _ := notices.ReadFile("THIRD-PARTY-NOTICES.md")
+	return string(others) + "\n\n---\n\n" + string(own)
+}
+
 //go:embed web
 var webFS embed.FS
 

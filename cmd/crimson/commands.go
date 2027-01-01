@@ -678,10 +678,11 @@ func cmdMCP(ctx context.Context, args []string) error {
 			if err != nil {
 				return err
 			}
-			secret, err := w.NewToken(name)
+			secret, forget, err := w.SessionToken(name)
 			if err != nil {
 				return err
 			}
+			defer forget()
 			os.Setenv("CRIMSON_TOKEN", secret)
 		} else {
 			os.Setenv("CRIMSON_AGENT", name)

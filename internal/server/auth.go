@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -14,7 +15,13 @@ import (
 	"github.com/apv022/crimson/internal/jobs"
 )
 
-const cookieName = "crimson_session"
+// A signed-in browser keeps a session token in the storage of this one origin
+// and sends it itself. It is not a cookie: a browser sends a cookie to every
+// port on 127.0.0.1, so any other local web server would receive it.
+const (
+	sessionHeader = "Crimson-Session"
+	oldCookie     = "crimson_session" // earlier versions; cleared at sign-in
+)
 
 // Local authenticates a server reached directly: the owner holds a secret
 // shown when the server starts, agents hold their own tokens.
@@ -63,7 +70,15 @@ func (l *Local) isOwner(secret string) bool {
 	return subtle.ConstantTimeCompare(sum[:], l.owner) == 1
 }
 
-// Handle checks the Host header and turns ?token= links into a cookie.
+// session is the token browsers hold. It is derived from the owner's secret, so
+// it survives a restart, and it is not that secret.
+func (l *Local) session() string {
+	m := hmac.New(sha256.New, l.owner)
+	m.Write([]byte("crimson web session"))
+	return "crs_" + base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+}
+
+// Handle checks the Host header and turns ?token= links into a session.
 func (l *Local) Handle(w http.ResponseWriter, r *http.Request) bool {
 	if !slices.ContainsFunc(l.hosts, func(h string) bool { return strings.EqualFold(h, r.Host) }) {
 		http.Error(w, "this server does not answer to that host name", http.StatusMisdirectedRequest)
@@ -77,24 +92,38 @@ func (l *Local) Handle(w http.ResponseWriter, r *http.Request) bool {
 		http.Error(w, "that sign-in link is no longer valid; start Crimson again for a new one", http.StatusUnauthorized)
 		return true
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil, MaxAge: 30 * 24 * 3600})
-	// Drop the secret from the address bar and history.
+	http.SetCookie(w, &http.Cookie{Name: oldCookie, Path: "/", HttpOnly: true, MaxAge: -1})
+	// Drop the secret from the address bar and history. The session travels in
+	// the fragment, which the page reads and no server ever receives.
 	q := r.URL.Query()
 	q.Del("token")
 	to := "./"
 	if e := q.Encode(); e != "" {
 		to += "?" + e
 	}
+	to += "#session=" + l.session()
 	// Not http.Redirect: it would resolve the address against the server's own
 	// path, which is not the browser's behind a proxy with a path prefix.
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Location", to)
 	w.WriteHeader(http.StatusSeeOther)
 	return true
 }
 
-// Actor reads the bearer token or the session cookie.
+// Actor reads the browser's session or the bearer token.
 func (l *Local) Actor(r *http.Request) (jobs.Actor, error) {
+	browser := r.Header.Get(sessionHeader)
+	// Pictures, downloads and event streams cannot set a header, so reading
+	// also takes the session from the address.
+	if browser == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		browser = r.URL.Query().Get("session")
+	}
+	if browser != "" {
+		if hmac.Equal([]byte(browser), []byte(l.session())) {
+			return jobs.Actor{Kind: "person", ID: "owner", Via: "web"}, nil
+		}
+		return jobs.Actor{}, actions.Errorf("unauthorized", "that sign-in has expired; open Crimson with the link it printed")
+	}
 	if h := r.Header.Get("Authorization"); h != "" {
 		secret, ok := strings.CutPrefix(h, "Bearer ")
 		if !ok {
@@ -113,9 +142,6 @@ func (l *Local) Actor(r *http.Request) (jobs.Actor, error) {
 			}
 		}
 		return jobs.Actor{}, actions.Errorf("unauthorized", "unknown token")
-	}
-	if c, err := r.Cookie(cookieName); err == nil && l.isOwner(c.Value) {
-		return jobs.Actor{Kind: "person", ID: "owner", Via: "web"}, nil
 	}
 	return jobs.Actor{}, actions.Errorf("unauthorized", "open Crimson with the link it printed, or send its token")
 }

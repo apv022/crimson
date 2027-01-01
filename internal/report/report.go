@@ -190,8 +190,9 @@ func (d *doc) table(head []string, rows [][]string) {
 
 const style = `body{font:14px/1.5 system-ui,sans-serif;color:#1c1c1c;background:#fff;max-width:820px;margin:2rem auto;padding:0 1rem}
 h1{font-size:1.6rem}h2{font-size:1.2rem;margin-top:2rem;border-top:1px solid #ddd;padding-top:1rem}h3{font-size:1rem}
-table{border-collapse:collapse;width:100%;margin:.5rem 0 1rem;font-size:13px}th,td{border:1px solid #ddd;padding:.25rem .5rem;text-align:left;overflow-wrap:anywhere}
-svg{max-width:100%;height:auto;border:1px solid #eee}code{font-size:12px}@media print{h2{break-before:auto}figure,table{break-inside:avoid}}`
+table{border-collapse:collapse;width:100%;margin:.5rem 0 1rem;font-size:13px;display:block;overflow-x:auto}th,td{border:1px solid #ddd;padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:break-word}
+th{white-space:nowrap}td code{overflow-wrap:anywhere}
+svg{max-width:100%;height:auto;border:1px solid #eee}code{font-size:12px}@media print{h2{break-before:auto}figure,table{break-inside:avoid}table{display:table}th{white-space:normal}}`
 
 // Build returns the Markdown and the HTML of a report.
 func Build(p *project.Project, o Options) (string, string, error) {

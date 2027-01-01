@@ -4,6 +4,18 @@
 const V1 = "api/v1/";
 const enc = p => p.split("/").map(encodeURIComponent).join("/");
 
+// Signing in puts a session token in the fragment. It is kept in this origin's
+// own storage and sent by the page, never by the browser on its own.
+const KEY = "crimson.session";
+let token = "";
+try { token = localStorage.getItem(KEY) || ""; } catch { /* no storage */ }
+if (location.hash.startsWith("#session=")) {
+  token = location.hash.slice("#session=".length);
+  history.replaceState(history.state, "", location.pathname + location.search);
+  try { localStorage.setItem(KEY, token); } catch { /* this page only */ }
+}
+const authed = headers => token ? { ...headers, "Crimson-Session": token } : { ...headers };
+
 export class ApiError extends Error {
   constructor(code, message, status = 0) { super(message); this.code = code; this.status = status; }
 }
@@ -11,7 +23,7 @@ export class ApiError extends Error {
 async function request(path, options) {
   let res;
   try {
-    res = await fetch(V1 + path, { credentials: "same-origin", ...options });
+    res = await fetch(V1 + path, { credentials: "same-origin", ...options, headers: authed(options?.headers) });
   } catch (e) {
     if (e.name === "AbortError") throw e;
     throw new ApiError("offline", "Crimson cannot be reached.");
@@ -33,9 +45,12 @@ export const json = (path, body, options = {}) => request(path, { method: "POST"
 export const action = async (name, args, options) => (await json("actions/" + encodeURIComponent(name), args, options)).result;
 export const session = () => request("session");
 
-export const fileURL = (project, path, save) => `${V1}files/${encodeURIComponent(project)}/${enc(path)}${save ? "?download=1" : ""}`;
-export const runURL = (project, run, path, save) => `${V1}runs/${encodeURIComponent(project)}/${encodeURIComponent(run)}/${enc(path)}${save ? "?download=1" : ""}`;
-export const streamURL = path => V1 + path;
+// Addresses for what cannot send a header: pictures, downloads, event streams.
+export const streamURL = path => V1 + path + (token ? (path.includes("?") ? "&" : "?") + "session=" + encodeURIComponent(token) : "");
+export const fileURL = (project, path, save) => streamURL(`files/${encodeURIComponent(project)}/${enc(path)}${save ? "?download=1" : ""}`);
+export const runURL = (project, run, path, save) => streamURL(`runs/${encodeURIComponent(project)}/${encodeURIComponent(run)}/${enc(path)}${save ? "?download=1" : ""}`);
+/** Tell the server something while the page is going away. */
+export const farewell = path => { fetch(V1 + path, { method: "POST", keepalive: true, credentials: "same-origin", headers: authed({ "Content-Type": "application/json" }), body: "{}" }).catch(() => {}); };
 
 const TYPES = ["run", "log", "approval", "activity", "project", "reset"];
 
@@ -48,7 +63,7 @@ export function follow({ onEvent, onState, onPoll }) {
   let es, timer, poll, last = "", fails = 0, closed = false;
   const open = () => {
     clearTimeout(timer);
-    es = new EventSource(V1 + "events" + (last ? "?since=" + encodeURIComponent(last) : ""));
+    es = new EventSource(streamURL("events" + (last ? "?since=" + encodeURIComponent(last) : "")));
     es.onopen = () => { fails = 0; clearInterval(poll); poll = 0; onState("live"); };
     es.onerror = () => {
       fails++;

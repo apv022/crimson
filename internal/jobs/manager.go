@@ -831,9 +831,9 @@ func (m *Manager) setPaused(p *project.Project, id string, paused bool) error {
 		return fmt.Errorf("only a running job can pause (this one is %s)", status)
 	case !paused && status != Paused:
 		return fmt.Errorf("the job is not paused (it is %s)", status)
-	case paused && (proc == nil || isDone(proc)):
-		return errors.New("this step has no solver process to pause")
 	}
+	// Between two solver processes (or before the first) there is nothing to
+	// stop yet: the run is marked, and the next process starts suspended.
 	var err error
 	if proc != nil && !isDone(proc) {
 		if paused {

@@ -21,7 +21,7 @@ func init() {
 		ID: "ngspice", Name: "ngspice", Domain: domain, Env: "NGSPICE_PATH",
 		Binaries: []string{"ngspice"}, VersionArgs: []string{"-v"}, VersionRe: `ngspice-(\S+)`,
 		License: "BSD-3-Clause and others", Homepage: "https://ngspice.sourceforge.io/",
-		Install: map[string]string{"apt": "sudo apt install ngspice", "pacman": "sudo pacman -S ngspice"},
+		Install: map[string]string{"apt": "ngspice", "pacman": "ngspice"},
 	})
 	tools.Define(tools.Def{
 		ID: "kicad-cli", Name: "KiCad 8 or newer (kicad-cli)", Domain: domain, Env: "KICAD_CLI_PATH",
@@ -29,7 +29,7 @@ func init() {
 		License: "GPL-3.0-or-later", Homepage: "https://www.kicad.org/",
 		Install: map[string]string{
 			"apt":    "Ubuntu 24.04 ships 7.0, which is too old; see https://www.kicad.org/download/ubuntu/",
-			"pacman": "sudo pacman -S kicad",
+			"pacman": "kicad",
 		},
 		Check: checkKiCad,
 	})

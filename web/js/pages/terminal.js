@@ -1,7 +1,7 @@
 // Shells in the project folder. They stay open while you move around the
 // page and end when closed here or with the page.
 
-import { json, streamURL } from "../api.js";
+import { farewell, json, streamURL } from "../api.js";
 import { button, empty, fill, h, icon, iconButton } from "../dom.js";
 import { state } from "../store.js";
 import { Terminal } from "../term.js";
@@ -28,7 +28,7 @@ async function start(project, changed) {
   s.close = () => { if (s.id && !s.ended) { s.ended = "closed"; s.es?.close(); json(`terminal/${s.id}/close`).catch(() => {}); } s.term.dispose(); };
   return s;
 }
-addEventListener("pagehide", () => { for (const l of open.values()) for (const s of l) if (s.id && !s.ended) navigator.sendBeacon?.(streamURL(`terminal/${s.id}/close`), new Blob(["{}"], { type: "application/json" })); });
+addEventListener("pagehide", () => { for (const l of open.values()) for (const s of l) if (s.id && !s.ended) farewell(`terminal/${s.id}/close`); });
 
 export default async function terminal(ctx) {
   const { project } = ctx.route;

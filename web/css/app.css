@@ -246,7 +246,7 @@ ul.plain .ui-icon { width: 14px; height: 14px; margin-top: 2px; color: var(--ui-
 .hash { border: 0; padding: 4px 0; margin: -4px 0; background: none; font: 12px var(--mono); color: var(--ui-muted); text-decoration: underline dotted; text-underline-offset: 3px; }
 .hash:hover { color: var(--ui-text); }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.setting > span { display: flex; flex-direction: column; }
+.setting > span, .setting > label { display: flex; flex-direction: column; }
 .checks { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .checks li { display: flex; gap: 10px; align-items: baseline; }
 .checks .status { min-width: 48px; }

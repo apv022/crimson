@@ -67,7 +67,7 @@ export async function activity(ctx) {
   await load();
 }
 
-const MANAGERS = { apt: "sudo apt install", pacman: "sudo pacman -S", dnf: "sudo dnf install", brew: "brew install", pip: "pip install", conda: "conda install -c conda-forge" };
+const SYSTEMS = { apt: "Ubuntu and Debian", pacman: "Arch", other: "Other" };
 export async function tools(ctx) {
   ctx.title("Tools");
   const body = h("div.stack", loading("Looking for solvers"));
@@ -82,7 +82,7 @@ export async function tools(ctx) {
       fill(body, h("dl.kv.wide", h("div", h("dt", "Isolation"), h("dd", t.sandbox)), h("div", h("dt", "Computer"), h("dd", `${t.os} ${t.arch}, ${t.cpus} processors`)), h("div", h("dt", "Crimson"), h("dd", t.version))),
         !t.tools?.length && empty("wrench", "This build knows no solvers", "Operations and their tools appear here when adapters are built in."),
         [...by].map(([d, l]) => h("section", h("h2", domainName(d)), h("ul.rows.tools", l.sort((a, b) => b.found - a.found || a.name.localeCompare(b.name)).map(x => h("li", h("span.status", { data: { tone: x.found ? "ok" : "muted" } }, icon(x.found ? "check" : "dash"), x.found ? "Found" : "Not found"),
-          h("span.row-text", h("span", h("b", x.name), x.version && h("span.muted", ` ${x.version}`), x.license && h("span.muted.small", `  ${x.license}`)), x.found ? h("span.muted.small.mono", x.path) : [x.problem && h("span.muted.small", x.problem), Object.entries(x.install || {}).map(([m, p]) => { const c = MANAGERS[m] ? `${MANAGERS[m]} ${p}` : p; return h("span.cmd", h("code", c), h("button.ui-button.ui-icon-button", { type: "button", "aria-label": `Copy: ${c}`, data: { variant: "quiet", size: "sm" }, onclick: () => copy(c, ok => toast(ok ? "Command copied" : "The browser refused to copy.")) }, icon("copy"))); })]),
+          h("span.row-text", h("span", h("b", x.name), x.version && h("span.muted", ` ${x.version}`), x.license && h("span.muted.small", `  ${x.license}`)), x.found ? h("span.muted.small.mono", x.path) : [x.problem && h("span.muted.small", x.problem), Object.entries(x.install || {}).map(([m, c]) => { return h("span.cmd", h("span.muted.small", `${SYSTEMS[m] || m}: `), h("code", c), h("button.ui-button.ui-icon-button", { type: "button", "aria-label": `Copy: ${c}`, data: { variant: "quiet", size: "sm" }, onclick: () => copy(c, ok => toast(ok ? "Command copied" : "The browser refused to copy.")) }, icon("copy"))); })]),
           x.homepage && h("a.small", { href: x.homepage, target: "_blank", rel: "noreferrer noopener" }, "Website")))))),
         blocked.length > 0 && h("section", h("h2", "Waiting for a tool"), h("p.muted", "Everything else works without these."), h("ul.rows", blocked.map(o => h("li", h("span.row-text", h("b", o.title), h("span.muted.small", o.summary)), h("span.muted.small", `needs ${toolNames(o.missing)}`))))),
         state.kernels.length > 0 && h("section", h("h2", "Notebook languages"), h("ul.rows", state.kernels.map(k => h("li", h("span.status", { data: { tone: k.missing ? "muted" : "ok" } }, icon(k.missing ? "dash" : "check"), k.missing ? "Not ready" : "Ready"), h("span.row-text", h("b", k.title), k.missing && h("span.muted.small", k.missing)))))));
@@ -90,8 +90,23 @@ export async function tools(ctx) {
     again.removeAttribute("aria-busy");
   };
   const again = button("Look again", () => load(true), { icon: "refresh" });
-  ctx.el.append(h("div.page.narrow", h("header.page-head", h("div", h("h1", "Tools"), h("p.muted", "Solvers found on the computer running Crimson. Crimson never installs anything itself.")), again), body));
+  const prefs = h("section");
+  ctx.el.append(h("div.page.narrow", h("header.page-head", h("div", h("h1", "Tools"), h("p.muted", "Solvers found on the computer running Crimson. Crimson never installs anything itself.")), again), body, prefs));
+  if (isOwner()) settings(prefs).catch(e => fill(prefs, problem(e, () => settings(prefs))));
   await load();
+}
+
+async function settings(box) {
+  const s = await action("settings");
+  const save = async (change, undo) => { try { await action("save_settings", change); toast("Saved"); } catch (e) { undo?.(); toast(e.message, { tone: "danger" }); } };
+  const row = (title, hint, control) => h("div.setting", h("label", { for: control.id }, h("b", title), h("span.field-hint", hint)), control);
+  const remote = h("input", { id: "set-terminal", type: "checkbox", role: "switch", class: "ui-switch", checked: !!s.remoteTerminal, onchange: () => save({ remote_terminal: remote.checked }, () => { remote.checked = !remote.checked; }) });
+  const mode = h("select.ui-select.mini", { id: "set-sandbox", onchange: () => save({ sandbox: mode.value }) }, [["auto", "Use it when it works"], ["required", "Require it"], ["off", "Off"]].map(([v, t]) => h("option", { value: v, selected: v === (s.sandbox || "auto") }, t)));
+  const jobs = h("input.ui-input.mini", { id: "set-jobs", type: "number", min: 1, max: 64, value: s.concurrency || "", placeholder: "Automatic", onchange: () => jobs.value && save({ concurrency: Number(jobs.value) }) });
+  fill(box, h("h2", "Settings"), h("div.stack",
+    row("Terminal on other devices", "Let devices paired through Sol, or browsers on your network, open a shell on this computer.", remote),
+    row("Isolation", "Runs solvers and project code in a sandbox. Applies after a restart.", mode),
+    row("Runs at once", "How many jobs run in parallel. Applies after a restart.", jobs)));
 }
 
 export async function requirements(ctx) {

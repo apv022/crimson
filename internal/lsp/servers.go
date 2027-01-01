@@ -17,7 +17,7 @@ func init() {
 		Install: map[string]string{"apt": "gopls", "pacman": "gopls", "other": "go install golang.org/x/tools/gopls@latest"}})
 	tools.Define(tools.Def{ID: "rust-analyzer", Name: "rust-analyzer", Binaries: []string{"rust-analyzer"}, VersionRe: `rust-analyzer (\S+)`,
 		License: "MIT OR Apache-2.0", Homepage: "https://rust-analyzer.github.io/", Domain: "programming", Setup: tools.Rustup,
-		Install: map[string]string{"apt": "rustup component add rust-analyzer", "pacman": "rust-analyzer"}})
+		Install: map[string]string{"pacman": "rust-analyzer", "other": "rustup component add rust-analyzer"}})
 }
 
 // spec says how to run one language's server.

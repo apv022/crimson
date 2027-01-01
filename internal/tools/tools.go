@@ -287,7 +287,26 @@ func version(d Def, t *Tool) string {
 	return strings.TrimSpace(line)
 }
 
+var packageList = regexp.MustCompile(`^[a-z0-9][a-z0-9+._-]*( [a-z0-9][a-z0-9+._-]*)*$`)
+
+// commands turns the package names of each manager into the command that
+// installs them. Anything else is advice and stays as written.
+func commands(install map[string]string) map[string]string {
+	if install == nil {
+		return nil
+	}
+	out := map[string]string{}
+	for manager, v := range install {
+		if prefix := map[string]string{"apt": "sudo apt install", "pacman": "sudo pacman -S"}[manager]; prefix != "" && packageList.MatchString(v) {
+			v = prefix + " " + v
+		}
+		out[manager] = v
+	}
+	return out
+}
+
 func hint(d Def) string {
+	d.Install = commands(d.Install)
 	var parts []string
 	if v := d.Install["apt"]; v != "" {
 		parts = append(parts, "Ubuntu/Debian: "+v)
@@ -438,7 +457,7 @@ func (r *Registry) Statuses() []Status {
 				} else {
 					st.Problem = err.Error()
 				}
-				st.Install = d.Install
+				st.Install = commands(d.Install)
 			} else {
 				st.Found, st.Path, st.Version = true, t.Path, t.Version
 			}

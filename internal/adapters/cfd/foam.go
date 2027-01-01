@@ -47,7 +47,7 @@ func init() {
 		VersionArgs: []string{"-help"}, VersionRe: versionRe,
 		License: "GPL-3.0-or-later", Homepage: "https://www.openfoam.com/",
 		Install: map[string]string{
-			"apt":    "sudo apt install openfoam",
+			"apt":    "openfoam",
 			"pacman": "openfoam-com or openfoam-org from the AUR",
 			"other":  "any system: conda-forge package openfoam; CRIMSON_OPENFOAM is the path of its blockMesh program",
 		},

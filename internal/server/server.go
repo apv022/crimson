@@ -56,8 +56,8 @@ type Options struct {
 	Auth Auth
 	// Mounts serve the terminal and language servers, for the owner only.
 	Mounts []Mount
-	// Terminal reports to the UI whether the terminal is offered.
-	Terminal bool
+	// Terminal says whether this caller may open a terminal. Nil means no.
+	Terminal func(*http.Request) bool
 	// Mode is "local", "server" or "sol".
 	Mode string
 }
@@ -231,7 +231,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, Session{Actor: a, Version: s.o.Core.Version, Mode: s.o.Mode, Terminal: s.o.Terminal && a.IsPerson()})
+	writeJSON(w, http.StatusOK, Session{Actor: a, Version: s.o.Core.Version, Mode: s.o.Mode, Terminal: a.IsPerson() && s.o.Terminal != nil && s.o.Terminal(r)})
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {

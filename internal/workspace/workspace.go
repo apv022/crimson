@@ -24,6 +24,8 @@ import (
 
 	"github.com/apv022/crimson/internal/jsonx"
 	"github.com/apv022/crimson/internal/project"
+
+	"github.com/apv022/crimson/internal/proc"
 )
 
 // Entry is a registered project folder.
@@ -48,6 +50,9 @@ type token struct {
 	Agent   string    `json:"agent"`
 	Hash    string    `json:"hash"`
 	Created time.Time `json:"created"`
+	// Set on a token that lasts as long as one bridge process.
+	PID   int    `json:"pid,omitempty"`
+	Start string `json:"start,omitempty"`
 }
 
 type state struct {
@@ -301,8 +306,28 @@ func (w *Workspace) SetAgentCode(id string, on bool) error {
 
 var agentName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
-// NewToken creates a secret for an agent; only its hash is kept.
+// NewToken creates a secret for an agent and replaces the one it had; only
+// its hash is kept.
 func (w *Workspace) NewToken(agent string) (string, error) {
+	return w.newToken(agent, 0)
+}
+
+// SessionToken creates a secret that lasts as long as this process, beside any
+// other the agent holds, so several MCP clients can be connected at once.
+func (w *Workspace) SessionToken(agent string) (secret string, forget func(), err error) {
+	secret, err = w.newToken(agent, os.Getpid())
+	return secret, func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		h := hash(secret)
+		_ = w.change(func() error {
+			w.state.Tokens = slices.DeleteFunc(w.state.Tokens, func(t token) bool { return t.Hash == h })
+			return nil
+		})
+	}, err
+}
+
+func (w *Workspace) newToken(agent string, pid int) (string, error) {
 	if !agentName.MatchString(agent) {
 		return "", errors.New("agent names are lower-case letters, digits, - and _")
 	}
@@ -314,8 +339,17 @@ func (w *Workspace) NewToken(agent string) (string, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return secret, w.change(func() error {
-		w.state.Tokens = slices.DeleteFunc(w.state.Tokens, func(t token) bool { return t.Agent == agent })
-		w.state.Tokens = append(w.state.Tokens, token{Agent: agent, Hash: hash(secret), Created: time.Now().UTC()})
+		w.state.Tokens = slices.DeleteFunc(w.state.Tokens, func(t token) bool {
+			if t.PID != 0 && !proc.Alive(t.PID, t.Start) {
+				return true // its bridge has ended
+			}
+			return pid == 0 && t.Agent == agent
+		})
+		t := token{Agent: agent, Hash: hash(secret), Created: time.Now().UTC()}
+		if pid != 0 {
+			t.PID, t.Start = pid, proc.Start(pid)
+		}
+		w.state.Tokens = append(w.state.Tokens, t)
 		return nil
 	})
 }
@@ -360,7 +394,8 @@ func (w *Workspace) Agents() []string {
 	for _, t := range w.state.Tokens {
 		out = append(out, t.Agent)
 	}
-	return out
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func hash(s string) string {

@@ -265,7 +265,10 @@ func (r *Runner) Start(ctx context.Context, c Cmd, lim Limits, onLine func(strea
 			for _, d := range c.Devices {
 				args = append(args, "--dev-bind", d.Path, d.As)
 			}
-			args = append(args, "--bind", c.Dir, c.Dir, "--chdir", c.Dir, "--")
+			// bubblewrap's own monitor does not collect the program's CPU time
+			// and memory, so a shell is process one: it waits for the program
+			// and passes the figures up when bubblewrap waits for the shell.
+			args = append(args, "--bind", c.Dir, c.Dir, "--chdir", c.Dir, "--as-pid-1", "--", "/bin/sh", "-c", `"$@"; exit "$?"`, "crimson-run")
 			argv = append(args, argv...)
 		case r.Mode == ModeRequired:
 			return nil, fmt.Errorf("isolation is required but %w", r.bwrapErr)
@@ -335,6 +338,10 @@ func (r *Runner) Start(ctx context.Context, c Cmd, lim Limits, onLine func(strea
 			res.UserCPU, res.SysCPU = st.UserTime(), st.SystemTime()
 			res.MaxRSSKB = maxRSS(st)
 			res.Signal = signalName(st)
+			// The shell reports a program killed by a signal as 128 + signal.
+			if isolation != "none" && res.Signal == "" && res.ExitCode > 128 && res.ExitCode < 128+65 {
+				res.Signal = syscall.Signal(res.ExitCode - 128).String()
+			}
 		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			res.TimedOut = true

@@ -48,6 +48,7 @@ Usage:
   crimson mcp                       Model Context Protocol bridge on stdio
   crimson sol-install DIR           write the Sol app folder
   crimson version
+  crimson licenses                  licence and third-party notices
 
 Set CRIMSON_AGENT to act as an agent: risky actions then wait for approval.
 `
@@ -108,6 +109,9 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "version", "--version":
 		fmt.Println("crimson", crimson.Version)
+		return nil
+	case "licenses", "licences":
+		fmt.Print(crimson.Licenses())
 		return nil
 	case "app":
 		return cmdApp(ctx, rest)

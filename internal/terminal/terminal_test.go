@@ -210,13 +210,18 @@ func TestWhoMayOpen(t *testing.T) {
 	sol, local := New(s.Core, true, Limits{}), New(s.Core, false, Limits{})
 	defer sol.Close()
 	defer local.Close()
-	if a, b, c := try(sol, "127.0.0.1:5"), try(local, "192.0.2.7:5"), try(local, "127.0.0.1:5"); a != 403 || b != 403 || c != 404 || sol.Available() || !local.Available() {
+	offered := func(svc *Service, from string) bool {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = from
+		return svc.Offered(r)
+	}
+	if a, b, c := try(sol, "127.0.0.1:5"), try(local, "192.0.2.7:5"), try(local, "127.0.0.1:5"); a != 403 || b != 403 || c != 404 || offered(sol, "127.0.0.1:5") || offered(local, "192.0.2.7:5") || !offered(local, "127.0.0.1:5") {
 		t.Fatal(a, b, c)
 	}
 	if err := s.Core.Workspace.SetSettings(workspace.Settings{RemoteTerminal: true}); err != nil {
 		t.Fatal(err)
 	}
-	if a, b := try(sol, "127.0.0.1:5"), try(local, "192.0.2.7:5"); a != 404 || b != 404 || !sol.Available() {
+	if a, b := try(sol, "127.0.0.1:5"), try(local, "192.0.2.7:5"); a != 404 || b != 404 || !offered(sol, "127.0.0.1:5") || !offered(local, "192.0.2.7:5") {
 		t.Fatal(a, b)
 	}
 }

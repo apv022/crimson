@@ -89,13 +89,38 @@ func TestSignIn(t *testing.T) {
 		}
 	}
 	res, _ := req(t, ts, "GET", "/?token="+owner, "", nil)
-	cookie := res.Header.Get("Set-Cookie")
-	if res.StatusCode != 303 || !strings.Contains(cookie, "HttpOnly") || !strings.Contains(cookie, "SameSite=Strict") {
-		t.Fatal(res.StatusCode, cookie)
+	to := res.Header.Get("Location")
+	session, ok := strings.CutPrefix(to, "./#session=")
+	if res.StatusCode != 303 || !ok || session == owner || strings.Contains(to, owner) {
+		t.Fatal(res.StatusCode, to)
 	}
-	res, body := req(t, ts, "GET", "/api/v1/session", "", map[string]string{"Cookie": strings.Split(cookie, ";")[0]})
+	// No cookie carries anything: a browser would give it to any local port.
+	for _, c := range res.Cookies() {
+		if c.Value != "" || c.MaxAge >= 0 {
+			t.Fatal("sets a cookie: ", c)
+		}
+	}
+	header := map[string]string{"Crimson-Session": session}
+	res, body := req(t, ts, "GET", "/api/v1/session", "", header)
 	if res.StatusCode != 200 || !strings.Contains(body, `"person"`) {
 		t.Fatal(res.StatusCode, body)
+	}
+	for name, c := range map[string]struct {
+		method, path string
+		headers      map[string]string
+		code         int
+	}{
+		"session in a read":         {"GET", "/api/v1/session?session=" + session, nil, 200},
+		"session in a write":        {"POST", post + "?session=" + session, nil, 401},
+		"session header write":      {"POST", post, header, 200},
+		"owner secret as session":   {"GET", "/api/v1/session?session=" + owner, nil, 401},
+		"session as a token":        {"POST", post, bearer(session), 401},
+		"old cookie":                {"GET", "/api/v1/session", map[string]string{"Cookie": "crimson_session=" + owner}, 401},
+		"session from another site": {"POST", post, map[string]string{"Crimson-Session": session, "Origin": "http://evil.example"}, 403},
+	} {
+		if res, body := req(t, ts, c.method, c.path, "{}", c.headers); res.StatusCode != c.code {
+			t.Errorf("%s: %d %s", name, res.StatusCode, body)
+		}
 	}
 	if res, _ := req(t, ts, "GET", "/?token=nope", "", nil); res.StatusCode != 401 {
 		t.Fatal(res.StatusCode)
@@ -197,7 +222,7 @@ func TestEventsResume(t *testing.T) {
 func TestSignInRedirectIsRelative(t *testing.T) {
 	ts, _, owner, _ := setup(t)
 	res, _ := req(t, ts, "GET", "/?token="+owner, "", nil)
-	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "./" || res.Header.Get("Set-Cookie") == "" {
+	if res.StatusCode != http.StatusSeeOther || !strings.HasPrefix(res.Header.Get("Location"), "./#session=") {
 		t.Fatalf("%d %v", res.StatusCode, res.Header)
 	}
 }

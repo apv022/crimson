@@ -292,6 +292,8 @@ func init() {
 			if err != nil {
 				return nil, err
 			}
+			// A run whose process died is reported as interrupted, not running.
+			_, _ = c.Core.Jobs.Recover(p)
 			list, err := jobs.List(p, 0)
 			if err != nil {
 				return nil, err
@@ -313,6 +315,7 @@ func init() {
 			if err != nil {
 				return nil, err
 			}
+			_, _ = c.Core.Jobs.Recover(p)
 			id := str(c.Args, "run")
 			if wait, _ := c.Args["wait"].(float64); wait > 0 {
 				ctx, cancel := context.WithTimeout(c.Ctx, time.Duration(wait*float64(time.Second)))

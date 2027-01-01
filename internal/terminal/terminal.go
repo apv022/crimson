@@ -89,12 +89,12 @@ func New(core *actions.Core, remote bool, lim Limits) *Service {
 	return s
 }
 
-// Available reports whether a shell could be opened by the usual caller.
-func (s *Service) Available() bool {
+// Offered reports whether the caller of r could open a shell.
+func (s *Service) Offered(r *http.Request) bool {
 	if _, err := s.core.Sandbox.Isolated(); err != nil {
 		return false
 	}
-	return !s.remote || s.core.Workspace.Settings().RemoteTerminal
+	return s.allowed(r) == nil
 }
 
 func (s *Service) allowed(r *http.Request) error {
