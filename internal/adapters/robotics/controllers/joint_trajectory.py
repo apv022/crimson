@@ -22,8 +22,13 @@ Between waypoints each joint follows the quintic polynomial that starts and
 ends at rest with zero acceleration. A joint that a waypoint leaves out keeps
 its last value.
 
-Feedback is the joint encoders only. Speed is their filtered derivative, helped
-along by the planned acceleration where a model is used. The model is used for feedforward: inverse dynamics of the reference
+Feedback is the joint encoders only. Where a model is used, an observer turns
+them into position and speed: it predicts both from the acceleration that was
+asked for and corrects them with the reading. Differencing the encoder instead
+would turn every count into a kick of the drive, and the arm would never stand
+still. "pid" has no model, so there the speed is the filtered difference.
+
+The model is used for feedforward: inverse dynamics of the reference
 ("computed-torque") or gravity at the reference ("gravity-pd"). "pid" uses no
 model at all.
 
@@ -49,6 +54,25 @@ def number(v, what, low=-math.inf):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < low:
         raise ValueError(f"joint-trajectory: {what} must be a number{'' if low == -math.inf else f' of at least {low:g}'}, got {v!r}")
     return float(v)
+
+
+class Observer:
+    """Position and speed from a quantised position. Both poles of its error
+    dynamics lie at exp(-w T) (the critically damped alpha-beta filter)."""
+
+    def __init__(self, w, dt):
+        b = math.exp(-w * dt)
+        self.dt, self.l1, self.l2 = dt, 1 - b * b, (1 - b) ** 2 / dt
+        self.q = self.v = self.a = None
+
+    def update(self, q):
+        """a is the acceleration expected since the last reading."""
+        if self.q is None:
+            self.q, self.v = q.copy(), np.zeros_like(q)
+            return
+        miss = q - (self.q + self.v * self.dt + self.a * self.dt**2 / 2)
+        self.v = self.v + self.a * self.dt + self.l2 * miss
+        self.q = q - (1 - self.l1) * miss
 
 
 class Plan:
@@ -140,8 +164,9 @@ class Controller:
                 raise ValueError('joint-trajectory: equivalent_load needs {"joint": one with an actuator, "lever": a length}')
             number(self.load.get("lever"), "lever of equivalent_load", 1e-6)
         self.last, self.speed, self.sum = None, np.zeros(n), np.zeros(n)
-        # Filter on the speed estimate: well above the loop, or two samples.
-        self.tau = max(2 * self.dt, 0.2 / self.w) if self.mode != "pid" else 2 * self.dt
+        self.tau = 2 * self.dt  # filter on the speed estimate of "pid"
+        # Three times faster than the loop: fast enough to leave it alone, slow enough to smooth the counts.
+        self.observer = Observer(3 * self.w, self.dt) if self.mode != "pid" else None
         self.force = [s.name for s in ctx.sensors.values() if s.type == "force-torque"]
         self.log = {k: [] for k in ("t", "ref", "true", "torque", "tool", "goal", "force")}
         self.draw()
@@ -170,13 +195,20 @@ class Controller:
         true = np.array([self.ctx.truth.q(j) for j in self.names])
         q = true if self.truth else np.array([obs[self.sensor[j]] for j in self.names])
         ref, vref, aref = self.plan.at(t)
-        if self.last is not None:
-            if self.mode != "pid":  # the planned acceleration keeps the filter from lagging
-                self.speed += aref * self.dt
-            self.speed += (q - self.last - self.speed * self.dt) / (self.tau + self.dt)
-        self.last = q.copy()
         err = ref - q
-        fb = self.kp * err + self.ki * (self.sum + err * self.dt) + self.kd * (vref - self.speed)
+        if self.observer:
+            o = self.observer
+            o.update(q)
+            self.speed = o.v
+            fb = self.kp * (ref - o.q) + self.kd * (vref - o.v)
+            # The integral stands for what the model has wrong, so it causes no acceleration.
+            o.a = fb + aref if self.mode == "computed-torque" else fb
+        else:
+            if self.last is not None:
+                self.speed += (q - self.last - self.speed * self.dt) / (self.tau + self.dt)
+            fb = self.kp * err + self.kd * (vref - self.speed)
+        self.last = q.copy()
+        fb = fb + self.ki * (self.sum + err * self.dt)
         if self.mode == "pid":
             torque = fb
         else:
