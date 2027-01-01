@@ -29,6 +29,8 @@ type Report struct {
 	Ground      bool
 	Initial     Initial
 	Circuits    []CircuitReport
+	Actuators   int
+	Sensors     int
 	Compiled    *Compiled
 }
 
@@ -171,6 +173,7 @@ func Check(read Reader, path string, overrides []Override) *Report {
 		c.rep.Robot = c.robot
 	}
 	c.rep.Ground = c.ground != nil
+	c.rep.Actuators, c.rep.Sensors = len(c.out.Actuators), len(c.out.Sensors)
 	for _, o := range c.objects {
 		c.rep.Objects = append(c.rep.Objects, o.body)
 	}

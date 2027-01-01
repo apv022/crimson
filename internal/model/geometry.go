@@ -166,6 +166,9 @@ func (a Pose) Mul(b Pose) Pose {
 	return Pose{add(a.Pos, rotate(a.Quat, b.Pos)), qmul(a.Quat, b.Quat)}
 }
 
+// Apply takes a point of the pose's frame to the frame it is given in.
+func (a Pose) Apply(p Vec) Vec { return add(a.Pos, rotate(a.Quat, p)) }
+
 // Inv is the inverse pose.
 func (a Pose) Inv() Pose {
 	q := conj(a.Quat)

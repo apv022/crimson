@@ -313,6 +313,21 @@ func (m *Mesh) integrate() {
 	}
 }
 
+// Size is the scaled size of the mesh's bounding box, and Volume its volume, or
+// 0 when it is not closed.
+func (m *Mesh) Size(s Vec) Vec {
+	d := sub(m.hi, m.lo)
+	return Vec{d[0] * math.Abs(s[0]), d[1] * math.Abs(s[1]), d[2] * math.Abs(s[2])}
+}
+
+func (m *Mesh) Volume(s Vec) float64 {
+	p, err := m.solid(s)
+	if err != nil {
+		return 0
+	}
+	return p.mass
+}
+
 // reach is the largest distance of the scaled mesh's bounding box from its
 // origin, which no point exceeds.
 func (m *Mesh) reach(s Vec) float64 {

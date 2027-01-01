@@ -177,6 +177,12 @@ func (r *Robot) Joint(name string) (*Joint, *Body) {
 	return nil, nil
 }
 
+// Position reads a position of the joint: a number in rad or m, or text with a
+// unit.
+func (j *Joint) Position(v any) (float64, error) {
+	return new(compiler).quantity(v, jointUnits(j).pos)
+}
+
 // Movable lists the hinge and slide joints.
 func (r *Robot) Movable() []*Joint {
 	var out []*Joint
@@ -335,6 +341,9 @@ func (r *Robot) Composite(poses []Pose) (mass float64, com Vec, inertia Mat, who
 	s := merge(parts)
 	return s.mass, s.com, s.inertia, whole
 }
+
+// Place returns the placement, keeping what is absent from def.
+func (b BodyPose) Place(def Pose) Pose { return b.pose(def) }
 
 // pose returns the placement, keeping what is absent from def.
 func (b BodyPose) pose(def Pose) Pose {
@@ -652,18 +661,45 @@ func settle(e Vec) Vec {
 	return e
 }
 
+// Solid is a mass with its centre and its inertia about that centre, in the
+// body's axes.
+type Solid struct {
+	Mass    float64
+	COM     Vec
+	Inertia Mat
+}
+
+// Measure works out what the body would weigh if its shapes were filled with
+// density. It changes nothing: whoever wants the values has to declare them.
+// from says which shapes were measured.
+func (b *Body) Measure(density float64) (s Solid, from string, err error) {
+	from = "collision shapes"
+	if !b.collides() {
+		from = "visual shapes"
+	}
+	m, com, i, err := b.massOf(density)
+	return Solid{m, com, i}, from, err
+}
+
+func (b *Body) collides() bool {
+	return slices.ContainsFunc(b.Geoms, func(g *Geom) bool { return g.Role != "visual" })
+}
+
+// Principal is the diagonal inertia of the body and its axes.
+func (b *Body) Principal() (Vec, Quat) {
+	if b.Inertia == nil {
+		return Vec{}, identity
+	}
+	return principal(*b.Inertia)
+}
+
 // massOf integrates density over the collision shapes of b, or over its
 // visual shapes when it has no others.
 func (b *Body) massOf(density float64) (mass float64, com Vec, inertia Mat, err error) {
-	role := "visual"
-	for _, g := range b.Geoms {
-		if g.Role != "visual" {
-			role = "collision"
-		}
-	}
+	collides := b.collides()
 	var parts []solid
 	for _, g := range b.Geoms {
-		if role == "collision" && g.Role == "visual" {
+		if collides && g.Role == "visual" {
 			continue
 		}
 		s, err := g.solid()
