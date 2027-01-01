@@ -253,12 +253,8 @@ func caseArgs(dir string, extra ...string) []string {
 // system calls. The generated cases contain none; this is a second lock.
 func denySystemCalls(env *op.Env) error {
 	const text = "FoamFile\n{\n    version 2.0;\n    format ascii;\n    class dictionary;\n    object controlDict;\n}\nInfoSwitches\n{\n    allowSystemOperations 0;\n}\n"
-	dir := filepath.Join(env.Work, ".home", ".OpenFOAM")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
 	for _, f := range []string{"controlDict", "configDict"} { // configDict: openfoam.org 14
-		if err := os.WriteFile(filepath.Join(dir, f), []byte(text), 0o600); err != nil {
+		if _, err := env.Write(".home/.OpenFOAM/"+f, []byte(text)); err != nil {
 			return err
 		}
 	}

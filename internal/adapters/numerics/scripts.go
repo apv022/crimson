@@ -91,7 +91,7 @@ func (s script) run(ctx context.Context, env *op.Env) (*op.Result, error) {
 		op.Result
 		Metrics any `json:"metrics"`
 	}
-	if err := jsonx.ReadFile(out, &got); err != nil {
+	if err := env.ReadJSON(".crimson/script.json", &got); err != nil {
 		if runErr != nil {
 			return nil, runErr
 		}
