@@ -94,7 +94,7 @@ func Brief(r *jobs.Record, only string) *RunBrief {
 		add("%s", metricLine(n, r.Metrics[n]))
 	}
 	if only != "" {
-		if len(names) == 0 {
+		if len(names) == 0 && len(r.Children) == 0 {
 			add("no metric matches %q", only)
 		}
 		return b
@@ -151,6 +151,7 @@ func matchesAny(patterns, name string) bool {
 // briefParts adds a line for each run that a sweep, search or chain is made
 // of, with the metrics that its checks look at (or those asked for).
 func briefParts(b *RunBrief, p *project.Project, r *jobs.Record, only string) {
+	told := false
 	for i, id := range r.Children {
 		if i == 60 {
 			b.Summary = append(b.Summary, fmt.Sprintf("%d more runs", len(r.Children)-i))
@@ -182,6 +183,10 @@ func briefParts(b *RunBrief, p *project.Project, r *jobs.Record, only string) {
 			line += "; " + metricLine(n, c.Metrics[n])
 		}
 		b.Summary = append(b.Summary, line)
+		told = told || len(names) > 0
+	}
+	if !told && jobs.Terminal(r.Status) {
+		b.Summary = append(b.Summary, "no checks here say which metrics matter; get_run with metrics=\"name,other_*\" shows them for every run")
 	}
 }
 
