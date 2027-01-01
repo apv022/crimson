@@ -48,10 +48,13 @@ type Approval struct {
 	Risk    string            `json:"risk"`
 	Inputs  map[string]string `json:"inputs,omitempty"` // path to sha256 as reviewed
 	Preview []Preview         `json:"preview,omitempty"`
-	Decided time.Time         `json:"decided,omitzero"`
-	Run     string            `json:"run,omitempty"`
-	Result  json.RawMessage   `json:"result,omitempty"`
-	Error   string            `json:"error,omitempty"`
+	// Request identifies the operation and parameters as reviewed, also those
+	// that come from a study or an earlier run.
+	Request string          `json:"request,omitempty"`
+	Decided time.Time       `json:"decided,omitzero"`
+	Run     string          `json:"run,omitempty"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   string          `json:"error,omitempty"`
 }
 
 const maxApprovals = 200

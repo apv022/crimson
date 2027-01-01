@@ -7,6 +7,7 @@
 package project
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -160,11 +161,7 @@ func (p *Project) ReadText(rel string) (string, error) {
 
 // ReadBytes reads any project file up to limit.
 func (p *Project) ReadBytes(rel string, limit int64) ([]byte, error) {
-	path, err := p.Resolve(rel, false)
-	if err != nil {
-		return nil, err
-	}
-	return safepath.ReadRegular(path, limit)
+	return safepath.ReadIn(p.Root, rel, limit)
 }
 
 // WriteBytes atomically writes a file inside the project.
@@ -176,20 +173,21 @@ func (p *Project) WriteBytes(rel string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	if clean == "runs" || strings.HasPrefix(clean, "runs/") {
+	if inRuns(clean) {
 		return errors.New("run results are read-only")
 	}
 	if inRepository(clean) {
 		return errors.New("version control folders cannot be written this way")
 	}
-	path, err := p.Resolve(clean, true)
-	if err != nil {
-		return err
-	}
-	if st, err := os.Lstat(path); err == nil && !st.Mode().IsRegular() {
-		return errors.New("path is not a regular file")
-	}
-	return jsonx.WriteBytes(path, data, 0o644)
+	_, err = safepath.CreateIn(p.Root, clean, bytes.NewReader(data), 0o644)
+	return err
+}
+
+// inRuns reports whether a path is the folder of run records or in it, also
+// on file systems that ignore case.
+func inRuns(clean string) bool {
+	top, _, _ := strings.Cut(clean, "/")
+	return strings.EqualFold(top, "runs")
 }
 
 // inRepository reports whether a path is inside a version control folder,
@@ -210,7 +208,7 @@ func (p *Project) Delete(rel string) error {
 	if err != nil {
 		return err
 	}
-	if clean == ManifestName || clean == "runs" || strings.HasPrefix(clean, "runs/") || inRepository(clean) {
+	if clean == ManifestName || inRuns(clean) || inRepository(clean) {
 		return fmt.Errorf("%s cannot be deleted this way", clean)
 	}
 	path, err := p.Resolve(clean, false)
