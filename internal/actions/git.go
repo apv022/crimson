@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,26 +27,57 @@ func init() {
 }
 
 // git runs one git command in the project, sandboxed and without network,
-// with hooks, external diff drivers and file system monitors switched off.
+// with everything switched off that the repository's configuration could use to
+// run a program or to look outside the project.
 func (c *Core) git(ctx context.Context, p *project.Project, write bool, env []string, args ...string) (string, error) {
 	t, err := c.Tools.Find("git")
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Lstat(filepath.Join(p.Root, ".git")); err != nil && args[0] != "init" {
-		return "", Errorf("not_found", "there is no Git repository in this project (use git_init)")
+	full := []string{"-C", p.Root, "--no-pager", "--no-optional-locks"}
+	set := [][2]string{{"core.hooksPath", "/dev/null"}, {"core.fsmonitor", "false"}, {"core.quotePath", "false"}, {"diff.external", ""},
+		{"safe.directory", p.Root}, {"safe.bareRepository", "explicit"}, {"commit.gpgSign", "false"}, {"log.showSignature", "false"},
+		{"gc.auto", "0"}, {"maintenance.auto", "false"}, {"protocol.allow", "never"}, {"submodule.recurse", "false"}}
+	if args[0] != "init" {
+		// A .git file or link names a repository elsewhere, and core.worktree
+		// another folder; naming both keeps Git in the project.
+		dir, err := p.Resolve(".git", false)
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", Errorf("not_found", "there is no Git repository in this project (use git_init)")
+		}
+		if err != nil {
+			return "", Errorf("bad_request", "%v", err)
+		}
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+			return "", Errorf("bad_request", "this project's repository is kept in another folder; use Git in a terminal")
+		}
+		full = append(full, "--git-dir="+dir, "--work-tree="+p.Root)
+		if args[0] != "config" {
+			filters, err := c.filters(ctx, p)
+			if err != nil {
+				return "", err
+			}
+			if write && len(filters) > 0 {
+				return "", Errorf("bad_request", "this repository's own settings run filter programs on its files, which Crimson does not do; commit in a terminal")
+			}
+			for _, f := range filters {
+				set = append(set, [2]string{f + ".clean", ""}, [2]string{f + ".smudge", ""}, [2]string{f + ".process", ""}, [2]string{f + ".required", "false"})
+			}
+		}
 	}
-	full := append([]string{"--no-pager", "--no-optional-locks",
-		"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false",
-		"-c", "diff.external=", "-c", "safe.directory=" + p.Root, "-c", "commit.gpgsign=false"}, args...)
+	for i, kv := range set {
+		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, kv[1]))
+	}
+	env = append(env, "GIT_CONFIG_COUNT="+strconv.Itoa(len(set)))
+	full = append(full, args...)
 	scratch, err := os.MkdirTemp("", "crimson-git-*")
 	if err != nil {
 		return "", err
 	}
 	defer os.RemoveAll(scratch)
 	var out, errOut bytes.Buffer
-	cmd := sandbox.Cmd{Path: t.Path, Args: append([]string{"-C", p.Root}, full...), Dir: scratch,
-		Env:    append([]string{"GIT_CEILING_DIRECTORIES=" + filepath.Dir(p.Root), "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0"}, env...),
+	cmd := sandbox.Cmd{Path: t.Path, Args: full, Dir: scratch,
+		Env:    append([]string{"GIT_CEILING_DIRECTORIES=" + filepath.Dir(p.Root), "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1", "GIT_EDITOR=true"}, env...),
 		Stdout: &limited{w: &out, left: 1 << 20}, Stderr: &limited{w: &errOut, left: 8 << 10}}
 	if write {
 		cmd.Writable = []string{p.Root}
@@ -62,6 +96,25 @@ func (c *Core) git(ctx context.Context, p *project.Project, write bool, env []st
 		return "", errors.New("git: " + msg)
 	}
 	return out.String(), nil
+}
+
+// filters lists the content filters ("filter.lfs") that the repository's own
+// configuration defines. Git runs their programs even to compare a file.
+func (c *Core) filters(ctx context.Context, p *project.Project) ([]string, error) {
+	out, err := c.git(ctx, p, false, nil, "config", "--includes", "--list", "--name-only", "-z")
+	if err != nil {
+		return nil, err
+	}
+	if len(out) >= 1<<20 { // cut short, so a filter could be missing
+		return nil, Errorf("bad_request", "the repository's configuration is too large")
+	}
+	var found []string
+	for _, k := range strings.Split(out, "\x00") {
+		if i := strings.LastIndexByte(k, '.'); strings.HasPrefix(k, "filter.") && i > len("filter") && !slices.Contains(found, k[:i]) {
+			found = append(found, k[:i])
+		}
+	}
+	return found, nil
 }
 
 // identity reads the owner's Git name and email from their global settings.
@@ -112,7 +165,7 @@ func init() {
 			if err != nil {
 				return nil, err
 			}
-			out, err := c.Core.git(c.Ctx, p, false, nil, "status", "--porcelain=v1", "-b", "--untracked-files=all")
+			out, err := c.Core.git(c.Ctx, p, false, nil, "status", "--porcelain=v1", "-b", "--untracked-files=all", "--ignore-submodules=all")
 			if err != nil {
 				return nil, err
 			}
@@ -136,7 +189,7 @@ func init() {
 			if err != nil {
 				return nil, err
 			}
-			args := []string{"diff", "--no-ext-diff", "--no-textconv", "--stat", "--patch"}
+			args := []string{"diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--stat", "--patch"}
 			if s, _ := c.Args["staged"].(bool); s {
 				args = append(args, "--cached")
 			}

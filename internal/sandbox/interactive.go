@@ -66,9 +66,12 @@ func (r *Runner) Interactive(i Interactive) (*exec.Cmd, error) {
 		// The controlling terminal, if any, belongs to this program alone, so
 		// it may stay in our session: that is what makes job control work.
 		args := append([]string{r.bwrap}, slices.DeleteFunc(baseBwrapArgs(false), func(a string) bool { return a == "--new-session" })...)
-		for _, p := range roots(append([]string{i.Path}, i.ReadOnly...)) {
+		args = append(args, r.system...)
+		bound := roots(append([]string{i.Path}, i.ReadOnly...), "")
+		for _, p := range bound {
 			args = append(args, "--ro-bind-try", p, p)
 		}
+		args = append(args, r.hideArgs(bound)...)
 		bind := "--ro-bind"
 		if i.Writable {
 			bind = "--bind"

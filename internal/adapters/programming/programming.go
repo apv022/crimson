@@ -141,7 +141,10 @@ func built(p string) bool {
 
 // gather copies what a build left in from into the output folder.
 func gather(env *op.Env, from, out string) error {
-	root := filepath.Join(env.Work, filepath.FromSlash(from))
+	root, err := safepath.Resolve(env.Work, from, false)
+	if err != nil {
+		return err
+	}
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -156,47 +159,50 @@ func gather(env *op.Env, from, out string) error {
 			return nil
 		}
 		rel, _ := filepath.Rel(root, p)
-		return copyFile(p, filepath.Join(env.Work, filepath.FromSlash(out), rel))
+		return copyFile(env, p, path.Join(out, filepath.ToSlash(rel)))
 	})
 }
 
-func copyFile(from, to string) error {
-	in, st, err := safepath.Open(from)
+// copyFile copies the file from, given by its full path in the run, to a name
+// relative to the working folder.
+func copyFile(env *op.Env, from, to string) error {
+	rel, err := filepath.Rel(env.Work, from)
+	if err != nil {
+		return err
+	}
+	in, st, err := safepath.OpenIn(env.Work, filepath.ToSlash(rel))
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return err
-	}
-	w, err := os.OpenFile(to, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, st.Mode().Perm()|0o600)
+	_, err = env.Create(to, in, st.Mode().Perm()|0o600)
+	return err
+}
+
+// copyTree copies the regular files of a source folder. Both names are
+// relative to the working folder.
+func copyTree(env *op.Env, from, to string) error {
+	root, err := safepath.Resolve(env.Work, from, false)
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(w, in); err != nil {
-		w.Close()
-		return err
-	}
-	return w.Close()
-}
-
-// copyTree copies the regular files of a source folder.
-func copyTree(from, to string) error {
-	return filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(from, p)
+		rel, _ := filepath.Rel(root, p)
+		rel = path.Join(to, filepath.ToSlash(rel))
 		if d.IsDir() {
 			if n := d.Name(); n == ".home" || n == ".tmp" || n == ".crimson" {
 				return fs.SkipDir
 			}
-			return os.MkdirAll(filepath.Join(to, rel), 0o755)
+			_, err := env.Mkdir(rel)
+			return err
 		}
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		return copyFile(p, filepath.Join(to, rel))
+		return copyFile(env, p, rel)
 	})
 }
 

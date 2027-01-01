@@ -48,6 +48,14 @@ op.Register(op.Func{S: op.Spec{
 
 ## Risk
 
+Programs can leave links in the run folder that lead out of it, and adapter
+code is not in the sandbox. Once a program has run, touch files only with
+`env.Read`, `env.ReadJSON`, `env.Write`, `env.Create`, `env.Mkdir` and
+`env.Remove` (or the `...In` functions of `internal/safepath`), never with `os`.
+Give `schema.FilePath` its extensions; a file of another kind is then refused.
+Numbers and sizes read from files must be checked before they are multiplied or
+used to allocate.
+
 `Safe` operations must never execute code taken from a parameter or project
 file. Input decks of many tools can run programs (ngspice `.control`, Gmsh
 `SystemCall`, OpenFOAM `#codeStream`, script languages). Either generate the

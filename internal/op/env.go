@@ -1,6 +1,7 @@
 package op
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -138,20 +139,40 @@ func (e *Env) Input(name string) (string, error) {
 
 // Write creates a file in the working folder.
 func (e *Env) Write(rel string, data []byte) (string, error) {
-	p, err := safepath.Resolve(e.Work, rel, true)
+	return safepath.CreateIn(e.Work, rel, bytes.NewReader(data), 0o644)
+}
+
+// Create is Write for content that does not fit in memory comfortably, with
+// the permissions of the original.
+func (e *Env) Create(rel string, src io.Reader, mode os.FileMode) (string, error) {
+	return safepath.CreateIn(e.Work, rel, src, mode)
+}
+
+// Mkdir makes a folder in the working folder. Use it, Write and Remove rather
+// than the os package once any program has run: programs can leave links that
+// lead out of the run, and Crimson itself is not in the sandbox.
+func (e *Env) Mkdir(rel string) (string, error) {
+	return safepath.MkdirIn(e.Work, rel, 0o755)
+}
+
+// Remove deletes a file or folder of the working folder.
+func (e *Env) Remove(rel string) error { return safepath.RemoveIn(e.Work, rel) }
+
+// ReadJSON decodes a JSON file of the working folder into v.
+func (e *Env) ReadJSON(rel string, v any) error {
+	b, err := e.Read(rel, jsonx.MaxRecord)
 	if err != nil {
-		return "", err
+		return err
 	}
-	return p, jsonx.WriteBytes(p, data, 0o644)
+	if err := json.NewDecoder(bytes.NewReader(b)).Decode(v); err != nil {
+		return fmt.Errorf("%s: %w", filepath.Base(rel), err)
+	}
+	return nil
 }
 
 // Read reads a file from the working folder, refusing links that lead out.
 func (e *Env) Read(rel string, limit int64) ([]byte, error) {
-	p, err := safepath.Resolve(e.Work, rel, false)
-	if err != nil {
-		return nil, err
-	}
-	return safepath.ReadRegular(p, limit)
+	return safepath.ReadIn(e.Work, rel, limit)
 }
 
 // Tool finds an external program and records it in the run's provenance.
@@ -214,6 +235,12 @@ func (e *Env) Exec(ctx context.Context, t *tools.Tool, c sandbox.Cmd) (*sandbox.
 	c.Path = cmpOr(c.Path, t.Path)
 	if c.Dir == "" {
 		c.Dir = e.Work
+	} else if rel, err := filepath.Rel(e.Work, c.Dir); err != nil {
+		return nil, err
+	} else if rel != "." {
+		if _, err := safepath.Resolve(e.Work, filepath.ToSlash(rel), false); err != nil {
+			return nil, err
+		}
 	}
 	c.Env = append(slices.Clone(t.Env), c.Env...)
 	c.ReadOnly = append(append(slices.Clone(t.ReadOnly), t.Path), c.ReadOnly...)
@@ -279,34 +306,64 @@ func cmpOr(a, b string) string {
 	return b
 }
 
+// scriptMemoryMB is three quarters of the computer's memory, or 8 GB when that
+// is unknown. It bounds address space, of which Python and its libraries use
+// little beyond what they fill.
+var scriptMemoryMB = sync.OnceValue(func() int {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err == nil {
+		if _, rest, ok := strings.Cut(string(b), "MemTotal:"); ok {
+			if f := strings.Fields(rest); len(f) > 0 {
+				if kb, err := strconv.Atoi(f[0]); err == nil {
+					return max(4096, kb/1024*3/4)
+				}
+			}
+		}
+	}
+	return 8192
+})
+
 // Script runs an embedded Python adapter. The script gets two arguments, a
 // JSON file of parameters and a path where it must write a JSON Result. lib
 // holds extra modules (file name to source) placed next to the script.
 func (e *Env) Script(ctx context.Context, py *tools.Tool, name, source string, lib map[string]string, params any) (*Result, error) {
-	dir := filepath.Join(e.Work, ".crimson")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
 	for f, src := range lib {
-		if err := os.WriteFile(filepath.Join(dir, f), []byte(src), 0o600); err != nil {
+		if _, err := e.Write(".crimson/"+f, []byte(src)); err != nil {
 			return nil, err
 		}
 	}
-	script := filepath.Join(dir, name+".py")
-	if err := os.WriteFile(script, []byte(source), 0o600); err != nil {
+	script, err := e.Write(".crimson/"+name+".py", []byte(source))
+	if err != nil {
 		return nil, err
 	}
-	in := filepath.Join(dir, name+".params.json")
-	out := filepath.Join(dir, name+".result.json")
-	_ = os.Remove(out)
 	if params == nil {
 		params = e.Params
 	}
-	if err := jsonx.WriteFile(in, params, 0o600); err != nil {
+	b, err := json.Marshal(params)
+	if err != nil {
 		return nil, err
 	}
-	_, err := e.Exec(ctx, py, sandbox.Cmd{Args: []string{"-E", script, in, out}})
-	res, rerr := readResult(out)
+	in, err := e.Write(".crimson/"+name+".params.json", b)
+	if err != nil {
+		return nil, err
+	}
+	result := ".crimson/" + name + ".result.json"
+	if err := e.Remove(result); err != nil {
+		return nil, err
+	}
+	out, err := e.Path(result)
+	if err != nil {
+		return nil, err
+	}
+	// The numbers of a safe operation come from anyone, and a huge one must
+	// fail this run rather than exhaust the computer.
+	if limits := e.Limits; limits.MemoryMB == 0 {
+		e.Limits.MemoryMB = scriptMemoryMB()
+		defer func() { e.Limits = limits }()
+	}
+	_, err = e.Exec(ctx, py, sandbox.Cmd{Args: []string{"-E", script, in, out}})
+	res := &Result{}
+	rerr := e.ReadJSON(result, res)
 	if err != nil {
 		var x *ExitError
 		if errors.As(err, &x) && rerr == nil && len(res.Diagnostics) > 0 {
@@ -318,12 +375,4 @@ func (e *Env) Script(ctx context.Context, py *tools.Tool, name, source string, l
 		return nil, fmt.Errorf("%s did not produce a result: %w", name, rerr)
 	}
 	return res, nil
-}
-
-func readResult(path string) (*Result, error) {
-	var r Result
-	if err := jsonx.ReadFile(path, &r); err != nil {
-		return nil, err
-	}
-	return &r, nil
 }

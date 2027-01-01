@@ -201,3 +201,29 @@ func TestSignInRedirectIsRelative(t *testing.T) {
 		t.Fatalf("%d %v", res.StatusCode, res.Header)
 	}
 }
+
+// The interface's policy allows scripts from its own origin, so a project's
+// files must never be usable as scripts or styles.
+func TestProjectFilesAreNeverScript(t *testing.T) {
+	ts, core, owner, _ := setup(t)
+	auth := map[string]string{"Authorization": "Bearer " + owner}
+	if _, err := core.Dispatch(context.Background(), jobs.Actor{Kind: "person"}, "project_create", []byte(`{"name":"P"}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.js", "a.mjs", "a.css", "a.json", "a.wasm", "a.xhtml", "a.xml", "a.html", "a.svg", "a.JS", "a.unknown"} {
+		if _, err := core.Dispatch(context.Background(), jobs.Actor{Kind: "person"}, "write_file", []byte(`{"project":"P","path":"`+name+`","text":"alert(1)"}`)); err != nil {
+			t.Fatal(err)
+		}
+		res, body := req(t, ts, "GET", "/api/v1/files/P/"+name, "", auth)
+		ct := res.Header.Get("Content-Type")
+		if res.StatusCode != 200 || body != "alert(1)" {
+			t.Fatalf("%s: %d %q", name, res.StatusCode, body)
+		}
+		if strings.Contains(ct, "javascript") || strings.Contains(ct, "css") || strings.Contains(ct, "wasm") || strings.Contains(ct, "xml") && !strings.Contains(ct, "svg") || res.Header.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s is served as %q", name, ct)
+		}
+		if p := res.Header.Get("Content-Security-Policy"); !strings.Contains(p, "sandbox") || !strings.Contains(p, "default-src 'none'") {
+			t.Errorf("%s has the policy %q", name, p)
+		}
+	}
+}

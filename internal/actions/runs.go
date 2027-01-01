@@ -8,9 +8,9 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -45,9 +45,32 @@ func runRequest(fields ...schema.Field) *schema.Schema {
 	}, fields...)...)
 }
 
-// requestFor builds the job request a call describes, or nil if the action
-// does not start jobs.
+// requestFor returns the job request a call describes, or nil if the action
+// does not start jobs. The study or earlier run behind it is read only once
+// per call, so the judgement whether the call needs approval holds for what
+// then runs, whatever happens to the files in between.
 func (c *Core) requestFor(call *Call, p *project.Project) (*jobs.Request, error) {
+	if call.req != nil {
+		return call.req, nil
+	}
+	req, err := c.buildRequest(call, p)
+	if err != nil || req == nil {
+		return nil, err
+	}
+	if ap := call.Reviewed; ap != nil {
+		if ap.Request == "" || ap.Request != req.Fingerprint() {
+			return nil, Errorf("conflict", "the study or run behind this request changed after it was reviewed; ask again")
+		}
+		req.ExpectInputs = ap.Inputs
+		if req.ExpectInputs == nil {
+			req.ExpectInputs = map[string]string{}
+		}
+	}
+	call.req = req
+	return req, nil
+}
+
+func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, error) {
 	switch call.Action.Name {
 	case "run", "validate":
 	case "retry", "rerun":
@@ -162,7 +185,6 @@ func (c *Core) requestFor(call *Call, p *project.Project) (*jobs.Request, error)
 	if t, ok := call.Args["timeout"].(float64); ok && t > 0 {
 		req.Timeout = time.Duration(t * float64(time.Second))
 	}
-	req.ExpectInputs = call.Expect
 	return &req, nil
 }
 
@@ -198,6 +220,8 @@ func riskOfRun(c *Call) (op.Risk, error) {
 	return o.Spec().Risk, nil
 }
 
+const maxAgentQueue = 200
+
 func startRun(c *Call) (any, error) {
 	p, err := openArg(c)
 	if err != nil {
@@ -206,6 +230,10 @@ func startRun(c *Call) (any, error) {
 	req, err := c.Core.requestFor(c, p)
 	if err != nil {
 		return nil, err
+	}
+	// An agent in a loop must not fill the disk and the queue.
+	if !c.Actor.IsPerson() && c.Core.Jobs.Active() >= maxAgentQueue {
+		return nil, Errorf("conflict", "%d runs are queued or running already; wait for some to finish", maxAgentQueue)
 	}
 	rec, err := c.Core.Jobs.Submit(*req)
 	if err != nil {
@@ -337,11 +365,11 @@ func init() {
 			if err != nil {
 				return nil, err
 			}
-			abs, err := ArtifactPath(p, str(c.Args, "run"), str(c.Args, "path"))
+			root, rel, err := ArtifactPath(p, str(c.Args, "run"), str(c.Args, "path"))
 			if err != nil {
 				return nil, Errorf("not_found", "%v", err)
 			}
-			b, err := safepath.ReadRegular(abs, 4<<20)
+			b, err := safepath.ReadIn(root, rel, 4<<20)
 			if err != nil {
 				return nil, Errorf("bad_request", "%v (download it from the web page instead)", err)
 			}
@@ -427,20 +455,20 @@ func init() {
 func validUTF8(b []byte) bool { return strings.ToValidUTF8(string(b), "") == string(b) }
 
 // ArtifactPath resolves a file of a run, inside its work folder or the run
-// record itself.
-func ArtifactPath(p *project.Project, run, rel string) (string, error) {
-	dir, err := jobs.Dir(p, run)
+// record itself, to a folder and a name for safepath.OpenIn.
+func ArtifactPath(p *project.Project, run, rel string) (root, name string, err error) {
+	root, err = jobs.Dir(p, run)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	if rel == "run.json" || rel == "output.log" {
-		return safepath.Resolve(dir, rel, false)
+	if rel != "run.json" && rel != "output.log" {
+		root = filepath.Join(root, "work")
 	}
-	abs, err := safepath.Resolve(filepath.Join(dir, "work"), rel, false)
+	_, err = safepath.Resolve(root, rel, false)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("there is no file %q in run %s", rel, run)
+		err = fmt.Errorf("there is no file %q in run %s", rel, run)
 	}
-	return abs, err
+	return root, rel, err
 }
 
 // Comparison is the result of comparing runs.
@@ -680,24 +708,22 @@ func zipOf(p *project.Project, id string) ([]byte, error) {
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		info, err := d.Info()
+		rel, _ := filepath.Rel(dir, full)
+		// The run may still be going and can swap this file for a link.
+		in, info, err := safepath.OpenIn(dir, filepath.ToSlash(rel))
 		if err != nil {
 			return err
 		}
+		defer in.Close()
 		total += info.Size()
 		if total > 200<<20 {
 			return errors.New("the run is too large to zip here (over 200 MB)")
 		}
-		rel, _ := filepath.Rel(dir, full)
 		f, err := z.Create(id + "/" + filepath.ToSlash(rel))
 		if err != nil {
 			return err
 		}
-		b, err := os.ReadFile(full)
-		if err != nil {
-			return err
-		}
-		_, err = f.Write(b)
+		_, err = io.Copy(f, io.LimitReader(in, info.Size()))
 		return err
 	})
 	if err != nil {

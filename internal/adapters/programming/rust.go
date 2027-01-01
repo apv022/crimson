@@ -175,7 +175,7 @@ func cargoBuild(ctx context.Context, env *op.Env, j *job) (*op.ExitError, error)
 		if rel, err := filepath.Rel(target, f); err != nil || strings.HasPrefix(rel, "..") {
 			continue
 		}
-		if err := copyFile(f, filepath.Join(env.Work, filepath.FromSlash(j.out), filepath.Base(f))); err != nil {
+		if err := copyFile(env, f, path.Join(j.out, filepath.Base(f))); err != nil {
 			return nil, err
 		}
 	}

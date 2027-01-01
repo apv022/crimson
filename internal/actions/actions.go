@@ -78,9 +78,12 @@ type Call struct {
 	// queue or in Sol's inbox).
 	Approved bool
 	Args     map[string]any
-	// Expect binds input files to the contents an approver saw.
-	Expect map[string]string
-	Action *Action
+	// Reviewed is the approval this call runs under, when it came from
+	// Crimson's queue. The call must still be what the approver saw.
+	Reviewed *workspace.Approval
+	Action   *Action
+
+	req *jobs.Request // what the call starts, read once; see requestFor
 }
 
 // Action is one typed command.
@@ -190,7 +193,7 @@ func (c *Core) DispatchApproved(ctx context.Context, actor jobs.Actor, name stri
 	return c.dispatch(ctx, actor, name, args, true, nil)
 }
 
-func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw []byte, approved bool, expect map[string]string) (any, error) {
+func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw []byte, approved bool, reviewed *workspace.Approval) (any, error) {
 	a, ok := Get(name)
 	if !ok {
 		return nil, Errorf("not_found", "there is no action %q", name)
@@ -211,7 +214,7 @@ func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw 
 	if err != nil {
 		return nil, &Error{Code: "bad_request", Msg: name + ": " + err.Error()}
 	}
-	call := &Call{Ctx: ctx, Core: c, Actor: actor, Approved: approved, Args: resolved, Expect: expect, Action: a}
+	call := &Call{Ctx: ctx, Core: c, Actor: actor, Approved: approved, Args: resolved, Reviewed: reviewed, Action: a}
 	if !actor.IsPerson() && !approved {
 		if pending, err := c.gate(call, m); err != nil || pending != nil {
 			return pending, err
@@ -274,7 +277,9 @@ func (c *Core) gate(call *Call, raw map[string]any) (any, error) {
 		Args: args, Project: ref, Summary: summarize(a.Name, call.Args), Risk: riskName}
 	if p != nil {
 		ap.Project = p.ID
-		ap.Inputs, ap.Preview = c.reviewInputs(p, call)
+		if ap.Inputs, ap.Preview, ap.Request, err = c.review(p, call); err != nil {
+			return nil, err
+		}
 	}
 	filed, err := c.Workspace.AddApproval(ap)
 	if err != nil {
@@ -302,7 +307,7 @@ func (c *Core) Decide(ctx context.Context, actor jobs.Actor, id string, approve 
 	c.Workspace.Record(workspace.Activity{Actor: actor.String(), Action: "decide_approval", Project: ap.Project, Summary: status + " " + ap.Actor + ": " + ap.Summary})
 	if approve {
 		by := jobs.Actor{Kind: ap.Kind, ID: ap.ActorID, Via: ap.Via}
-		out, err := c.dispatch(ctx, by, ap.Action, ap.Args, true, ap.Inputs)
+		out, err := c.dispatch(ctx, by, ap.Action, ap.Args, true, &ap)
 		var raw []byte
 		run, errText := "", ""
 		if err != nil {

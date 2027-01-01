@@ -96,6 +96,11 @@ type cached struct {
 	at   time.Time
 }
 
+// neutral is where probes run. Crimson is often started inside a project, and
+// tools read start files, modules and toolchain settings from the folder they
+// start in.
+const neutral = "/"
+
 const ttl = 5 * time.Minute
 
 var (
@@ -181,11 +186,23 @@ func clone(t *Tool) *Tool {
 	return &c
 }
 
+// configured reads an executable named by an environment variable. A bare name
+// is looked up on PATH, never in the folder Crimson was started in.
+func configured(v string) string {
+	if !strings.ContainsRune(v, filepath.Separator) {
+		if p, err := exec.LookPath(v); err == nil {
+			return p
+		}
+		return filepath.Join(neutral, v)
+	}
+	return v
+}
+
 func (r *Registry) candidates(d Def) []string {
 	var out []string
 	if d.Env != "" {
 		if v := os.Getenv(d.Env); v != "" {
-			return []string{v}
+			return []string{configured(v)}
 		}
 	}
 	for _, b := range d.Binaries {
@@ -257,6 +274,7 @@ func version(d Def, t *Tool) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, t.Path, args...)
+	cmd.Dir = neutral
 	cmd.Env = append(os.Environ(), t.Env...)
 	out, _ := cmd.CombinedOutput()
 	if d.VersionRe != "" {
@@ -305,7 +323,7 @@ func (r *Registry) Python(modules ...string) (*Tool, error) {
 
 	var cands []string
 	if v := os.Getenv("CRIMSON_PYTHON"); v != "" {
-		cands = []string{v}
+		cands = []string{configured(v)}
 	} else {
 		for _, m := range r.ModuleDirs {
 			matches, _ := filepath.Glob(filepath.Join(m, "*", "bin", "python3"))
@@ -332,12 +350,19 @@ func (r *Registry) Python(modules ...string) (*Tool, error) {
 	}
 	check += "; print('%d.%d.%d' % sys.version_info[:3])"
 	for _, c := range cands {
+		if abs, err := filepath.Abs(c); err == nil {
+			c = abs
+		}
 		if seen[c] {
 			continue
 		}
 		seen[c] = true
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		out, err := exec.CommandContext(ctx, c, "-E", "-c", check).CombinedOutput()
+		// With -c Python imports from the working folder first. -s leaves out
+		// the user's site-packages, which a sandboxed run cannot see either.
+		cmd := exec.CommandContext(ctx, c, "-E", "-s", "-c", check)
+		cmd.Dir = neutral
+		out, err := cmd.CombinedOutput()
 		cancel()
 		if err != nil {
 			lines := strings.Split(strings.TrimSpace(string(out)), "\n")
@@ -346,7 +371,7 @@ func (r *Registry) Python(modules ...string) (*Tool, error) {
 			}
 			continue
 		}
-		abs, _ := filepath.Abs(c)
+		abs := c
 		v := strings.TrimSpace(string(out))
 		found = &Tool{ID: "python", Name: "Python", Path: abs, Version: v, Extra: map[string]string{}}
 		break

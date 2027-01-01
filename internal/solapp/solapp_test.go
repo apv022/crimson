@@ -90,6 +90,10 @@ func TestActionCallers(t *testing.T) {
 	if code, body = call("delete_file", `{"project":"S","path":"a.txt"}`, approved); code != 200 || !strings.Contains(body, `"deleted"`) {
 		t.Fatal(code, body)
 	}
+	// Sol cannot show what code a call would run, so Crimson asks itself.
+	if code, body = call("kernel_run", `{"project":"S","language":"python","code":"1"}`, approved); code != 200 || !strings.Contains(body, `"pending"`) {
+		t.Fatal(code, body)
+	}
 	dry := map[string]string{"Sol-Self": "1", "Sol-Dry-Run": "1"}
 	if code, body = call("write_file", `{"project":"S","path":"b.txt","text":"x"}`, dry); code != 200 || !strings.Contains(body, "would") {
 		t.Fatal(code, body)

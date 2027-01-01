@@ -9,6 +9,7 @@ package kernels
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -22,6 +23,7 @@ import (
 	"github.com/apv022/crimson/internal/jsonx"
 	"github.com/apv022/crimson/internal/kernel"
 	"github.com/apv022/crimson/internal/op"
+	"github.com/apv022/crimson/internal/safepath"
 	"github.com/apv022/crimson/internal/sandbox"
 	"github.com/apv022/crimson/internal/tools"
 )
@@ -118,7 +120,7 @@ func (l *language) Start(ctx context.Context, s kernel.Start) (kernel.Session, e
 	// (start-up warnings) are dropped.
 	p, err := s.Sandbox.Start(ctx, sandbox.Cmd{
 		Path: "/bin/sh", Args: append([]string{"-c", setup, "sh", t.Path}, l.args(helpers, s)...),
-		Dir: s.Scratch, Stdin: in, Env: t.Env, ReadOnly: append(t.ReadOnly, t.Path), Writable: []string{s.Project}, PathDirs: []string{filepath.Dir(t.Path)},
+		Dir: s.Scratch, Stdin: in, Env: t.Env, ReadOnly: append(t.ReadOnly, t.Path), Writable: []string{s.Project}, Protect: protected(s.Project), PathDirs: []string{filepath.Dir(t.Path)},
 	}, sandbox.Limits{Timeout: sessionMax}, func(_, line string) { se.line(line) })
 	if err != nil {
 		out.Close()
@@ -132,6 +134,18 @@ func (l *language) Start(ctx context.Context, s kernel.Start) (kernel.Session, e
 		}
 	}
 	return se, nil
+}
+
+// protected are the parts of a project that code in a kernel can read but not
+// change: what the owner's own Git would act on, and the records of runs.
+func protected(root string) []string {
+	var out []string
+	for _, rel := range []string{".git", "runs"} {
+		if p, err := safepath.Resolve(root, rel, false); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 type session struct {
@@ -175,13 +189,14 @@ func (s *session) line(line string) {
 // Exec implements kernel.Session.
 func (s *session) Exec(ctx context.Context, code string) (*kernel.Reply, error) {
 	s.cell++
-	base := filepath.Join(s.scratch, "cells", strconv.Itoa(s.cell))
-	if err := os.WriteFile(base+s.lang.ext, []byte(code), 0o600); err != nil {
-		return nil, err
+	// Earlier cells can have left links here, so nothing follows them.
+	base := "cells/" + strconv.Itoa(s.cell)
+	if _, err := safepath.CreateIn(s.scratch, base+s.lang.ext, strings.NewReader(code), 0o600); err != nil {
+		return nil, fmt.Errorf("the session's own folder was changed; reset it: %w", err)
 	}
 	defer func() {
-		_ = os.Remove(base + s.lang.ext)
-		_ = os.Remove(base + ".json")
+		_ = safepath.RemoveIn(s.scratch, base+s.lang.ext)
+		_ = safepath.RemoveIn(s.scratch, base+".json")
 	}()
 	done := make(chan struct{})
 	s.mu.Lock()
@@ -220,7 +235,11 @@ func (s *session) Exec(ctx context.Context, code string) (*kernel.Reply, error) 
 		Variables []kernel.Variable `json:"variables"`
 		Views     []op.View         `json:"views"`
 	}
-	if err := jsonx.ReadFile(base+".json", &got); err != nil {
+	reply, err := safepath.ReadIn(s.scratch, base+".json", jsonx.MaxRecord)
+	if err == nil {
+		err = json.Unmarshal(reply, &got)
+	}
+	if err != nil {
 		r.Error = "the reply could not be read: " + err.Error()
 	} else {
 		r.Error, r.Variables, r.Views = got.Error, got.Variables, s.images(got.Views)

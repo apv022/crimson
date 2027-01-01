@@ -3,15 +3,13 @@ package cad
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/apv022/crimson/internal/jsonx"
 	"github.com/apv022/crimson/internal/op"
 	"github.com/apv022/crimson/internal/sandbox"
 	"github.com/apv022/crimson/internal/tools"
@@ -40,18 +38,24 @@ func RunFreeCAD(ctx context.Context, env *op.Env, task string, params any) (*op.
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(env.Work, ".crimson")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	const result = ".crimson/cad.result.json"
+	src, err := env.Write(".crimson/cad.py", []byte(script))
+	if err != nil {
 		return nil, err
 	}
-	src, in, out := filepath.Join(dir, "cad.py"), filepath.Join(dir, "cad.params.json"), filepath.Join(dir, "cad.result.json")
-	if err := os.WriteFile(src, []byte(script), 0o600); err != nil {
+	b, err := json.Marshal(map[string]any{"task": task, "params": params})
+	if err != nil {
 		return nil, err
 	}
-	if err := jsonx.WriteFile(in, map[string]any{"task": task, "params": params}, 0o600); err != nil {
+	in, err := env.Write(".crimson/cad.params.json", b)
+	if err != nil {
 		return nil, err
 	}
-	if err := os.Remove(out); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := env.Remove(result); err != nil {
+		return nil, err
+	}
+	out, err := env.Path(result)
+	if err != nil {
 		return nil, err
 	}
 	limits := env.Limits
@@ -64,7 +68,7 @@ func RunFreeCAD(ctx context.Context, env *op.Env, task string, params any) (*op.
 		op.Result
 		Error string `json:"error"`
 	}
-	readErr := jsonx.ReadFile(out, &res)
+	readErr := env.ReadJSON(result, &res)
 	switch {
 	case readErr == nil && res.Error != "":
 		return nil, errors.New(res.Error)

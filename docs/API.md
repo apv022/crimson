@@ -18,6 +18,12 @@ Event types: `run` (data: run summary), `log` (data: `{offset,text}`),
 `approval`, `activity`, `reset` (reload everything). Progress arrives in `run`
 events.
 
+An approval holds for exactly what was reviewed: the operation and parameters,
+also when they come from a study or an earlier run (shown as the preview
+`request`), and the contents of every input file, those of a sweep over files
+included. If anything changed, approving answers with an error and nothing runs.
+An approval given in Sol's inbox covers deletions only; code is asked about here.
+
 The list of actions with their input schemas is the `actions` action.
 Result types: see `internal/op/result.go` (views), `internal/jobs/record.go`
 (runs) and `internal/actions`.

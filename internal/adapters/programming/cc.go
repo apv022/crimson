@@ -347,7 +347,7 @@ func cmakeOp(ctx context.Context, env *op.Env) (*op.Result, error) {
 		return r, errors.New("ctest is missing next to cmake")
 	}
 	report := filepath.Join(env.Work, ".crimson", "ctest.xml")
-	if err := os.MkdirAll(filepath.Dir(report), 0o700); err != nil {
+	if _, err := env.Mkdir(".crimson"); err != nil {
 		return r, err
 	}
 	env.Report(0.8, "testing")

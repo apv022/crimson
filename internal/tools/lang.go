@@ -18,7 +18,9 @@ func Rustup(t *Tool) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, real, "which", filepath.Base(t.Path)).Output()
+	cmd := exec.CommandContext(ctx, real, "which", filepath.Base(t.Path))
+	cmd.Dir = neutral // a rust-toolchain file can name any folder as the toolchain
+	out, err := cmd.Output()
 	if p := strings.TrimSpace(string(out)); err == nil && filepath.IsAbs(p) {
 		t.Path = p
 	}

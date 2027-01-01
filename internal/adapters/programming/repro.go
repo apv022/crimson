@@ -2,13 +2,12 @@ package programming
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"time"
 
-	"github.com/apv022/crimson/internal/jsonx"
 	"github.com/apv022/crimson/internal/op"
 	"github.com/apv022/crimson/internal/schema"
 )
@@ -76,11 +75,10 @@ func reproducible(ctx context.Context, env *op.Env) (*op.Result, error) {
 	var builds [2][]output
 	began := time.Now()
 	for i, f := range folders {
-		dir := filepath.Join(env.Work, filepath.FromSlash(f))
-		if err := os.RemoveAll(dir); err != nil {
+		if err := env.Remove(f); err != nil {
 			return nil, err
 		}
-		if err := copyTree(src, filepath.Join(dir, "src")); err != nil {
+		if err := copyTree(env, j.src, f+"/src"); err != nil {
 			return nil, err
 		}
 		if i == 1 && time.Since(began) < 1100*time.Millisecond {
@@ -162,7 +160,12 @@ func compare(env *op.Env, builds [2][]output) (*op.Result, error) {
 	r.Set("outputs_different", op.M(float64(different), "", "Files that differ or exist in one build only"))
 	r.Add(op.TableView("Outputs of both builds", []op.Column{{Name: "File"}, {Name: "Comparison"}, {Name: "SHA-256, first"}, {Name: "SHA-256, second"}}, rows))
 	record := map[string]any{"reproducible": different == 0, "tools": env.ToolsUsed(), "outputs": rows}
-	return r, jsonx.WriteFile(filepath.Join(env.Work, "reproducible.json"), record, 0o644)
+	b, err := json.MarshalIndent(record, "", "  ")
+	if err != nil {
+		return r, err
+	}
+	_, err = env.Write("reproducible.json", append(b, '\n'))
+	return r, err
 }
 
 func firstDifference(env *op.Env, rel string) (at, n int) {

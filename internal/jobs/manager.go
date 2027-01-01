@@ -128,6 +128,27 @@ type Plan struct {
 	Missing   []string          `json:"missing,omitempty"` // tools that are not available
 }
 
+// InputRoot is the folder a request's input files come from: the project, or
+// the saved copies of the run it reproduces.
+func (r *Request) InputRoot() (string, error) {
+	if r.RerunOf == "" {
+		return r.Project.Root, nil
+	}
+	dir, err := Dir(r.Project, r.RerunOf)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "work"), nil
+}
+
+// Fingerprint identifies what a request will execute, apart from the contents
+// of its input files, which Plan.Inputs covers.
+func (r *Request) Fingerprint() string {
+	b, _ := json.Marshal([]any{r.Operation, r.Params, r.Sweep, r.Optimize, r.Timeout, r.RerunOf})
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
 // Plan validates a request and hashes its inputs.
 func (m *Manager) Plan(req Request) (*Plan, error) {
 	o, ok := op.Get(req.Operation)
@@ -152,22 +173,48 @@ func (m *Manager) Plan(req Request) (*Plan, error) {
 	if req.Optimize != nil {
 		plan.Runs = optimizeRuns(req.Optimize)
 	}
-	err = spec.Params.Walk(resolved, func(_, rel string, _ *schemaT) error {
-		files, err := inputFiles(req.Project.Root, rel)
+	root, err := req.InputRoot()
+	if err != nil {
+		return nil, err
+	}
+	hash := func(_, rel string, _ *schemaT) error {
+		files, err := inputFiles(root, rel)
 		if err != nil {
 			return err
 		}
 		for _, f := range files {
-			sum, _, err := hashFile(filepath.Join(req.Project.Root, filepath.FromSlash(f)))
+			if plan.Inputs[f] != "" {
+				continue
+			}
+			sum, _, err := hashFile(filepath.Join(root, filepath.FromSlash(f)))
 			if err != nil {
 				return err
 			}
 			plan.Inputs[f] = sum
 		}
 		return nil
-	})
-	if err != nil {
+	}
+	if err := spec.Params.Walk(resolved, hash); err != nil {
 		return nil, err
+	}
+	// A sweep can go over files, which then are inputs as well.
+	if req.Sweep != nil {
+		values, err := req.Sweep.Expand()
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range values {
+			p, err := study.Set(req.Params, req.Sweep.Param, v)
+			if err != nil {
+				return nil, err
+			}
+			if p, err = spec.Params.ResolveObject(p); err != nil {
+				return nil, err
+			}
+			if err := spec.Params.Walk(p, hash); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return plan, nil
 }
@@ -215,13 +262,10 @@ func (m *Manager) Submit(req Request) (*Record, error) {
 		return nil, err
 	}
 	rec.Resolved = resolved
-	source := req.Project.Root
-	if req.RerunOf != "" {
-		old, err := Dir(req.Project, req.RerunOf)
-		if err != nil {
-			return nil, err
-		}
-		source = filepath.Join(old, "work")
+	source, err := req.InputRoot()
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, err
 	}
 	work := filepath.Join(dir, "work")
 	err = spec.Params.Walk(resolved, func(path, rel string, _ *schemaT) error {
@@ -233,12 +277,12 @@ func (m *Manager) Submit(req Request) (*Record, error) {
 		return nil
 	})
 	if err == nil && req.ExpectInputs != nil {
-		err = sameInputs(rec.Inputs, req.ExpectInputs)
+		err = sameInputs(rec.Inputs, req.ExpectInputs, req.parent != "")
 	}
 	if err == nil && req.RerunOf != "" {
 		var old *Record
 		if old, err = ReadRecord(req.Project, req.RerunOf); err == nil && !old.Legacy {
-			err = sameInputs(rec.Inputs, hashes(old.Inputs))
+			err = sameInputs(rec.Inputs, hashes(old.Inputs), false)
 			if err != nil {
 				err = fmt.Errorf("the saved inputs of %s changed: %w", req.RerunOf, err)
 			}
@@ -664,11 +708,7 @@ func snapshot(source, work, rel string) ([]Input, error) {
 	}
 	out := make([]Input, 0, len(files))
 	for _, f := range files {
-		src, err := safepath.Resolve(source, f, false)
-		if err != nil {
-			return nil, err
-		}
-		data, err := safepath.ReadRegular(src, maxInputBytes)
+		data, err := safepath.ReadIn(source, f, maxInputBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -702,9 +742,14 @@ func hashes(inputs []Input) map[string]string {
 	return m
 }
 
-func sameInputs(got []Input, want map[string]string) error {
+// sameInputs compares a snapshot with what was reviewed. part allows a run to
+// use only some of it, as each child of a sweep over files does.
+func sameInputs(got []Input, want map[string]string, part bool) error {
 	have := hashes(got)
 	for path, sum := range want {
+		if _, used := have[path]; part && !used {
+			continue
+		}
 		if have[path] != sum {
 			return fmt.Errorf("%s is not the version that was reviewed", path)
 		}
@@ -907,7 +952,7 @@ func Log(p *project.Project, id string, offset int64, limit int) (string, int64,
 	if err != nil {
 		return "", 0, err
 	}
-	f, err := os.Open(filepath.Join(dir, "output.log"))
+	f, _, err := safepath.OpenIn(dir, "output.log")
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", 0, nil
 	}
@@ -944,7 +989,10 @@ func LoadView(p *project.Project, id string, index, maxPoints int) (*op.View, er
 		return nil, err
 	}
 	var v op.View
-	err = jsonx.ReadFile(filepath.Join(dir, "views", strconv.Itoa(index)+".json"), &v)
+	b, err := safepath.ReadIn(dir, "views/"+strconv.Itoa(index)+".json", jsonx.MaxRecord)
+	if err == nil {
+		err = json.Unmarshal(b, &v)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		legacy, lerr := legacyViewsOf(dir)
 		if lerr == nil && index >= 0 && index < len(legacy) {

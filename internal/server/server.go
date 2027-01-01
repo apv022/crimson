@@ -296,26 +296,27 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func serveFile(w http.ResponseWriter, r *http.Request, abs, name string) {
-	f, info, err := safepath.Open(abs)
+var servedTypes = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+	".svg": "image/svg+xml", ".html": "text/html; charset=utf-8", ".pdf": "application/pdf"}
+
+func serveFile(w http.ResponseWriter, r *http.Request, root, name string) {
+	f, info, err := safepath.OpenIn(root, name)
 	if err != nil {
 		writeError(w, actions.Errorf("not_found", "there is no such file"))
 		return
 	}
 	defer f.Close()
-	ctype := mime.TypeByExtension(strings.ToLower(path.Ext(name)))
-	inline := false
-	switch strings.ToLower(path.Ext(name)) {
+	// Only types that a page cannot use as script or style: the interface's own
+	// policy trusts this origin.
+	ctype, inline := "application/octet-stream", false
+	switch ext := strings.ToLower(path.Ext(name)); ext {
 	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".html", ".pdf":
-		inline = true
+		ctype, inline = servedTypes[ext], true
 	case ".txt", ".log", ".csv", ".json", ".md", ".inp", ".cir", ".geo", ".scad", ".py", ".m", ".jl", ".mo", ".dat", ".frd", ".msh", ".stl", ".sif", ".toml", ".yaml":
 		ctype, inline = "text/plain; charset=utf-8", true
 	}
 	if r.URL.Query().Get("download") != "" {
 		inline = false
-	}
-	if ctype == "" {
-		ctype = "application/octet-stream"
 	}
 	disposition := "attachment"
 	if inline {
@@ -339,12 +340,7 @@ func (s *Server) projectFile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, actions.Errorf("not_found", "%v", err))
 		return
 	}
-	abs, err := p.Resolve(r.PathValue("path"), false)
-	if err != nil {
-		writeError(w, actions.Errorf("not_found", "there is no such file"))
-		return
-	}
-	serveFile(w, r, abs, r.PathValue("path"))
+	serveFile(w, r, p.Root, r.PathValue("path"))
 }
 
 func (s *Server) runFile(w http.ResponseWriter, r *http.Request) {
@@ -356,12 +352,12 @@ func (s *Server) runFile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, actions.Errorf("not_found", "%v", err))
 		return
 	}
-	abs, err := actions.ArtifactPath(p, r.PathValue("run"), r.PathValue("path"))
+	root, name, err := actions.ArtifactPath(p, r.PathValue("run"), r.PathValue("path"))
 	if err != nil {
 		writeError(w, actions.Errorf("not_found", "%v", err))
 		return
 	}
-	serveFile(w, r, abs, r.PathValue("path"))
+	serveFile(w, r, root, name)
 }
 
 // page serves the web UI. The API lives under /api/, everything else is a

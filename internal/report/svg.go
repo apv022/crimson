@@ -257,7 +257,7 @@ func colorbar(b *strings.Builder, x, y, h, lo, hi float64, label string) {
 
 // FieldSVG draws a regular grid as colored cells.
 func FieldSVG(title string, f *op.Field) string {
-	if f.Nx <= 0 || f.Ny <= 0 || len(f.Values) < f.Nx*f.Ny {
+	if f.Nx <= 0 || f.Ny <= 0 || f.Nx > len(f.Values)/f.Ny { // a product could overflow
 		return "<p>No field data.</p>"
 	}
 	lo, hi := finiteRange(f.Values)

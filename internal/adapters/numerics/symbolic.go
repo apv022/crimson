@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/apv022/crimson/internal/adapters/pylib"
-	"github.com/apv022/crimson/internal/jsonx"
 	"github.com/apv022/crimson/internal/op"
 	"github.com/apv022/crimson/internal/sandbox"
 )
@@ -38,15 +37,11 @@ func crossCheck(ctx context.Context, env *op.Env, res *op.Result) error {
 	if err != nil {
 		return err
 	}
-	work, err := env.Path(".crimson/crosscheck.json")
-	if err != nil {
-		return err
-	}
 	var want struct {
 		Values    [][2]float64 `json:"values"`
 		Solutions [][2]float64 `json:"solutions"`
 	}
-	if err := jsonx.ReadFile(work, &want); err != nil {
+	if err := env.ReadJSON(".crimson/crosscheck.json", &want); err != nil {
 		return err
 	}
 	var out bytes.Buffer

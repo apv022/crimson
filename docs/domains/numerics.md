@@ -49,7 +49,8 @@ requests on a separate descriptor so that user code cannot take them.
   a cell has no run folder.
 - `exit`, a crash or a reset ends the session; the next cell starts a new one.
 - Printed output beyond 1 MB per cell is dropped.
-- A kernel can write anywhere in the project, including `.git` and `runs`.
+- A kernel can write anywhere in the project except `.git` and `runs`, which it
+  can only read. In a project without a repository it can create one.
 - There is no memory limit per kernel.
 
 ## Not supported
