@@ -62,7 +62,7 @@ func (m *Manager) submitMulti(req Request) (*Record, error) {
 		}
 	default:
 		kind = kindOptimize
-		if _, _, err := searchBounds(req.Optimize); err != nil {
+		if _, _, _, err := searchBounds(req.Optimize); err != nil {
 			return nil, err
 		}
 	}
@@ -407,44 +407,28 @@ func convergence(res *op.Result, req Request, children []*Record, sizes []float6
 	res.Add(v)
 }
 
-func searchBounds(o *study.Optimize) (lo float64, unit string, err error) {
-	a, au, ok1 := study.Numeric(o.From)
-	b, bu, ok2 := study.Numeric(o.To)
-	if !ok1 || !ok2 {
-		return 0, "", errors.New("optimize needs numeric bounds")
+func searchBounds(o *study.Optimize) (lo, hi float64, unit string, err error) {
+	lo, hi, unit, err = study.Bounds(o.From, o.To)
+	if err != nil {
+		return 0, 0, "", fmt.Errorf("optimize: %w", err)
 	}
-	if bu != "" && au != "" && bu != au {
-		b, err = units.Convert(o.To, au)
-		if err != nil {
-			return 0, "", err
-		}
+	if !(hi > lo) {
+		return 0, 0, "", errors.New("optimize: the upper bound must be above the lower one")
 	}
-	if !(b > a) {
-		return 0, "", errors.New("optimize: the upper bound must be above the lower one")
-	}
-	if au == "" {
-		au = bu
-	}
-	return a, au, nil
+	return lo, hi, unit, nil
 }
 
 // optimize runs a golden-section search, which assumes one optimum between
 // the bounds.
 func (m *Manager) optimize(ctx context.Context, l *live, req Request) (*op.Result, []*Record, error) {
 	o := req.Optimize
-	lo, unit, err := searchBounds(o)
+	lo, hi, unit, err := searchBounds(o)
 	if err != nil {
 		return nil, nil, err
 	}
-	hi, _, _ := study.Numeric(o.To)
-	if _, bu, _ := study.Numeric(o.To); bu != "" && unit != "" && bu != unit {
-		if hi, err = units.Convert(o.To, unit); err != nil {
-			return nil, nil, err
-		}
-	}
 	budget := optimizeRuns(o)
 	var children []*Record
-	var xs, ys []float64
+	var xs, ys, goals []float64 // point, metric, and what is minimized
 	metricUnit := ""
 	format := func(x float64) any {
 		if unit == "" {
@@ -455,7 +439,8 @@ func (m *Manager) optimize(ctx context.Context, l *live, req Request) (*op.Resul
 	var target float64
 	haveTarget := false
 	eval := func(x float64) (float64, error) {
-		x = math.Round(x*1e12) / 1e12
+		// Significant digits, not decimals: a capacitance is around 1e-9 F.
+		x = study.Tidy(x)
 		params, err := study.Set(req.Params, o.Param, format(x))
 		if err != nil {
 			return 0, err
@@ -478,15 +463,13 @@ func (m *Manager) optimize(ctx context.Context, l *live, req Request) (*op.Resul
 		}
 		v := float64(mt.Value)
 		metricUnit = mt.Unit
-		xs, ys = append(xs, x), append(ys, v)
-		l.update(func(r *Record) {
-			r.Progress = float64(len(children)) / float64(budget)
-			r.Message = fmt.Sprintf("evaluation %d of at most %d", len(children), budget)
-		})
-		m.publish(l)
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return math.Inf(1), nil // no usable answer here, like a failed run
+		}
+		goal := v
 		switch o.Goal {
 		case "max":
-			return -v, nil
+			goal = -v
 		case "target":
 			if !haveTarget {
 				t, err := units.Convert(o.Target, mt.Unit)
@@ -495,9 +478,15 @@ func (m *Manager) optimize(ctx context.Context, l *live, req Request) (*op.Resul
 				}
 				target, haveTarget = t, true
 			}
-			return math.Abs(v - target), nil
+			goal = math.Abs(v - target)
 		}
-		return v, nil
+		xs, ys, goals = append(xs, x), append(ys, v), append(goals, goal)
+		l.update(func(r *Record) {
+			r.Progress = float64(len(children)) / float64(budget)
+			r.Message = fmt.Sprintf("evaluation %d of at most %d", len(children), budget)
+		})
+		m.publish(l)
+		return goal, nil
 	}
 	const phi = 0.6180339887498949
 	a, b := lo, hi
@@ -525,19 +514,28 @@ func (m *Manager) optimize(ctx context.Context, l *live, req Request) (*op.Resul
 			}
 		}
 	}
-	best, bestF := c, fc
-	if fd < fc {
-		best, bestF = d, fd
-	}
 	res := &op.Result{}
-	if math.IsInf(bestF, 1) {
+	if len(goals) == 0 {
 		return res, children, errors.New("no evaluation succeeded")
 	}
-	bi := slices.IndexFunc(xs, func(x float64) bool { return math.Abs(x-math.Round(best*1e12)/1e12) < 1e-9*math.Max(1, math.Abs(best)) })
-	if bi >= 0 {
-		res.Set("best_value", op.M(ys[bi], metricUnit, o.Metric+" at the best point"))
+	bi := 0
+	for i := range goals {
+		if goals[i] < goals[bi] {
+			bi = i
+		}
 	}
+	best := xs[bi]
+	res.Set("best_value", op.M(ys[bi], metricUnit, o.Metric+" at the best point"))
 	res.Set("best_"+shortParam(o.Param), op.M(best, unit, "best value of "+o.Param))
+	// The search never evaluates the bounds themselves, so an interval that
+	// shrank onto one of them means the optimum lies there or beyond.
+	if (a == lo || b == hi) && b-a < 0.05*(hi-lo) {
+		side := "lower"
+		if b == hi {
+			side = "upper"
+		}
+		res.Warnings = append(res.Warnings, "the best point lies at the "+side+" bound; the real optimum may be outside the range")
+	}
 	res.Set("evaluations", op.M(float64(len(children)), "", "solver runs used"))
 	res.Warnings = append(res.Warnings, "golden-section search finds one optimum between the bounds; check for others with a sweep")
 	idx := make([]int, len(xs))

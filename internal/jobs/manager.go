@@ -476,7 +476,8 @@ func (m *Manager) finish(l *live, err error, result *op.Result, env *op.Env, req
 			r.Progress, r.Message = 1, ""
 		}
 		if result != nil {
-			r.Metrics, r.Warnings, r.Diagnostics = result.Metrics, result.Warnings, result.Diagnostics
+			r.Metrics, r.Diagnostics = result.Metrics, result.Diagnostics
+			r.Warnings = append(result.Warnings, undefined(result.Metrics)...)
 			for _, a := range result.Assumptions {
 				if !slices.Contains(r.Assumptions, a) {
 					r.Assumptions = append(r.Assumptions, a)
@@ -504,6 +505,22 @@ func (m *Manager) finish(l *live, err error, result *op.Result, env *op.Env, req
 		m.Hub.Publish(events.Event{Type: "activity", Project: l.project.ID, Run: l.rec.ID, Data: map[string]string{"error": "could not save run: " + err.Error()}})
 	}
 	m.publish(l)
+}
+
+// undefined warns about metrics without a finite value, which a solver can
+// report for a solution that has blown up. A metric with text explains itself.
+func undefined(metrics map[string]op.Metric) []string {
+	var names []string
+	for n, mt := range metrics {
+		if v := float64(mt.Value); mt.Text == "" && (math.IsNaN(v) || math.IsInf(v, 0)) {
+			names = append(names, n)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	slices.Sort(names)
+	return []string{"no finite value for " + strings.Join(names, ", ")}
 }
 
 func (m *Manager) appendLog(l *live, text string) {

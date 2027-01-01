@@ -58,6 +58,19 @@ func init() {
 		}})
 }
 
+func init() {
+	// parabola has its minimum 3 at x = 4.7e-9 F.
+	op.Register(op.Func{S: op.Spec{ID: "test.parabola", Domain: "test", Title: "Parabola", Params: schema.Obj(
+		schema.R("x", schema.Qty("x", "F")),
+	)}, F: func(ctx context.Context, env *op.Env) (*op.Result, error) {
+		u := env.Float("x")/4.7e-9 - 1
+		r := &op.Result{}
+		r.Set("y", op.M(3+u*u, "V", ""))
+		r.Set("root", op.M(math.Sqrt(u), "", ""))
+		return r, nil
+	}})
+}
+
 func jsonInt(f float64) string { b, _ := json.Marshal(int(f)); return string(b) }
 
 func newManager(t *testing.T) (*Manager, *project.Project) {
@@ -315,5 +328,46 @@ func TestPlanChecksSweepValues(t *testing.T) {
 	req.Sweep, req.Optimize = nil, &study.Optimize{Param: "n", From: 1.0, To: 5.0, Goal: "min"}
 	if _, err := m.Plan(req); err == nil {
 		t.Fatal("a search without a metric is not ready")
+	}
+}
+
+// A capacitance is far below 1e-12 in absolute steps; the search used to round
+// its points to 12 decimals and report the metric of another point.
+func TestOptimizeSmallNumbers(t *testing.T) {
+	m, p := newManager(t)
+	for _, c := range []struct {
+		from, to any
+		scale    float64
+	}{{1e-9, 1e-8, 1}, {"1 nF", "0.01 uF", 1e9}, {"1 nF", "10 nF", 1e9}} {
+		r, err := m.Submit(Request{Project: p, Operation: "test.parabola", Params: map[string]any{"x": 1e-9}, Actor: person,
+			Optimize: &study.Optimize{Param: "x", From: c.from, To: c.to, Metric: "y", Goal: "min", Runs: 30}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = wait(t, m, p, r.ID)
+		x, y := float64(r.Metrics["best_x"].Value)/c.scale, float64(r.Metrics["best_value"].Value)
+		if r.Status != Succeeded || math.Abs(x/4.7e-9-1) > 1e-4 || math.Abs(y-3) > 1e-6 {
+			t.Fatalf("%v to %v: best %g gives %g, %s %+v", c.from, c.to, x, y, r.Status, r.Error)
+		}
+	}
+	r, err := m.Submit(Request{Project: p, Operation: "test.parabola", Params: map[string]any{"x": 1e-9}, Actor: person,
+		Optimize: &study.Optimize{Param: "x", From: "10 nF", To: "20 nF", Metric: "y", Goal: "min"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r = wait(t, m, p, r.ID); !strings.Contains(strings.Join(r.Warnings, "\n"), "lower bound") {
+		t.Fatalf("no warning about the bound: %q", r.Warnings)
+	}
+}
+
+func TestUndefinedMetricWarns(t *testing.T) {
+	m, p := newManager(t)
+	r, err := m.Submit(Request{Project: p, Operation: "test.parabola", Params: map[string]any{"x": "1 nF"}, Actor: person,
+		Checks: []checks.Check{{Metric: "root", Op: "<=", Value: 1.0}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r = wait(t, m, p, r.ID); len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "root") || r.Check != checks.Unknown {
+		t.Fatalf("%q %q", r.Warnings, r.Check)
 	}
 }

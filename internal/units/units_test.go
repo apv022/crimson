@@ -88,3 +88,41 @@ func TestDecibelsStayApart(t *testing.T) {
 		}
 	}
 }
+
+// Spaces, nested groups and powers of groups used to change the dimension:
+// "m / s" was read as m*s and "J/(kg/K)" as J/kg/K.
+func TestCompoundExpressions(t *testing.T) {
+	for _, c := range []struct {
+		in, want string
+		v        float64
+	}{
+		{"9.81 m / s^2", "m/s^2", 9.81},
+		{"5 mm / s", "m/s", 5e-3},
+		{"3 m / m", "", 3},
+		{"5 J/(kg/K)", "J*K/kg", 5},
+		{"1 W/(m^2 K)", "W/m^2/K", 1},
+		{"1 N/(m*(s*K))", "N/m/s/K", 1},
+		{"2 (mm/s)^2", "m^2/s^2", 2e-6},
+		{"2 1/(kohm*uF)", "Hz", 2e3},
+		{"4 J/kg*K", "J*K/kg", 4}, // as documented: a slash divides one term
+		{"1 degF/W", "K/W", 5.0 / 9},
+		{"-40 degF", "degC", -40},
+		{"0 K", "degF", -459.67},
+		{"1 psi", "Pa", 6894.757293168},
+		{"1 hp", "W", 745.69987158227},
+		{"1 lbf*ft", "N*m", 1.3558179483314},
+		{"1 kWh", "J", 3.6e6},
+		{"1 rev", "deg", 360},
+		{"1 mAh", "C", 3.6},
+	} {
+		got, err := Convert(c.in, c.want)
+		if err != nil || math.Abs(got-c.v) > 1e-11*math.Max(math.Abs(c.v), 1e-3) {
+			t.Errorf("Convert(%q, %q) = %.15g, %v, want %g", c.in, c.want, got, err, c.v)
+		}
+	}
+	for _, in := range []string{"m/", "*m", "m^", "m(s", "m)", "()", "m//s", "m/*s", "F^12*F^12*F^12*F^12*F^12*F^4", "Ym^12*Ym^12"} {
+		if u, err := ParseUnit(in); err == nil {
+			t.Errorf("ParseUnit(%q) = %+v, want an error", in, u)
+		}
+	}
+}
