@@ -78,6 +78,9 @@ buckling, vibration, fatigue, thermal stress, radiation, shells or beams. One
 material per study; several solids in one STEP file need `bonded`. A load
 covers whole faces. Material values are nominal, not certified.
 
+A load that comes from a moving mechanism can be taken from a simulation in the
+same study: see the stages in the skill `robotics-simulation`.
+
 ## When it fails
 
 - "free to slide or turn": add supports or directions.

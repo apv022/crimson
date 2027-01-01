@@ -113,6 +113,14 @@ func Brief(r *jobs.Record, only string) *RunBrief {
 		}
 		add("file %s (%d bytes)", a.Path, a.Bytes)
 	}
+	// What the numbers rest on belongs in whatever is said about them.
+	for i, a := range r.Assumptions {
+		if i == 12 {
+			add("%d more assumptions; get_run with full=true", len(r.Assumptions)-i)
+			break
+		}
+		add("assumes: %s", a)
+	}
 	return b
 }
 

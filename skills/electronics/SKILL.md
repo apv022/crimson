@@ -84,6 +84,8 @@ The same call as the arguments of the `run` action (MCP or HTTP):
 - `damping_ratio` only means that for a second-order response.
 - Part models are typical values, not datasheet limits. Nothing checks power
   ratings or breakdown.
+- A motor that moves something (back-EMF, gear, load, heat) is a joint of the
+  skill `robotics-simulation`, which takes the winding from a netlist.
 
 ## Errors
 

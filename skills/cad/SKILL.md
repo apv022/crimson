@@ -68,6 +68,8 @@ copied from the parameters: `size_x`, `volume`, `mass`, `holes`,
   run fails above 1e-6.
 - `valid` must be 1. If it is not, do not trust the volume.
 - An STL is measured only when `watertight` is 1.
+- The mass, centre of mass and inertia measured here go into the `<inertial>` of a
+  robot model; see the skill `robotics-simulation`.
 
 ## Limits
 

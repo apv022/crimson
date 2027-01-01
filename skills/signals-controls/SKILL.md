@@ -74,6 +74,9 @@ Put the loop in a study and sweep or optimise one gain:
  "checks": [{"metric": "phase_margin", "op": ">=", "value": "45 deg"}]}
 ```
 
+A loop that moves a robot or a motor with a gear, current limit and sensors goes
+from here to the skill `robotics-simulation`.
+
 ## Limits and recovery
 
 - "higher degree": the transfer function is not proper; add the missing pole.
