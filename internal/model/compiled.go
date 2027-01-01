@@ -30,6 +30,7 @@ type Compiled struct {
 	Sensors    []Sensor        `json:"sensors"`
 	Control    map[string]any  `json:"control"` // as written, quantities converted to SI numbers
 	ControlHz  float64         `json:"controlHz"`
+	Air        *Air            `json:"air,omitempty"` // nil: a vacuum
 	Simulation Simulation      `json:"simulation"`
 	Initial    Initial         `json:"initial"`
 	// Assumptions lists every value that is not from the model or a declared
@@ -114,6 +115,24 @@ type Sensor struct {
 	Bias          float64 `json:"bias,omitempty"`
 	NoiseForce    float64 `json:"noiseForce,omitempty"`
 	NoiseTorque   float64 `json:"noiseTorque,omitempty"`
+}
+
+// Air drags on the named bodies. A body at velocity v feels the force
+// 1/2 Density Coefficient Area |u| u at its centre of mass, where u is the wind
+// minus v.
+type Air struct {
+	Density float64   `json:"density"`         // kg/m^3
+	Wind    []float64 `json:"wind"`            // m/s in the world
+	From    float64   `json:"from,omitempty"`  // s at which the wind starts
+	Until   float64   `json:"until,omitempty"` // s at which it ends, 0: never
+	Drag    []Drag    `json:"drag"`
+}
+
+// Drag is the air resistance of one body, the same from every side.
+type Drag struct {
+	Body        string  `json:"body"`
+	Coefficient float64 `json:"coefficient"`
+	Area        float64 `json:"area"` // m^2
 }
 
 // Simulation holds the run settings.

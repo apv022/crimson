@@ -1,0 +1,39 @@
+{
+  "format": "crimson-study/1",
+  "title": "11. Where control is lost",
+  "description": "The same flight past the limit. The checks pass when the vehicle tips over, as the linear design predicts.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/mission.json",
+    "overrides": [
+      {
+        "name": "parameters.rotor_lag",
+        "value": "120 ms"
+      }
+    ]
+  },
+  "sweep": {
+    "param": "overrides.0.value",
+    "values": [
+      "120 ms",
+      "130 ms",
+      "150 ms"
+    ]
+  },
+  "checks": [
+    {
+      "name": "The design is unstable",
+      "metric": "position_growth",
+      "op": ">",
+      "value": 0,
+      "source": "Largest real part of the roots of the position loop; reference.py"
+    },
+    {
+      "name": "Control is lost",
+      "metric": "control_lost",
+      "op": "==",
+      "value": 1,
+      "source": "What an unstable design means, once the swing is large enough"
+    }
+  ]
+}

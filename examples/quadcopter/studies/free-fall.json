@@ -1,0 +1,27 @@
+{
+  "format": "crimson-study/1",
+  "title": "1. Free fall",
+  "description": "Rotors off, no air: the plainest check of mass, gravity and time.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/open-loop.json"
+  },
+  "checks": [
+    {
+      "name": "Speed after 1 s",
+      "metric": "final_quad_speed",
+      "op": "within",
+      "value": "9.80665 m/s",
+      "tolerance": "1e-6 %",
+      "source": "g t"
+    },
+    {
+      "name": "Distance fallen",
+      "metric": "final_quad_z",
+      "op": "within",
+      "value": "-4.903325 m",
+      "tolerance": "1e-6 %",
+      "source": "-g t^2/2; RK4 is exact for it"
+    }
+  ]
+}

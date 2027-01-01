@@ -1,0 +1,245 @@
+{
+  "format": "crimson-experiment/1",
+  "title": "Around a room",
+  "description": "Take off, fly a square with a climb between two pillars, come back and land, on sensors only.",
+  "parameters": {
+    "rotor_lag": "30 ms"
+  },
+  "model": {
+    "file": "models/quad.xml"
+  },
+  "world": {
+    "gravity": [
+      0,
+      0,
+      -9.80665
+    ],
+    "ground": {
+      "friction": 0.8
+    },
+    "objects": [
+      {
+        "name": "pillar 1",
+        "type": "cylinder",
+        "radius": "10 cm",
+        "length": "2.4 m",
+        "pos": [
+          "1 m",
+          "1 m",
+          "1.2 m"
+        ],
+        "fixed": true,
+        "friction": 0.5,
+        "color": "#8a8f98"
+      },
+      {
+        "name": "pillar 2",
+        "type": "cylinder",
+        "radius": "10 cm",
+        "length": "2.4 m",
+        "pos": [
+          "-1 m",
+          "1 m",
+          "1.2 m"
+        ],
+        "fixed": true,
+        "friction": 0.5,
+        "color": "#8a8f98"
+      }
+    ]
+  },
+  "actuators": [
+    {
+      "name": "front_left",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "98.9949 mm",
+        "98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": 1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    },
+    {
+      "name": "rear_left",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "-98.9949 mm",
+        "98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": -1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    },
+    {
+      "name": "rear_right",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "-98.9949 mm",
+        "-98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": 1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    },
+    {
+      "name": "front_right",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "98.9949 mm",
+        "-98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": -1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    }
+  ],
+  "sensors": [
+    {
+      "name": "imu",
+      "type": "imu",
+      "body": "quad",
+      "pos": [
+        0,
+        0,
+        "9.5 mm"
+      ],
+      "gyro_noise": "0.08 deg/s",
+      "accel_noise": "0.06 m/s^2",
+      "gyro_bias": "1 deg/s",
+      "accel_bias": "0.1 m/s^2"
+    },
+    {
+      "name": "uwb",
+      "type": "gps",
+      "body": "quad",
+      "pos": [
+        0,
+        0,
+        "20 mm"
+      ],
+      "noise": "5 cm",
+      "vertical_noise": "10 cm",
+      "rate": "20 Hz"
+    },
+    {
+      "name": "barometer",
+      "type": "barometer",
+      "body": "quad",
+      "pos": [
+        0,
+        0,
+        "9.5 mm"
+      ],
+      "noise": "10 cm",
+      "bias": "50 cm",
+      "rate": "50 Hz"
+    }
+  ],
+  "control": {
+    "type": "quadrotor",
+    "rate": "500 Hz",
+    "state": "sensors",
+    "waypoints": [
+      [
+        0,
+        0,
+        "1.2 m"
+      ],
+      [
+        "2 m",
+        0,
+        "1.2 m"
+      ],
+      [
+        "2 m",
+        "2 m",
+        "1.8 m"
+      ],
+      [
+        0,
+        "2 m",
+        "1.8 m"
+      ],
+      [
+        0,
+        0,
+        "1.2 m"
+      ]
+    ],
+    "hold": "2 s",
+    "max_speed": "1 m/s",
+    "max_accel": "1.5 m/s^2",
+    "max_tilt": "25 deg",
+    "heading": "0 deg",
+    "position_bandwidth": 1.8,
+    "attitude_bandwidth": 8,
+    "rate_bandwidth": 22,
+    "integral": 0.5,
+    "calibrate": "2 s",
+    "accel_bias_sd": "0.1 m/s^2",
+    "mass_error": 0.05,
+    "land": true,
+    "land_speed": "0.3 m/s",
+    "settle": "1.5 s"
+  },
+  "initial": {
+    "bodies": {
+      "quad": {
+        "pos": [
+          0,
+          0,
+          0.053
+        ],
+        "rpy": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "simulation": {
+    "duration": "38 s",
+    "timestep": "1 ms",
+    "record_rate": "100 Hz",
+    "seed": 1,
+    "integrator": "implicitfast"
+  }
+}

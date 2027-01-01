@@ -1,0 +1,70 @@
+{
+  "format": "crimson-study/1",
+  "title": "4. Hover for a minute on sensors",
+  "description": "Over a minute on a noisy, biased IMU, an indoor position sensor and a barometer: is the thrust right, and does the estimate stay put?",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/hover.json"
+  },
+  "checks": [
+    {
+      "name": "Rotor speed",
+      "metric": "hover_rotor_speed",
+      "op": "within",
+      "value": "1053.82 rad/s",
+      "tolerance": "0.05 %",
+      "source": "sqrt(m g/(4 kT)). Over 60 s a leftover speed of 5 cm/s changes the mean thrust by 0.01 %"
+    },
+    {
+      "name": "Power at the propellers",
+      "metric": "hover_power",
+      "op": "within",
+      "value": "55.894 W",
+      "tolerance": "0.15 %",
+      "source": "4 kQ w^3 at that speed"
+    },
+    {
+      "name": "Level on average",
+      "metric": "hover_tilt",
+      "op": "<=",
+      "value": "0.5 mrad",
+      "source": "No steady sideways force; 5 cm/s gained in 60 s is 0.09 mrad"
+    },
+    {
+      "name": "Position estimate",
+      "metric": "position_estimate_rms",
+      "op": "<=",
+      "value": "3 cm",
+      "source": "Design goal: below the 7 cm per axis of a single position reading"
+    },
+    {
+      "name": "Consistent filter",
+      "metric": "innovation_ratio",
+      "op": "within",
+      "value": 1,
+      "tolerance": "0.1",
+      "source": "1 when the filter's own uncertainty is right; 1360 fixes on 3 axes scatter by 0.022"
+    },
+    {
+      "name": "Heading drift",
+      "metric": "heading_estimate_max",
+      "op": "<=",
+      "value": "9.2 mrad",
+      "source": "Three standard deviations of the gyro's noise over the flight; reference.py"
+    },
+    {
+      "name": "Calm rotors",
+      "metric": "hover_speed_ripple",
+      "op": "<=",
+      "value": "3 rad/s",
+      "source": "Design goal: 0.3 % of the hover speed"
+    },
+    {
+      "name": "Thrust in reserve",
+      "metric": "saturated",
+      "op": "==",
+      "value": 0,
+      "source": "Design goal"
+    }
+  ]
+}

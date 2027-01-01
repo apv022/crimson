@@ -1,0 +1,35 @@
+{
+  "format": "crimson-requirements/1",
+  "requirements": [
+    {
+      "id": "QC-1",
+      "name": "Holds its place",
+      "text": "Over a minute of hover on sensors the vehicle stays within 5 cm RMS of its place.",
+      "study": "hover",
+      "metric": "hover_error_rms",
+      "op": "<=",
+      "value": "5 cm",
+      "source": "Example requirement"
+    },
+    {
+      "id": "QC-2",
+      "name": "Keeps clear of the pillars",
+      "text": "On the flight around the room the vehicle stays within 20 cm of its plan.",
+      "study": "mission",
+      "metric": "position_error_max",
+      "op": "<=",
+      "value": "20 cm",
+      "source": "Example requirement"
+    },
+    {
+      "id": "QC-3",
+      "name": "Never tips far",
+      "text": "The flight needs no more than 15 degrees of tilt.",
+      "study": "mission",
+      "metric": "max_tilt",
+      "op": "<=",
+      "value": "15 deg",
+      "source": "Example requirement"
+    }
+  ]
+}

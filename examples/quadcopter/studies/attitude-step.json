@@ -1,0 +1,41 @@
+{
+  "format": "crimson-study/1",
+  "title": "5. Step in roll",
+  "description": "5 degrees of roll at once, on the true state, against the linear design with the rotors' lag.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/attitude-step.json"
+  },
+  "checks": [
+    {
+      "name": "Difference from the linear design",
+      "metric": "linear_step_error",
+      "op": "<=",
+      "value": 0.015,
+      "source": "The design is continuous. At 500 Hz a command is on average 1 ms old, which at the steepest 7 steps/s is 0.7 %, and a 1 ms time step adds up to half of that"
+    },
+    {
+      "name": "Rise time",
+      "metric": "step_rise_time",
+      "op": "within",
+      "value": "0.1392 s",
+      "tolerance": "2 ms",
+      "source": "10 to 90 % of the step response of 1/(T s^3 + s^2 + wr s + wr wa); one control period; reference.py"
+    },
+    {
+      "name": "Overshoot",
+      "metric": "step_overshoot",
+      "op": "within",
+      "value": 0.0006,
+      "tolerance": "0.005",
+      "source": "The same response; reference.py"
+    },
+    {
+      "name": "Thrust in reserve",
+      "metric": "saturated",
+      "op": "==",
+      "value": 0,
+      "source": "Design goal"
+    }
+  ]
+}

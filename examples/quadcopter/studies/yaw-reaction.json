@@ -1,0 +1,53 @@
+{
+  "format": "crimson-study/1",
+  "title": "3. Turn by reaction torque",
+  "description": "One pair of rotors 100 rad/s faster than hover, the other 100 rad/s slower.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/open-loop.json",
+    "overrides": [
+      {
+        "name": "control.commands.front_left",
+        "value": 1154
+      },
+      {
+        "name": "control.commands.rear_right",
+        "value": 1154
+      },
+      {
+        "name": "control.commands.rear_left",
+        "value": 954
+      },
+      {
+        "name": "control.commands.front_right",
+        "value": 954
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "Yaw acceleration",
+      "metric": "final_quad_yaw_acceleration",
+      "op": "within",
+      "value": "-3.03338 rad/s^2",
+      "tolerance": "0.001 %",
+      "source": "-2 kQ (w1^2 - w2^2)/Izz, Izz from the solids in models/inertia.py; reference.py"
+    },
+    {
+      "name": "Rate after 1 s",
+      "metric": "final_quad_yaw_rate",
+      "op": "within",
+      "value": "-2.89688 rad/s",
+      "tolerance": "0.001 %",
+      "source": "The same times the integral of (1 - exp(-t/T))^2; reference.py"
+    },
+    {
+      "name": "No tilt",
+      "metric": "final_quad_roll",
+      "op": "within",
+      "value": 0,
+      "tolerance": "1e-9 rad",
+      "source": "Opposite rotors turn alike, so their lift balances"
+    }
+  ]
+}

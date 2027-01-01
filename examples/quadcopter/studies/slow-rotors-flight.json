@@ -1,0 +1,47 @@
+{
+  "format": "crimson-study/1",
+  "title": "10. The flight with slower rotors",
+  "description": "The whole flight on sensors with a rotor lag that the linear design still bears: its position loop needs less than 106 ms.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/mission.json",
+    "overrides": [
+      {
+        "name": "parameters.rotor_lag",
+        "value": "30 ms"
+      }
+    ]
+  },
+  "sweep": {
+    "param": "overrides.0.value",
+    "values": [
+      "30 ms",
+      "60 ms",
+      "90 ms",
+      "105 ms"
+    ]
+  },
+  "checks": [
+    {
+      "name": "The design is stable",
+      "metric": "position_growth",
+      "op": "<",
+      "value": 0,
+      "source": "Largest real part of the roots of the position loop; reference.py"
+    },
+    {
+      "name": "Stays in control",
+      "metric": "control_lost",
+      "op": "==",
+      "value": 0,
+      "source": "What a stable design means"
+    },
+    {
+      "name": "Lands",
+      "metric": "landed",
+      "op": "==",
+      "value": 1,
+      "source": "Design goal"
+    }
+  ]
+}
