@@ -102,9 +102,14 @@ func pick(p *project.Project, ids []string) ([]*jobs.Record, error) {
 
 // cell makes text safe inside a Markdown table.
 func cell(s string) string {
-	s = strings.ReplaceAll(s, "\n", " ")
-	s = strings.ReplaceAll(s, "|", "\\|")
-	return strings.ReplaceAll(s, "<", "&lt;")
+	s = strings.NewReplacer("\r", " ", "\n", " ", "\\", "\\\\").Replace(s)
+	return strings.ReplaceAll(plain(s), "|", "\\|")
+}
+
+// plain keeps text from solvers and imported files from becoming HTML, links
+// or pictures that load from elsewhere when a Markdown report is shown.
+func plain(s string) string {
+	return strings.NewReplacer("<", "&lt;", "](", "]\\(", "][", "]\\[").Replace(s)
 }
 
 func value(v any) string {
@@ -136,9 +141,16 @@ func (d *doc) heading(level int, text string) {
 	fmt.Fprintf(&d.html, "<h%d>%s</h%d>\n", level, esc(text), level)
 }
 
-func (d *doc) para(text string) {
+func (d *doc) para(text string) { d.blocks(text, plain) }
+
+// notes is para for the author's own text, which may hold links.
+func (d *doc) notes(text string) {
+	d.blocks(text, func(s string) string { return strings.ReplaceAll(s, "<", "&lt;") })
+}
+
+func (d *doc) blocks(text string, md func(string) string) {
 	for _, block := range strings.Split(strings.TrimSpace(text), "\n\n") {
-		fmt.Fprintf(&d.md, "%s\n\n", strings.ReplaceAll(block, "<", "&lt;"))
+		fmt.Fprintf(&d.md, "%s\n\n", md(block))
 		fmt.Fprintf(&d.html, "<p>%s</p>\n", strings.ReplaceAll(esc(block), "\n", "<br>"))
 	}
 }
@@ -195,9 +207,9 @@ func Build(p *project.Project, o Options) (string, string, error) {
 	}
 	d := &doc{}
 	d.heading(1, o.Title)
-	d.para(fmt.Sprintf("Project %s. Generated %s by Crimson.", p.Name, o.Generated.UTC().Format("2006-01-02 15:04 UTC")))
+	d.para(fmt.Sprintf("Project %s. Generated %s by Crimson.", strings.Join(strings.Fields(p.Name), " "), o.Generated.UTC().Format("2006-01-02 15:04 UTC")))
 	if o.Notes != "" {
-		d.para(o.Notes)
+		d.notes(o.Notes)
 	}
 	if len(o.Requirements) > 0 {
 		d.heading(2, "Requirements")
