@@ -110,7 +110,7 @@ class Out:
 
     def write(self):
         with open(self.path, "w", encoding="utf-8") as f:
-            json.dump(self.r, f, allow_nan=False)
+            f.write(json.dumps(self.r, allow_nan=False))  # dumps uses the C encoder, dump does not
 
 
 def show_matrix(out, title, a, name="value"):

@@ -11,7 +11,7 @@ Status: version 0.2.0-dev, in development, Linux only. Nothing has been released
 
 ## What it covers
 
-72 operations in eleven domains. Each one has typed parameters with units and
+74 operations in twelve domains. Each one has typed parameters with units and
 documented limits.
 
 | Domain | Solvers |
@@ -24,6 +24,7 @@ documented limits.
 | Embedded | avr-gcc, simavr, AVRDUDE, Arduino CLI |
 | Systems and co-simulation | OpenModelica, FMPy |
 | Programming | GCC, Make, CMake, Go, Cargo, pytest |
+| Robot simulation (new, unfinished) | MuJoCo |
 
 The solvers are optional and installed by you. An operation whose tool is
 missing says which one it needs. [Capabilities](docs/CAPABILITIES.md) lists
