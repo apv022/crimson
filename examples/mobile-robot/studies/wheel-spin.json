@@ -1,0 +1,27 @@
+{
+  "format": "crimson-study/1",
+  "title": "6. Full power on a slippery floor",
+  "description": "12 V from rest with a friction of 0.3. The wheels spin, so friction alone sets the acceleration.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/traction.json"
+  },
+  "checks": [
+    {
+      "name": "Speed after 0.25 s",
+      "metric": "final_chassis_speed",
+      "op": "within",
+      "value": "0.6675 m/s",
+      "tolerance": "1 %",
+      "source": "Balance of the whole robot about the caster's contact, with friction mu: a = mu g (L - x)/(L - mu h); reference.py"
+    },
+    {
+      "name": "Spinning wheels",
+      "metric": "final_left_wheel_speed",
+      "op": "within",
+      "value": "27.17 rad/s",
+      "tolerance": "2 %",
+      "source": "Motor equations with the sliding friction as load"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "format": "crimson-study/1",
+  "title": "1. Straight ahead",
+  "description": "6 V on both wheels. The steady speed follows from the motor equations, and the robot covers the ground that its wheels roll off.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/open-loop.json"
+  },
+  "checks": [
+    {
+      "name": "Wheel speed",
+      "metric": "steady_wheel_speed",
+      "op": "within",
+      "value": "14.8121 rad/s",
+      "tolerance": "0.01 %",
+      "source": "V = R i + k w with eff k i = b w + friction; reference.py"
+    },
+    {
+      "name": "Ground speed",
+      "metric": "steady_speed",
+      "op": "within",
+      "value": "0.59249 m/s",
+      "tolerance": "0.1 %",
+      "source": "Radius times wheel speed; the tyre sinks in by 0.03 mm, which takes 0.04 % off the rolling radius"
+    },
+    {
+      "name": "Against the rolled distance",
+      "metric": "steady_speed_ratio",
+      "op": "within",
+      "value": 1,
+      "tolerance": "0.1 %",
+      "source": "Rolling without slipping"
+    },
+    {
+      "name": "No turn",
+      "metric": "steady_turn_rate",
+      "op": "within",
+      "value": "0 rad/s",
+      "tolerance": "1e-6 rad/s",
+      "source": "Symmetry"
+    }
+  ]
+}

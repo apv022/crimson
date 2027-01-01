@@ -1,0 +1,48 @@
+{
+  "format": "crimson-study/1",
+  "title": "9. Round the course",
+  "description": "Four waypoints round a room with an obstacle on every leg, from encoders, a gyro and a noisy 10 Hz lidar.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/course.json"
+  },
+  "checks": [
+    {
+      "name": "All waypoints",
+      "metric": "waypoints_reached",
+      "op": "==",
+      "value": 4,
+      "tolerance": "0",
+      "source": "Design goal"
+    },
+    {
+      "name": "Distance to anything",
+      "metric": "min_clearance",
+      "op": ">=",
+      "value": "5 cm",
+      "source": "Design goal"
+    },
+    {
+      "name": "True error at the last waypoint",
+      "metric": "final_goal_error",
+      "op": "<=",
+      "value": "15 cm",
+      "source": "Design goal: 8 cm of it is the radius that counts as arrived"
+    },
+    {
+      "name": "Heading error",
+      "metric": "heading_drift",
+      "op": "<=",
+      "value": "0.07 rad",
+      "source": "3.5 standard deviations after 40 s; heading_noise in reference.py"
+    },
+    {
+      "name": "Energy balance",
+      "metric": "energy_error",
+      "op": "within",
+      "value": "0 J",
+      "tolerance": "1e-3 J",
+      "source": "Conservation of energy: about 15 J go through the wheels"
+    }
+  ]
+}

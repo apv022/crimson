@@ -1,0 +1,46 @@
+{
+  "format": "crimson-study/1",
+  "title": "4. The same after measuring the bias",
+  "description": "One second at rest measures the bias first. What remains is chance, so eight seeds are run.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/gyro-drift.json",
+    "duration": "21 s",
+    "seed": 1,
+    "overrides": [
+      {
+        "name": "control.calibrate",
+        "value": "1 s"
+      }
+    ]
+  },
+  "sweep": {
+    "param": "seed",
+    "values": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "checks": [
+    {
+      "name": "Heading error",
+      "metric": "heading_drift",
+      "op": "<=",
+      "value": "0.036 rad",
+      "source": "3.5 standard deviations of 0.01025 rad: the bias is known to 0.005/sqrt(100) rad/s, and the noise adds up as a random walk; heading_noise in reference.py"
+    },
+    {
+      "name": "Position error",
+      "metric": "odometry_drift",
+      "op": "<=",
+      "value": "0.108 m",
+      "source": "The same, as a curve: 0.3 m/s * 0.0005 rad/s * (20 s)^2/2 = 0.030 m, with the random walk 0.031 m, times 3.5"
+    }
+  ]
+}

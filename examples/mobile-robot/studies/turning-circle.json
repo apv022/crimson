@@ -1,0 +1,50 @@
+{
+  "format": "crimson-study/1",
+  "title": "2. Turning circle",
+  "description": "3 V on the left and 6 V on the right wheel. The robot must run in the circle that its wheel speeds dictate.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/open-loop.json",
+    "duration": "8 s",
+    "overrides": [
+      {
+        "name": "control.voltage.left",
+        "value": "3 V"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "Radius",
+      "metric": "steady_radius",
+      "op": "within",
+      "value": "313.46 mm",
+      "tolerance": "0.2 %",
+      "source": "Motor equations and the kinematics of two wheels, with the pull of the centre of mass ahead of the axle; circle in reference.py"
+    },
+    {
+      "name": "Turn rate",
+      "metric": "steady_turn_rate",
+      "op": "within",
+      "value": "1.41905 rad/s",
+      "tolerance": "0.2 %",
+      "source": "Motor equations and the kinematics of two wheels, with the pull of the centre of mass ahead of the axle; circle in reference.py"
+    },
+    {
+      "name": "Speed on the circle",
+      "metric": "steady_speed",
+      "op": "within",
+      "value": "0.44481 m/s",
+      "tolerance": "0.2 %",
+      "source": "Motor equations and the kinematics of two wheels, with the pull of the centre of mass ahead of the axle; circle in reference.py"
+    },
+    {
+      "name": "Turn rate against the wheels",
+      "metric": "steady_turn_ratio",
+      "op": "within",
+      "value": 1,
+      "tolerance": "0.1 %",
+      "source": "Rolling without slipping: r (wr - wl)/track"
+    }
+  ]
+}

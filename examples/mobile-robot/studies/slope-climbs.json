@@ -1,0 +1,41 @@
+{
+  "format": "crimson-study/1",
+  "title": "7. Just below the steepest slope",
+  "description": "A slope of 14 degrees with a friction of 0.3, one degree less than the grip allows.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/traction.json",
+    "duration": "2 s",
+    "overrides": [
+      {
+        "name": "control.mode",
+        "value": "cruise"
+      },
+      {
+        "name": "parameters.slope",
+        "value": "14 deg"
+      },
+      {
+        "name": "control.settle",
+        "value": "1 s"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "Climbs at the speed asked for",
+      "metric": "steady_speed",
+      "op": "within",
+      "value": "0.1 m/s",
+      "tolerance": "1 %",
+      "source": "Steepest slope with friction 0.3: 15.06 deg. Balance of the whole robot about the caster's contact, with friction mu: a = mu g (L - x)/(L - mu h); reference.py"
+    },
+    {
+      "name": "Uphill",
+      "metric": "final_chassis_x",
+      "op": ">=",
+      "value": "0.1 m",
+      "source": "Steepest slope with friction 0.3: 15.06 deg. Balance of the whole robot about the caster's contact, with friction mu: a = mu g (L - x)/(L - mu h); reference.py"
+    }
+  ]
+}

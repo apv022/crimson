@@ -1,0 +1,35 @@
+{
+  "format": "crimson-requirements/1",
+  "requirements": [
+    {
+      "id": "MR-1",
+      "name": "Finds its way",
+      "text": "The robot reaches all four waypoints of the course.",
+      "study": "course",
+      "metric": "waypoints_reached",
+      "op": "==",
+      "value": 4,
+      "source": "Example requirement"
+    },
+    {
+      "id": "MR-2",
+      "name": "Keeps clear",
+      "text": "It never comes closer than 5 cm to an obstacle or a wall.",
+      "study": "course",
+      "metric": "min_clearance",
+      "op": ">=",
+      "value": "5 cm",
+      "source": "Example requirement"
+    },
+    {
+      "id": "MR-3",
+      "name": "Knows where it is",
+      "text": "Its odometry is off by less than 10 cm at the end of the course.",
+      "study": "course",
+      "metric": "odometry_drift",
+      "op": "<=",
+      "value": "10 cm",
+      "source": "Example requirement"
+    }
+  ]
+}

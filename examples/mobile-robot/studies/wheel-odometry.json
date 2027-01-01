@@ -1,0 +1,42 @@
+{
+  "format": "crimson-study/1",
+  "title": "5. Heading from the wheels alone",
+  "description": "Without the gyro, and with a track that is believed 2 % wider than it is, the robot counts its turns wrong by the same share.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/open-loop.json",
+    "duration": "8.5 s",
+    "overrides": [
+      {
+        "name": "control.voltage.left",
+        "value": "3 V"
+      },
+      {
+        "name": "control.gyro_weight",
+        "value": 0
+      },
+      {
+        "name": "control.track",
+        "value": "20.4 cm"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "Heading error",
+      "metric": "heading_drift",
+      "op": "within",
+      "value": "0.2164 rad",
+      "tolerance": "1.5 %",
+      "source": "The true turn, 1.41905 rad/s for 7.95 s (the wheels need about 0.05 s to reach their speeds), times 1 - 1.00045/1.02: 2 % for the track, 0.045 % for the tyre's sink (study 2)"
+    },
+    {
+      "name": "Turn rate",
+      "metric": "steady_turn_rate",
+      "op": "within",
+      "value": "1.41905 rad/s",
+      "tolerance": "0.2 %",
+      "source": "Motor equations and the kinematics of two wheels, with the pull of the centre of mass ahead of the axle; circle in reference.py"
+    }
+  ]
+}

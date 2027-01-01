@@ -1,0 +1,34 @@
+{
+  "format": "crimson-study/1",
+  "title": "10. A waypoint it cannot reach",
+  "description": "The waypoint is behind the closed end of a corridor. The avoidance has no map, so the robot is trapped; it must not touch the walls.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/dead-end.json"
+  },
+  "checks": [
+    {
+      "name": "Never touches a wall",
+      "metric": "min_clearance",
+      "op": ">=",
+      "value": "3 cm",
+      "source": "Design goal"
+    },
+    {
+      "name": "Stops before the end wall",
+      "metric": "final_chassis_x",
+      "op": "within",
+      "value": "0.875 m",
+      "tolerance": "2 cm",
+      "source": "Wall at 1.075 m, minus the 0.17 m of the bumper and the 0.03 m that the lidar sits ahead of the axle; the noise of 1 cm makes it stop a little earlier"
+    },
+    {
+      "name": "Does not claim to arrive",
+      "metric": "waypoints_reached",
+      "op": "==",
+      "value": 0,
+      "tolerance": "0",
+      "source": "The waypoint is closed off"
+    }
+  ]
+}

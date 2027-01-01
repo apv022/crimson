@@ -114,6 +114,7 @@
     "timestep": "1 ms",
     "record_rate": "50 Hz",
     "seed": 1,
-    "integrator": "implicitfast"
+    "integrator": "implicitfast",
+    "contact_time": "5 ms"
   }
 }
