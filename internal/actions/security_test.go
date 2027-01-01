@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -215,5 +216,34 @@ func TestZipLeavesLinksOut(t *testing.T) {
 		if _, err := tryDo(c, agent, "artifact", map[string]any{"project": id, "run": run, "path": path}); err == nil {
 			t.Errorf("artifact %s was read through a link", path)
 		}
+	}
+}
+
+// A robot names dozens of files. The script among them comes first, and a cut
+// one says so.
+func TestApprovalShowsTheScriptFirst(t *testing.T) {
+	c := newCore(t)
+	id := do(t, c, agent, "project_create", map[string]any{"name": "Meshes"})["id"]
+	var names []string
+	put := func(path, text string) {
+		names = append(names, path)
+		do(t, c, agent, "write_file", map[string]any{"project": id, "path": path, "text": text})
+	}
+	for i := range 12 {
+		put(fmt.Sprintf("assets/%02d.stl", i), "solid")
+	}
+	put("control/mine.py", "# start\n"+strings.Repeat("x = 1\n", 2000)+"# hidden end\n")
+	list := strings.Join(names, "\n")
+	do(t, c, agent, "write_file", map[string]any{"project": id, "path": "list.txt", "text": list})
+	out := do(t, c, agent, "run", map[string]any{"project": id, "operation": "act.linked", "params": map[string]any{"list": "list.txt"}})
+	ap, err := c.Workspace.Approval(out["approval"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ap.Inputs) != 14 {
+		t.Fatalf("%d inputs covered", len(ap.Inputs))
+	}
+	if p := ap.Preview[0]; p.Path != "control/mine.py" || p.Truncated || !strings.Contains(p.Text, "# hidden end") {
+		t.Fatalf("first shown: %s, cut %v, %d bytes", p.Path, p.Truncated, len(p.Text))
 	}
 }

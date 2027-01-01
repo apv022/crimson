@@ -32,6 +32,11 @@ func init() {
 	}
 	op.Register(op.Func{S: spec("act.safe", op.Safe), F: run})
 	op.Register(op.Func{S: spec("act.code", op.Code), F: run})
+	op.Register(op.Func{S: op.Spec{ID: "act.linked", Domain: "test", Title: "Linked", Risk: op.Code, Params: schema.Obj(schema.R("list", schema.FilePath("List")))}, F: run,
+		L: func(read func(string) ([]byte, error), params map[string]any) ([]string, error) {
+			b, err := read(params["list"].(string))
+			return strings.Fields(string(b)), err
+		}})
 }
 
 func newCore(t *testing.T) *Core {
