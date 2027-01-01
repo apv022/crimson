@@ -47,13 +47,16 @@ func (c *compiler) actuators(list []*object) {
 
 func (c *compiler) motor(o *object, a *Actuator) {
 	j := c.jointRef(o)
-	u := jointUnit{"rad", "rad/s", "N*m", []string{"N*m*s/rad", "N*m*s"}}
-	gearUnits := []string{""}
-	if j != nil {
+	u := jointUnits(j)
+	gearUnits, force := []string{""}, []string{u.force}
+	switch {
+	case j == nil: // not known: either kind of joint may be meant
+		gearUnits, force = []string{"", "rad/m"}, []string{"N*m", "N"}
+	case j.Type == "slide":
+		gearUnits = []string{"rad/m", ""}
+		fallthrough
+	default:
 		a.Joint = j.Name
-		if u = jointUnits(j); j.Type == "slide" {
-			gearUnits = []string{"rad/m", ""}
-		}
 	}
 	ideal := func(field, says string) {
 		if !o.has(field) {
@@ -103,7 +106,7 @@ func (c *compiler) motor(o *object, a *Actuator) {
 	ideal("rotor_inertia", "the rotor is taken as massless")
 	a.ViscousFriction = o.value("viscous_friction", notNegative, u.damping...)
 	ideal("viscous_friction", "0 is used")
-	a.CoulombFriction = o.value("coulomb_friction", notNegative, u.force)
+	a.CoulombFriction = o.value("coulomb_friction", notNegative, force...)
 	ideal("coulomb_friction", "0 is used")
 	if t := o.sub("thermal"); t != nil {
 		h := &Thermal{ReferenceTemp: 20}
@@ -234,12 +237,12 @@ func (c *compiler) sensors(list []*object) {
 		case "encoder":
 			placed = false
 			j := c.jointRef(o)
-			pos := "rad"
+			pos := []string{"rad", "m"}
 			if j != nil {
-				s.Joint, pos = j.Name, jointUnits(j).pos
+				s.Joint, pos = j.Name, []string{jointUnits(j).pos}
 			}
 			s.CountsPerRev = o.value("counts_per_rev", positive, "")
-			s.Resolution = o.value("resolution", positive, pos)
+			s.Resolution = o.value("resolution", positive, pos...)
 			if s.CountsPerRev > 0 && s.Resolution > 0 {
 				c.fail(o.at("resolution"), "", "give either counts_per_rev or a resolution")
 			}

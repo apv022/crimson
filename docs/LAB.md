@@ -23,7 +23,9 @@ together. Code follows this page; change both together.
 `experiments/<name>.json`, format `crimson-experiment/1`. It links a model, a
 world, materials, actuators, sensors, control software and simulation settings.
 File paths are relative to the project folder. Unknown fields are errors.
-Quantities are numbers in SI or text with a unit.
+Quantities are numbers in SI, text with a unit, or equations of the experiment's
+`parameters`. [EXPERIMENT-FORMAT.md](EXPERIMENT-FORMAT.md) is the reference of
+every field, default and check, and of what is read from URDF, SDF and MJCF.
 
 ```json
 {
@@ -52,9 +54,9 @@ Quantities are numbers in SI or text with a unit.
 ```
 
 `model.file` is `.urdf`, `.sdf` or `.xml`/`.mjcf` (MJCF). `fixed_base` welds the
-URDF or SDF root link to the world; without it the root floats. `size` of a box
-is its full edge lengths; `sphere` takes `radius`; `cylinder` takes `radius`
-and `length`.
+URDF or SDF root link to the world; without it the root floats, unless the file
+fixes it. `size` of a box is its full edge lengths; `sphere` takes `radius`;
+`cylinder` and `capsule` take `radius` and `length`.
 
 ### Actuators
 
@@ -83,8 +85,8 @@ and `length`.
 ### Sensors
 
 Every sensor has `name`, `type` and optionally `rate` (default: every control
-step). Noise defaults to zero and is then listed as "ideal sensor" in the
-assumptions. Noise is drawn from the seeded generator, so a run repeats.
+step). Noise defaults to zero; a sensor without any is listed as an ideal sensor
+in the assumptions. Noise is drawn from the seeded generator, so a run repeats.
 
 | type | Fields | Reading |
 | --- | --- | --- |
@@ -124,10 +126,17 @@ coupling of motor electronics, heat and motion happens inside `robot.simulate`.
 
 | ID | Risk | Needs | Does |
 | --- | --- | --- | --- |
-| `model.inspect` | safe | none | Reads URDF, SDF or MJCF: links, joints, masses, missing properties, 3-D view |
-| `experiment.check` | safe | none | Validates an experiment and everything it links; reports what is determined and what is not |
+| `model.inspect` | safe | none | Reads URDF, SDF or MJCF: links, joints, masses, what is missing or impossible, suggested masses, 3-D view |
+| `experiment.check` | safe | none | Validates an experiment and everything it links; says what is determined, what is assumed and by whom, and what nobody says |
 | `robot.simulate` | safe | Python with mujoco, numpy | Runs an experiment with a built-in controller |
 | `robot.simulate-code` | code | the same | The same with the experiment's Python controller |
+
+The first two succeed when they could read the file, also when they found
+errors: the findings are the result. `errors`, `ready` and `verdict` are metrics
+for checks, problems with a file and line are the run's diagnostics, and tables
+list the rest. `model.inspect` takes `file`, and optionally `pose` (a list of
+`{"joint", "position"}`), `density` for suggestions and `links` to report
+positions of. `experiment.check` takes `experiment` and `overrides`.
 
 `robot.simulate` parameters: `experiment` (file), `duration`, `timestep`,
 `seed` (optional overrides), and `overrides`: a list of

@@ -110,3 +110,23 @@ func FuzzNetlist(f *testing.F) {
 		}
 	})
 }
+
+// The experiment file itself: whatever it says, a check ends with a compiled
+// experiment or a reason, also when its model cannot be read.
+func FuzzExperiment(f *testing.F) {
+	f.Add(armExperiment)
+	f.Add(`{"format":"crimson-experiment/1","model":{"file":"models/gone.urdf"},"parameters":{"a":"= b","b":"= a*2"},"materials":{"x":{"density":1}},"assume":[{"body":"upper","density":"= a"},{"joint":"elbow","friction":1}],
+ "actuators":[{"name":"r","type":"rotor","body":"tip","pos":[0,0,0],"axis":[0,0,1],"thrust_coefficient":1,"torque_coefficient":1,"spin":1,"max_speed":1},{"name":"m","type":"dc-motor","joint":"elbow","gear":1,"voltage":1,"circuit":{"file":"c.cir","resistor":"R1"}}],
+ "sensors":[{"name":"l","type":"lidar","body":"tip","rays":9,"fov":1,"max_range":1},{"name":"d","type":"depth","body":"tip","width":9,"height":9,"fovy":1,"max_range":1}],"simulation":{"duration":1}}`)
+	f.Fuzz(func(t *testing.T, s string) {
+		if len(s) > 1<<15 {
+			return
+		}
+		files := arm.with("experiments/e.json", s, "c.cir", "t\nR1 1 0 1\n")
+		rep := Check(files.read, "experiments/e.json", []Override{{Name: "control.kp", Value: 2.0}})
+		if (rep.Compiled == nil) != (rep.Issues.Count(Error) > 0) {
+			t.Fatalf("compiled %v with %+v", rep.Compiled != nil, rep.Issues)
+		}
+		_, _ = Linked(files.read, "experiments/e.json")
+	})
+}

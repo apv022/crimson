@@ -65,7 +65,13 @@ func TestEveryProblemAtOnce(t *testing.T) {
 	}
 	// Without the model, what depends on it cannot be said, and the rest is.
 	delete(f, "models/arm.urdf")
+	f["experiments/e.json"] = strings.Replace(f["experiments/e.json"], `"gear": 100,`, `"gear": "100 rad/m", "coulomb_friction": "3 N", "viscous_friction": "1 N*s/m",`, 1)
 	rep = check(f)
+	for _, i := range rep.Issues {
+		if strings.Contains(i.Where, "friction") && i.Where != "world.ground.friction" || strings.HasSuffix(i.Where, "gear") {
+			t.Errorf("without the model nobody can say that this is wrong: %+v", i)
+		}
+	}
 	wantIssue(t, rep.Issues, Error, "model", "cannot be read")
 	for i, w := range want {
 		if strings.Contains(w[0], "[n].joint") || strings.HasPrefix(w[0], "initial.") {
