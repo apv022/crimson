@@ -106,6 +106,8 @@ All 46 studies in them ran without a failed check on the development machine
 - [Capabilities](docs/CAPABILITIES.md), and notes per domain in
   [docs/domains](docs/domains)
 - [Security](docs/SECURITY.md): what agents can do, the sandbox, and known gaps
+- [Test report](docs/TEST-REPORT.md): what was run and what was not
+- [Measurements](docs/BENCHMARKS.md) against the earlier version
 - [Project format](docs/PROJECT-FORMAT.md), including projects from earlier
   versions
 - [Architecture](docs/ARCHITECTURE.md), [HTTP API](docs/API.md) and
