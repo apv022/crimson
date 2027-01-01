@@ -54,7 +54,10 @@ Quantities are numbers in SI or text with a unit.
 `model.file` is `.urdf`, `.sdf` or `.xml`/`.mjcf` (MJCF). `fixed_base` welds the
 URDF or SDF root link to the world; without it the root floats. `size` of a box
 is its full edge lengths; `sphere` takes `radius`; `cylinder` takes `radius`
-and `length`.
+and `length`. Contacts are soft: one settles in `simulation.contact_time`
+(MuJoCo's `solref`, 20 ms unless the experiment says otherwise, at least two time
+steps). A shorter time holds a gripped or turning body better: one that a gripper
+swings round at ω on a radius r slips outwards at about `ω² r` times half of it.
 
 ### Actuators
 

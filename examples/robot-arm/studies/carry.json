@@ -4,7 +4,7 @@
   "description": "Reach down, lift, swing 120 degrees and set down, with computed torque. The controller believes every mass is 5 % too high and sees only encoders.",
   "operation": "robot.simulate",
   "params": {
-    "experiment": "experiments/pick-and-place.json"
+    "experiment": "experiments/carry.json"
   },
   "checks": [
     {

@@ -4,7 +4,7 @@
   "description": "A PID loop on each joint, with no knowledge of masses or gravity, for comparison with study 3.",
   "operation": "robot.simulate",
   "params": {
-    "experiment": "experiments/pick-and-place.json",
+    "experiment": "experiments/carry.json",
     "overrides": [
       {
         "name": "control.mode",

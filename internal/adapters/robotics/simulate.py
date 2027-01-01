@@ -143,6 +143,12 @@ class Sim:
         m.opt.integrator, self.rk4 = INTEGRATORS[kind], kind == "rk4"
         m.opt.enableflags |= int(mujoco.mjtEnableBit.mjENBL_ENERGY)
         m.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_AUTORESET)  # a blow-up must be seen, not hidden
+        if sim.get("contactTime"):
+            m.geom_solref[:] = m.jnt_solref[:] = (sim["contactTime"], 1)
+        # MuJoCo's dry friction in a joint lets it creep while it should stick:
+        # by default at 0.02 rad/s for each 50 rad/s^2 of torque over inertia. Stiffer is a hundred times less.
+        usual = (m.dof_solimp[:, :2] == (0.9, 0.95)).all(1)
+        m.dof_solimp[usual, :2] = 0.999
         if m.nu:
             m.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_ACTUATION)
             out.warn(f"The model file's own {m.nu} actuator(s) are switched off; only the experiment's actuators act.")
@@ -218,6 +224,10 @@ class Sim:
         pick = np.array([[a, a + 1, a + 2] for a in slots], dtype=int).reshape(-1, 2, 3)
         peak_r = np.zeros((len(pick), 3))  # force, bending moment, moment about the axis
         self.peak_contact = 0.0
+        # Where the energy goes. RK4 takes several forces per step and rotors push on
+        # bodies, not joints, so the sums below would not mean anything there.
+        self.audit = m.nv and not (self.rk4 or drive.rotors or m.ngravcomp or m.ntendon or m.opt.density or m.opt.viscosity)
+        self.lost = np.zeros(3)  # J in viscous friction, in dry friction of joints, in contacts and joint limits
         self.contacts_seen = False
         frame = 0
         wall = shown = time.perf_counter()
@@ -242,6 +252,7 @@ class Sim:
                 if scene.due(frame, last):
                     scene.pose(t, d, rec.q[-1])
             drive.before(d, last)
+            v0 = d.qvel.copy()
             if last:  # forces at the final instant, without moving on
                 mujoco.mj_forward(m, d)
             elif self.rk4:
@@ -250,6 +261,10 @@ class Sim:
                 mujoco.mj_step2(m, d)
             if not last:
                 drive.after(d)
+                if self.audit:
+                    v = (v0 + d.qvel) / 2
+                    dry = -float(d.efc_force[d.ne:d.ne + d.nf] @ v[d.efc_id[d.ne:d.ne + d.nf]]) if d.nf else 0.0
+                    self.lost += (float((drive.base * d.qvel) @ v), dry, -float(d.qfrc_constraint @ v) - dry)
             if d.ncon:
                 self.contacts_seen = True
             if len(pick):
@@ -436,6 +451,12 @@ def report(sim, c, out):
     column("kinetic energy", "J", E[:, 1])
     plot("Mechanical energy", "Energy", "J", [line("potential", t, E[:, 0]), line("kinetic", t, E[:, 1]), line("total", t, total)])
     out.metric("mechanical_energy_change", total[-1] - total[0], "J", "potential plus kinetic energy, end minus start")
+    if s.audit:
+        lost = s.lost * s.dt
+        given = sum(a.work for a in s.actuators.values())
+        out.metric("joint_friction_loss", lost[0] + lost[1], "J", "energy lost in viscous and dry friction of the joints")
+        out.metric("contact_loss", lost[2], "J", "energy lost in contacts and at joint limits")
+        out.metric("energy_error", total[-1] - total[0] + lost.sum() - given, "J", "what the energy balance misses: change of mechanical energy plus losses, minus the work of the actuators; an error of the time steps")
     if s.contacts_seen:
         column("largest contact force", "N", np.array(rec.contact))
         plot("Largest contact force", "Force", "N", [line("at one contact point", t, rec.contact)])
@@ -529,7 +550,7 @@ def actuators(s, rec, t, names, plot, column, out):
         if a.eff < 1:
             out.metric(f"{k}_gear_loss", a.gear_loss, "J", f"energy lost in the gear of {a.name}")
     if any(a.type == "dc-motor" and a.eff < 1 for a in acts):
-        out.assume("Gears: the same efficiency at every load and speed, whether the motor drives the load or the load the motor.")
+        out.assume("Gears: the same efficiency at every load and speed, whether the motor drives the load or the load the motor. At standstill the motor carries the gear's loss too; a real gear can hold a load with less current, down to the efficiency squared times as much.")
     if any(a.type == "dc-motor" for a in acts):
         out.assume("Motors: constant torque constant, equal to the back-EMF constant; no cogging, magnetic saturation, iron loss or PWM ripple; an ideal supply that also takes current back.")
     if any(a.type == "rotor" for a in acts):

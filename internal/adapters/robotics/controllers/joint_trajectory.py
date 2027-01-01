@@ -12,11 +12,20 @@ Control object:
      "mass_error": 0.1,                the controller believes every mass is 10 % higher than it is
      "tool": "payload",                the body whose path is drawn and measured
      "settle": "1 s",                  the last part of the run is averaged for the hold_* metrics
-     "equivalent_load": {"joint": "shoulder", "lever": "0.3 m"}}
+     "equivalent_load": {"joint": "shoulder", "lever": "0.3 m"},
                                        reports the joint's peak torque as a force at that lever
                                        arm, for a stress check of the link
+     "grip": {"from": "1.5 s", "lift": "1.9 s", "to": "6.4 s",
+              "force": {"right_finger": "-15 N"}, "load": "0.5 kg", "object": "block"}}
 
 Add "state": "truth" to skip the encoders.
+
+A grip drives the joints named in "force" with that force or torque (positive
+along the joint's axis) from "from" to "to" instead of along the plan; the
+others keep to it, so one finger says where the object is and the other presses.
+From "lift" on, a model-based mode counts "load" as a point mass at the tool.
+Only friction at the fingers holds the object. "object" is the body whose
+movement in the tool's frame between "lift" and "to" is reported as slip.
 
 Between waypoints each joint follows the quintic polynomial that starts and
 ends at rest with zero acceleration. A joint that a waypoint leaves out keeps
@@ -40,6 +49,7 @@ import math
 
 import mujoco
 import numpy as np
+from base import find
 
 
 def quintic(s):
@@ -47,7 +57,7 @@ def quintic(s):
     return (s**3 * (10 + s * (-15 + 6 * s)), 30 * s**2 * (1 - s) ** 2, 60 * s * (1 - s) * (1 - 2 * s))
 
 
-FIELDS = {"type", "rate", "state", "mode", "waypoints", "repeat", "bandwidth", "kp", "ki", "kd", "mass_error", "tool", "settle", "equivalent_load"}
+FIELDS = {"type", "rate", "state", "mode", "waypoints", "repeat", "bandwidth", "kp", "ki", "kd", "mass_error", "tool", "settle", "equivalent_load", "grip"}
 
 
 def number(v, what, low=-math.inf):
@@ -163,6 +173,7 @@ class Controller:
             if not isinstance(self.load, dict) or self.load.get("joint") not in self.acts:
                 raise ValueError('joint-trajectory: equivalent_load needs {"joint": one with an actuator, "lever": a length}')
             number(self.load.get("lever"), "lever of equivalent_load", 1e-6)
+        self.grip = self.read_grip(cfg.get("grip"))
         self.last, self.speed, self.sum = None, np.zeros(n), np.zeros(n)
         self.tau = 2 * self.dt  # filter on the speed estimate of "pid"
         # Three times faster than the loop: fast enough to leave it alone, slow enough to smooth the counts.
@@ -176,6 +187,31 @@ class Controller:
         if isinstance(v, dict) and set(v) - set(self.names):
             raise ValueError(f"joint-trajectory: {key} names {sorted(set(v) - set(self.names))[0]!r}, which has no actuator")
         return np.array([number(v.get(j, 0) if isinstance(v, dict) else v, f"{key} of {j}", 0) for j in self.names])
+
+    def read_grip(self, g):
+        if g is None:
+            return None
+        if not isinstance(g, dict) or set(g) - {"from", "lift", "to", "force", "load", "object"}:
+            raise ValueError("joint-trajectory: grip takes from, lift, to, force, load and object, nothing else")
+        out = {k: number(g.get(k), f"{k} of grip", 0) for k in ("from", "lift", "to")}
+        if not out["from"] <= out["lift"] < out["to"]:
+            raise ValueError("joint-trajectory: a grip needs from <= lift < to")
+        force = g.get("force")
+        if not isinstance(force, dict) or not force or set(force) - set(self.names):
+            raise ValueError("joint-trajectory: the force of grip needs one value per joint that presses, and each needs an actuator")
+        out["force"] = np.array([number(force[j], f"force of {j} in grip") if j in force else math.nan for j in self.names])
+        out["load"] = number(g.get("load", 0), "load of grip", 0)
+        if out["load"] and (self.tool is None or self.mode == "pid"):
+            raise ValueError("joint-trajectory: the load of grip needs a tool and a mode that uses a model")
+        if out["load"]:
+            out["tool"] = find(self.ctx.model, mujoco.mjtObj.mjOBJ_BODY, self.tool, "body")
+            out["empty"] = float(self.ctx.model.body_mass[out["tool"]])
+        out["object"], out["track"] = g.get("object"), []
+        if out["object"] is not None:
+            if self.tool is None:
+                raise ValueError("joint-trajectory: the object of grip needs a tool")
+            self.ctx.truth.pos(out["object"])
+        return out
 
     def where(self, q):
         """The tool's position for joint positions q."""
@@ -195,12 +231,23 @@ class Controller:
         true = np.array([self.ctx.truth.q(j) for j in self.names])
         q = true if self.truth else np.array([obs[self.sensor[j]] for j in self.names])
         ref, vref, aref = self.plan.at(t)
+        press, g = np.zeros(len(self.names), dtype=bool), self.grip
+        if g:
+            now = t + 1e-9
+            if g["load"]:
+                self.ctx.model.body_mass[g["tool"]] = g["empty"] + (g["load"] if g["lift"] <= now < g["to"] else 0.0)
+            if g["from"] <= now < g["to"]:
+                press = np.isfinite(g["force"])
+                self.sum[press] = 0.0
+            if g["object"] is not None and g["lift"] <= now <= g["to"] + self.dt:
+                truth = self.ctx.truth
+                g["track"].append(truth.mat(self.tool).T @ (truth.pos(g["object"]) - truth.pos(self.tool)))
         err = ref - q
         if self.observer:
             o = self.observer
             o.update(q)
             self.speed = o.v
-            fb = self.kp * (ref - o.q) + self.kd * (vref - o.v)
+            fb = np.where(press, 0.0, self.kp * (ref - o.q) + self.kd * (vref - o.v))
             # The integral stands for what the model has wrong, so it causes no acceleration.
             o.a = fb + aref if self.mode == "computed-torque" else fb
         else:
@@ -208,7 +255,7 @@ class Controller:
                 self.speed += (q - self.last - self.speed * self.dt) / (self.tau + self.dt)
             fb = self.kp * err + self.kd * (vref - self.speed)
         self.last = q.copy()
-        fb = fb + self.ki * (self.sum + err * self.dt)
+        fb = np.where(press, 0.0, fb + self.ki * (self.sum + err * self.dt))
         if self.mode == "pid":
             torque = fb
         else:
@@ -225,11 +272,13 @@ class Controller:
                     tau[j] += full[i, i] * a
             # Dry friction along the planned motion; a smooth step avoids chatter at rest.
             torque = np.array([tau[j] for j in self.names]) + self.friction * np.tanh(vref / 0.02)
+        if press.any():
+            torque = np.where(press, g["force"], torque)
         out = {}
         for i, j in enumerate(self.names):
             a = self.acts[j]
             out[a.name] = cmd = a.command_for(torque[i], self.speed[i])
-            if abs(cmd) <= a.limit or err[i] * torque[i] < 0:  # no wind-up at the limit
+            if not press[i] and (abs(cmd) <= a.limit or err[i] * torque[i] < 0):  # no wind-up at the limit
                 self.sum[i] += err[i] * self.dt
         log = self.log
         log["t"].append(t)
@@ -264,11 +313,16 @@ class Controller:
             late = t >= self.ctx.duration - self.settle
             for i, j in enumerate(self.names):
                 out.metric(f"hold_{j}_torque", float(torque[late, i].mean()), "N*m", f"mean drive torque at {j} over the last {self.settle:g} s")
+                out.metric(f"hold_{j}_ripple", float(torque[late, i].std()), "N*m", f"standard deviation of that torque; large when the drive chatters")
                 out.metric(f"hold_{j}_error", float(e[late, i].mean()), "rad", f"mean error of {j} over the last {self.settle:g} s")
             for i, s in enumerate(self.force):
                 f = np.array(self.log["force"])[late, i].mean(0)
                 out.metric(f"hold_{s}", float(np.linalg.norm(f[:3])), "N", f"size of the mean force that {s} measured over the last {self.settle:g} s")
                 out.metric(f"hold_{s}_torque", float(np.linalg.norm(f[3:])), "N*m", f"size of the mean torque that {s} measured, same time")
+        if self.grip and self.grip["track"]:
+            p = np.array(self.grip["track"])
+            slip = np.linalg.norm(p - p[0], axis=1)
+            out.metric("grip_slip", float(slip.max()), "m", f"largest movement of {self.grip['object']} in the fingers between lifting and letting go")
         if self.load:
             j, lever = self.load["joint"], self.load["lever"]
             peak = float(np.abs(torque[:, self.names.index(j)]).max())

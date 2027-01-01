@@ -4,7 +4,7 @@
   "description": "The pick and place path with 0.5 to 2 kg. Current, heat and tool error grow with the load.",
   "operation": "robot.simulate",
   "params": {
-    "experiment": "experiments/pick-and-place.json",
+    "experiment": "experiments/carry.json",
     "overrides": [
       {
         "name": "parameters.payload",

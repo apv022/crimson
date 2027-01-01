@@ -1010,6 +1010,11 @@ func (c *compiler) simulation(o *object) {
 		s.Seed = int64(*f)
 	}
 	s.Integrator = o.pick("integrator", s.Integrator, "Euler", "RK4", "implicit", "implicitfast")
+	if o.has("contact_time") {
+		if s.ContactTime = o.value("contact_time", positive, "s"); s.ContactTime > 0 && s.ContactTime < 2*s.Timestep*(1-1e-9) {
+			c.fail(o.at("contact_time"), "", "must be at least two time steps (%s s)", num(2*s.Timestep))
+		}
+	}
 	o.done()
 }
 
@@ -1051,7 +1056,11 @@ func (c *compiler) contacts() {
 			c.assume("No friction is given for the object %q, so a contact uses the friction of the other surface.", o.body.Name)
 		}
 	}
-	c.assume("Contacts and joint limits are MuJoCo's soft constraints with its default stiffness (solref 0.02 1); rolling and torsional friction are not modelled.")
+	stiff := "its default stiffness (solref 0.02 1)"
+	if t := c.out.Simulation.ContactTime; t > 0 {
+		stiff = "a time constant of " + num(t) + " s (simulation.contact_time)"
+	}
+	c.assume("Contacts and joint limits are MuJoCo's soft constraints with %s; rolling and torsional friction are not modelled.", stiff)
 	if mesh {
 		c.assume("Collision meshes are replaced by their convex hulls.")
 	}
