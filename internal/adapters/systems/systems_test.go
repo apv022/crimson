@@ -428,6 +428,20 @@ func TestModelicaQuietFailures(t *testing.T) {
 	}
 	r := b.run("systems.modelica", `{"file":"models/pulse.mo","model":"Pulse","stop":1000}`)
 	near(t, r, "final_x", 0.3*math.Sqrt(math.Pi), 1e-5)
+	if _, err := tools.NewRegistry().Python("fmpy"); err == nil {
+		r = b.run("systems.export-fmu", `{"file":"models/pulse.mo","model":"Pulse","kind":"me_cs"}`)
+		data, err := os.ReadFile(filepath.Join(b.p.Root, "runs", r.ID, "work", "Pulse.fmu"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.p.WriteBytes("models/Pulse.fmu", data); err != nil {
+			t.Fatal(err)
+		}
+		for _, kind := range []string{"me", "cs"} {
+			r = b.run("systems.fmu-simulate", `{"file":"models/Pulse.fmu","kind":"`+kind+`","stop":1000,"dt":10,"variables":["x"]}`)
+			near(t, r, "final_x", 0.3*math.Sqrt(math.Pi), 1e-5)
+		}
+	}
 	r = b.run("systems.modelica", `{"file":"models/early.mo","model":"Early","stop":2}`)
 	if !strings.Contains(strings.Join(r.Warnings, " "), "before the stop time") {
 		t.Errorf("no warning about the early end: %q", r.Warnings)

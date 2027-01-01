@@ -87,3 +87,14 @@ Upstream: [scipy.linalg](https://docs.scipy.org/doc/scipy/reference/linalg.html)
 [Octave options](https://docs.octave.org/latest/Command-Line-Options.html),
 [Julia options](https://docs.julialang.org/en/v1/manual/command-line-interface/),
 [Maxima options](https://maxima.sourceforge.io/docs/manual/Command_002dline-options.html).
+
+## What was hardened against quiet errors
+
+- `math.ode` takes at least 1000 steps over the time span, so a pulse longer
+  than a thousandth of it is seen. A stop expression that is zero at the start
+  counts from the moment it leaves zero.
+- `math.integrate` integrates a one-variable integral a second time in about
+  100 pieces. If the first pass missed a peak, the second value is used and a
+  warning says so. Double and triple integrals get a single pass.
+- `math.roots` accepts a solution only if a tiny step would remove what is left
+  of the equations, whatever their units, and ignores sign changes across jumps.

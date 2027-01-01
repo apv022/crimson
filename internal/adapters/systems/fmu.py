@@ -76,6 +76,20 @@ def check_names(names, known, where):
             raise InputError(f"{where} has no variable called {name!r}")
 
 
+def short_steps(longest):
+    """FMPy lets CVode step over a fiftieth of the time span, and so right over
+    a short pulse in a model-exchange FMU. It has no option for that."""
+    from fmpy import sundials
+    original = sundials.CVodeSolver
+
+    class Limited(original):
+        def __init__(self, *args, **kwargs):
+            kwargs["maxStep"] = min(kwargs.get("maxStep", longest), longest)
+            kwargs["maxNumSteps"] = 100_000
+            super().__init__(*args, **kwargs)
+    sundials.CVodeSolver = Limited
+
+
 def simulate(p):
     model, known = describe(p["file"])
     start = {s["name"]: s["value"] for s in p["set"]}
@@ -86,6 +100,7 @@ def simulate(p):
         raise InputError("the FMU has no outputs; name the variables to report")
     if p["stop"] / p["dt"] > MAX_SAMPLES:
         raise InputError(f"stop time / output step is over the limit of {MAX_SAMPLES}")
+    short_steps(p["stop"] / 1000)
     kind = {"auto": None, "cs": "CoSimulation", "me": "ModelExchange"}[p["kind"]]
     result = fmpy.simulate_fmu(p["file"], validate=False, start_time=0.0, stop_time=p["stop"], output_interval=p["dt"], relative_tolerance=p["tolerance"],
                                fmi_type=kind, start_values=start, output=names, model_description=model)
