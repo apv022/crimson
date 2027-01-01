@@ -146,9 +146,12 @@ func Actions(core *actions.Core) http.Handler {
 			sol.WriteJSON(w, http.StatusOK, out)
 			return
 		}
-		// The daemon sets Sol-Requested when the owner approved the call.
+		// The daemon sets Sol-Requested when the owner approved the call in
+		// Sol's inbox. That shows the arguments, which is enough to delete
+		// something. It cannot show or pin the files that a run would execute,
+		// so code still goes through Crimson's own queue.
 		var out any
-		if sol.CallerOf(r).Requested.IsZero() {
+		if sol.CallerOf(r).Requested.IsZero() || a.Effect != actions.Destructive {
 			out, err = core.Dispatch(r.Context(), actor, name, body)
 		} else {
 			out, err = core.DispatchApproved(r.Context(), actor, name, body)

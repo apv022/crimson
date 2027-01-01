@@ -177,7 +177,7 @@ func cmdToken(args []string) error {
 	if err != nil {
 		return err
 	}
-	if os.Getenv("CRIMSON_AGENT") != "" {
+	if os.Getenv("CRIMSON_AGENT") != "" || os.Getenv("CRIMSON_TOKEN") != "" {
 		return usageError("agents cannot manage tokens")
 	}
 	if len(args) == 1 && args[0] == "list" {

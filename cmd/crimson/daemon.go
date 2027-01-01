@@ -66,6 +66,11 @@ func running(ctx context.Context) (*serverInfo, bool) {
 	if err := jsonx.ReadFile(infoPath(dir), &info); err != nil {
 		return nil, false
 	}
+	// A server that was killed leaves this file behind, and by now another
+	// program may listen on its port: do not send it the owner's key.
+	if info.PID <= 0 || syscall.Kill(info.PID, 0) != nil {
+		return nil, false
+	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", info.URL+"api/v1/session", nil)
