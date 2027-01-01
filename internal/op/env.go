@@ -306,6 +306,23 @@ func cmpOr(a, b string) string {
 	return b
 }
 
+// scriptMemoryMB is three quarters of the computer's memory, or 8 GB when that
+// is unknown. It bounds address space, of which Python and its libraries use
+// little beyond what they fill.
+var scriptMemoryMB = sync.OnceValue(func() int {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err == nil {
+		if _, rest, ok := strings.Cut(string(b), "MemTotal:"); ok {
+			if f := strings.Fields(rest); len(f) > 0 {
+				if kb, err := strconv.Atoi(f[0]); err == nil {
+					return max(4096, kb/1024*3/4)
+				}
+			}
+		}
+	}
+	return 8192
+})
+
 // Script runs an embedded Python adapter. The script gets two arguments, a
 // JSON file of parameters and a path where it must write a JSON Result. lib
 // holds extra modules (file name to source) placed next to the script.
@@ -337,6 +354,12 @@ func (e *Env) Script(ctx context.Context, py *tools.Tool, name, source string, l
 	out, err := e.Path(result)
 	if err != nil {
 		return nil, err
+	}
+	// The numbers of a safe operation come from anyone, and a huge one must
+	// fail this run rather than exhaust the computer.
+	if limits := e.Limits; limits.MemoryMB == 0 {
+		e.Limits.MemoryMB = scriptMemoryMB()
+		defer func() { e.Limits = limits }()
 	}
 	_, err = e.Exec(ctx, py, sandbox.Cmd{Args: []string{"-E", script, in, out}})
 	res := &Result{}

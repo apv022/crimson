@@ -220,6 +220,8 @@ func riskOfRun(c *Call) (op.Risk, error) {
 	return o.Spec().Risk, nil
 }
 
+const maxAgentQueue = 200
+
 func startRun(c *Call) (any, error) {
 	p, err := openArg(c)
 	if err != nil {
@@ -228,6 +230,10 @@ func startRun(c *Call) (any, error) {
 	req, err := c.Core.requestFor(c, p)
 	if err != nil {
 		return nil, err
+	}
+	// An agent in a loop must not fill the disk and the queue.
+	if !c.Actor.IsPerson() && c.Core.Jobs.Active() >= maxAgentQueue {
+		return nil, Errorf("conflict", "%d runs are queued or running already; wait for some to finish", maxAgentQueue)
 	}
 	rec, err := c.Core.Jobs.Submit(*req)
 	if err != nil {

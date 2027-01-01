@@ -161,6 +161,9 @@ func runKiCad(ctx context.Context, env *op.Env, kind, file string, args ...strin
 	return readReport(data, kind, file)
 }
 
+// kicadFiles are the files a check may need next to the one it reads.
+var kicadFiles = []string{".kicad_pro", ".kicad_dru", ".kicad_sch", ".kicad_pcb", ".kicad_prl", ".kicad_wks", ".kicad_sym", ".kicad_mod", "fp-lib-table", "sym-lib-table"}
+
 var kicadLimits = []string{
 	"Only as good as the rules in the project: give the .kicad_pro file (and .kicad_dru) or KiCad uses its defaults.",
 	"The adapter was written from KiCad's documentation and source; see docs/domains/electronics.md for what has been run.",
@@ -171,7 +174,7 @@ var opDRC = op.Func{S: op.Spec{
 	Summary: "Runs KiCad's design rule check on a board and lists the findings.",
 	Params: schema.Obj(
 		schema.R("board", schema.FilePath("Board", ".kicad_pcb")),
-		schema.F("files", schema.ArrayOf("Project files", schema.FilePath("File")).Doc("The .kicad_pro next to the board, custom rules (.kicad_dru), and for the parity check every .kicad_sch.")),
+		schema.F("files", schema.ArrayOf("Project files", schema.FilePath("File", kicadFiles...)).Doc("The .kicad_pro next to the board, custom rules (.kicad_dru), and for the parity check every .kicad_sch.")),
 		schema.F("parity", schema.Bool("Compare with the schematic")),
 	),
 	Metrics: []op.MetricDoc{
@@ -192,7 +195,7 @@ var opERC = op.Func{S: op.Spec{
 	Summary: "Runs KiCad's electrical rule check on a schematic and lists the findings.",
 	Params: schema.Obj(
 		schema.R("schematic", schema.FilePath("Schematic", ".kicad_sch")),
-		schema.F("files", schema.ArrayOf("Project files", schema.FilePath("File")).Doc("The .kicad_pro next to the schematic and every sub-sheet.")),
+		schema.F("files", schema.ArrayOf("Project files", schema.FilePath("File", kicadFiles...)).Doc("The .kicad_pro next to the schematic and every sub-sheet.")),
 	),
 	Metrics: []op.MetricDoc{
 		{Name: "violations", Description: "Electrical rule violations."}, {Name: "errors", Description: "Findings of severity error."}, {Name: "warnings", Description: "Findings of severity warning."}, {Name: "excluded", Description: "Findings the designer has excluded; not counted above."},
