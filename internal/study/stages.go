@@ -96,39 +96,33 @@ func (s *Study) validateStages() error {
 
 // Lookup returns the value at a parameter path, in the syntax of Set.
 func Lookup(params map[string]any, p string) (any, error) {
+	segs, err := splitPath(p)
+	if err != nil {
+		return nil, err
+	}
 	var cur any = params
-	for _, s := range strings.Split(p, ".") {
-		m := segRe.FindStringSubmatch(s)
-		if m == nil {
-			return nil, fmt.Errorf("bad parameter path %q", p)
-		}
-		segs := []string{m[1]}
-		if m[2] != "" {
-			segs = append(segs, m[2])
-		}
-		for _, seg := range segs {
-			switch node := cur.(type) {
-			case map[string]any:
-				v, ok := node[seg]
-				if !ok {
-					return nil, fmt.Errorf("there is no %q", p)
-				}
-				cur = v
-			case []any:
-				found := false
-				for i, item := range node {
-					m, _ := item.(map[string]any)
-					if m != nil && (m["ref"] == seg || m["name"] == seg || m["id"] == seg) || fmt.Sprint(i) == seg {
-						cur, found = item, true
-						break
-					}
-				}
-				if !found {
-					return nil, fmt.Errorf("there is no %q", p)
-				}
-			default:
+	for _, seg := range segs {
+		switch node := cur.(type) {
+		case map[string]any:
+			v, ok := node[seg]
+			if !ok {
 				return nil, fmt.Errorf("there is no %q", p)
 			}
+			cur = v
+		case []any:
+			found := false
+			for i, item := range node {
+				m, _ := item.(map[string]any)
+				if m != nil && (m["ref"] == seg || m["name"] == seg || m["id"] == seg) || fmt.Sprint(i) == seg {
+					cur, found = item, true
+					break
+				}
+			}
+			if !found {
+				return nil, fmt.Errorf("there is no %q (%s)", p, itemNames(node))
+			}
+		default:
+			return nil, fmt.Errorf("there is no %q", p)
 		}
 	}
 	return cur, nil

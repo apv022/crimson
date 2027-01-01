@@ -380,7 +380,47 @@ func Numeric(v any) (float64, string, bool) {
 	return f, u, err == nil
 }
 
-var segRe = regexp.MustCompile(`^([A-Za-z0-9_-]+)(?:\[([^\]]+)\])?$`)
+var segRe = regexp.MustCompile(`^([A-Za-z0-9_-]+)(?:\[([^\]]+)\])?(?:\.|$)`)
+
+// splitPath breaks a parameter path into steps. A name in brackets may hold
+// dots, as in "overrides[control.kp].value".
+func splitPath(p string) ([]string, error) {
+	var segs []string
+	for rest := p; rest != "" || segs == nil; {
+		m := segRe.FindStringSubmatch(rest)
+		if m == nil || m[0] == rest && strings.HasSuffix(rest, ".") {
+			return nil, fmt.Errorf("bad parameter path %q; write it like drive.frequency, loads[tip].force.0 or overrides[control.kp].value", p)
+		}
+		segs = append(segs, m[1])
+		if m[2] != "" {
+			segs = append(segs, m[2])
+		}
+		rest = rest[len(m[0]):]
+	}
+	return segs, nil
+}
+
+// itemNames lists what the items of a list can be called, for messages.
+func itemNames(list []any) string {
+	var names []string
+	for _, x := range list {
+		if m, ok := x.(map[string]any); ok {
+			for _, k := range []string{"ref", "name", "id"} {
+				if n, ok := m[k].(string); ok && n != "" {
+					names = append(names, n)
+					break
+				}
+			}
+		}
+	}
+	switch {
+	case len(list) == 0:
+		return "the list is empty; put the item in params first, with a nominal value"
+	case len(names) == 0:
+		return fmt.Sprintf("use an index from 0 to %d", len(list)-1)
+	}
+	return "it has " + strings.Join(names[:min(len(names), 12)], ", ")
+}
 
 // Set returns a deep copy of params with the value at path replaced. A path
 // is dotted, and a list element is chosen by index or by its name, ref or id:
@@ -397,16 +437,9 @@ func Set(params map[string]any, p string, value any) (map[string]any, error) {
 	if root == nil {
 		root = map[string]any{}
 	}
-	var segs []string
-	for _, s := range strings.Split(p, ".") {
-		m := segRe.FindStringSubmatch(s)
-		if m == nil {
-			return nil, fmt.Errorf("bad parameter path %q", p)
-		}
-		segs = append(segs, m[1])
-		if m[2] != "" {
-			segs = append(segs, m[2])
-		}
+	segs, err := splitPath(p)
+	if err != nil {
+		return nil, err
 	}
 	var cur any = root
 	for i, seg := range segs {
@@ -429,7 +462,7 @@ func Set(params map[string]any, p string, value any) (map[string]any, error) {
 			if idx < 0 {
 				n, err := strconv.Atoi(seg)
 				if err != nil || n < 0 || n >= len(node) {
-					return nil, fmt.Errorf("parameter path %q: no item %q", p, seg)
+					return nil, fmt.Errorf("parameter path %q: no item %q: %s", p, seg, itemNames(node))
 				}
 				idx = n
 			}

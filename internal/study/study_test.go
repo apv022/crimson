@@ -2,6 +2,7 @@ package study
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -64,6 +65,32 @@ func TestSweepRefusesHalfUnits(t *testing.T) {
 		c.w.Param = "x"
 		if got, err := c.w.Expand(); err != nil || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%+v: %v, %v", c.w, got, err)
+		}
+	}
+}
+
+// The path of an override holds dots of its own.
+func TestDottedItemNames(t *testing.T) {
+	params := map[string]any{"overrides": []any{map[string]any{"name": "control.kp", "value": 1.0}, map[string]any{"name": "actuators.shoulder.gear", "value": 100.0}}}
+	got, err := Set(params, "overrides[actuators.shoulder.gear].value", 80.0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := Lookup(got, "overrides[actuators.shoulder.gear].value"); err != nil || v != 80.0 {
+		t.Fatal(v, err)
+	}
+	if v, _ := Lookup(got, "overrides[control.kp].value"); v != 1.0 {
+		t.Fatal("the wrong item changed", got)
+	}
+	if v, _ := Lookup(params, "overrides[actuators.shoulder.gear].value"); v != 100.0 {
+		t.Fatal("the original changed")
+	}
+	if _, err := Set(params, "overrides[control.ki].value", 1.0); err == nil || !strings.Contains(err.Error(), "control.kp") {
+		t.Fatalf("the message should name what is there: %v", err)
+	}
+	for _, bad := range []string{"", "a..b", "a.", ".a", "a[", "a[x]b", "a[]"} {
+		if _, err := Set(params, bad, 1.0); err == nil {
+			t.Errorf("accepted %q", bad)
 		}
 	}
 }
