@@ -21,6 +21,7 @@ import (
 
 	"github.com/apv022/crimson/internal/checks"
 	"github.com/apv022/crimson/internal/jobs"
+	"github.com/apv022/crimson/internal/jsonx"
 	"github.com/apv022/crimson/internal/op"
 	"github.com/apv022/crimson/internal/project"
 	"github.com/apv022/crimson/internal/safepath"
@@ -552,12 +553,12 @@ func Compare(p *project.Project, ids []string) (*Comparison, error) {
 		labels[i] = fmt.Sprintf("%s · %s", r.Title, r.ID[max(0, len(r.ID)-6):])
 		cols = append(cols, op.Column{Name: labels[i]})
 	}
-	cols = append(cols, op.Column{Name: "max difference"})
+	// Against the first run: the largest change, in the metric's unit and in per cent.
+	cols = append(cols, op.Column{Name: "largest difference"}, op.Column{Name: "relative to the first", Unit: "%"})
 	var rows [][]any
 	for _, n := range order {
 		row := []any{n, names[n]}
-		var base float64 = math.NaN()
-		worst := 0.0
+		base, worst, two := math.NaN(), 0.0, false
 		for i, r := range recs {
 			m, ok := r.Metrics[n]
 			if !ok {
@@ -570,22 +571,33 @@ func Compare(p *project.Project, ids []string) (*Comparison, error) {
 			}
 			v := float64(m.Value)
 			if m.Unit != names[n] {
-				if c, err := units.Convert(fmt.Sprintf("%g %s", v, m.Unit), names[n]); err == nil {
-					v = c
+				c, err := units.Convert(fmt.Sprintf("%g %s", v, m.Unit), names[n])
+				if err != nil { // the same name for another quantity
+					row = append(row, fmt.Sprintf("%g %s", v, m.Unit))
+					continue
 				}
+				v = c
 			}
-			row = append(row, m.Value)
+			row = append(row, jsonx.Float(v))
 			if i == 0 {
 				base = v
-			} else if base != 0 && !math.IsNaN(base) {
-				worst = math.Max(worst, math.Abs(v-base)/math.Abs(base))
+			} else if !math.IsNaN(base) && !math.IsNaN(v) {
+				two = true
+				if math.Abs(v-base) > math.Abs(worst) {
+					worst = v - base
+				}
 			}
 		}
-		diff := any(nil)
-		if !math.IsNaN(base) {
-			diff = strconv.FormatFloat(worst*100, 'g', 3, 64) + " %"
+		var diff, share any
+		if two {
+			diff = jsonx.Float(worst)
+			if worst == 0 {
+				share = 0.0
+			} else if base != 0 { // no percentage of nothing
+				share = jsonx.Float(worst / math.Abs(base) * 100)
+			}
 		}
-		rows = append(rows, append(row, diff))
+		rows = append(rows, append(row, diff, share))
 	}
 	if len(rows) > 0 {
 		out.Views = append(out.Views, op.TableView("Metrics", cols, rows))
