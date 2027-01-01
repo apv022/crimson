@@ -159,9 +159,10 @@ def main():
             f.write('scripted = "not-a-key"\n')
         sh("crimson", "sol-install", top + "/app")
         sh("sol", "app", "install", top + "/app")
-        sh("sol", "app", "install", opt.raygent)
-        # What the owner does once: a key for Crimson, and the skills.
+        # What the owner does once: a key for Crimson, made before Raygent starts
+        # because it looks for one only now and then, and the skills.
         sh("sol", "agent", "new", "raygent", "--scope", "crimson.*", "--person", "self", "--days", "90")
+        sh("sol", "app", "install", opt.raygent)
         sh("crimson", "skills", "install", home + "/SolDrive/Crimson-skills")
         names = sorted(os.listdir(home + "/SolDrive/Crimson-skills"))
         for _ in range(100):
