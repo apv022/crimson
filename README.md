@@ -75,6 +75,16 @@ sandbox without network access.
 
 ![A bracket strength run with its stress plot](docs/screenshots/run.png)
 
+![A lid-driven cavity at Reynolds number 1000, with its checks](docs/screenshots/cavity.png)
+
+An agent asks before it runs code:
+
+![A request from an agent to run a script, with the script shown](docs/screenshots/approvals.png)
+
+The native window:
+
+![The desktop window with the list of projects](docs/screenshots/window.png)
+
 | Dark mode | Phone |
 | --- | --- |
 | ![A double pendulum run in dark mode](docs/screenshots/dark.png) | <img src="docs/screenshots/phone.png" alt="An RLC step response on a phone-sized screen" width="260"> |
@@ -98,7 +108,7 @@ names its reference: a formula, a published benchmark or a stated design goal.
 | [`co-simulation`](examples/co-simulation) | A motor and its warming winding, as one model and as two | OpenModelica, FMPy |
 
 All 46 studies in them ran without a failed check on the development machine
-(Ubuntu 24.04, 31 December 2026).
+(Ubuntu 24.04, 1 January 2027).
 
 ## Documentation
 

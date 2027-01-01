@@ -38,9 +38,13 @@ export function approvals(ctx) {
     return el;
   };
   const draw = () => {
-    for (const [id, c] of cards) if (!state.approvals.some(a => a.id === id)) { c.remove(); cards.delete(id); }
-    for (const a of state.approvals) if (!cards.has(a.id)) { const c = card(a); cards.set(a.id, c); }
-    fill(list, state.approvals.length ? state.approvals.map(a => cards.get(a.id)) : empty("shield", "Nothing is waiting", "New requests appear here and at the top of every page."));
+    for (const [id, c] of cards) if (!state.approvals.some(a => a.id === id)) { c.el.remove(); cards.delete(id); }
+    for (const a of state.approvals) {
+      // A card drawn before the operations arrived lacks the title: draw it again.
+      const named = !!operation(a.args?.operation), was = cards.get(a.id);
+      if (!was || was.named !== named) cards.set(a.id, { el: card(a), named });
+    }
+    fill(list, state.approvals.length ? state.approvals.map(a => cards.get(a.id).el) : empty("shield", "Nothing is waiting", "New requests appear here and at the top of every page."));
   };
   const past = async () => { try { const all = (await action("approvals", { status: "all" })).filter(a => a.status !== "pending"); fill(old, all.length ? all.slice(0, 100).map(a => h("li", h("span.status", { data: { tone: a.status === "approved" ? "ok" : "muted" } }, icon(a.status === "approved" ? "check" : a.status === "denied" ? "close" : "timer"), a.status.replace(/^./, c => c.toUpperCase())), h("span.row-text", h("span", a.summary, a.project && h("span.muted", ` in ${projectName(a.project)}`)), a.error && h("span.bad.small", a.error)), actor({ kind: a.actorKind, id: a.actorId }), a.run && a.project ? h("a", { href: runHref(a.project, a.run) }, "Run") : null, time(a.decided || a.created))) : h("li.muted", "Nothing yet.")); } catch (e) { fill(old, h("li", e.message)); } };
   on("approvals operations projects", draw, ctx.signal);
