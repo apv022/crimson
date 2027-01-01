@@ -259,6 +259,20 @@ Not supported: errors in x, robust regression, time series models, hypothesis
 tests other than normality, spreadsheets and databases (export CSV), integer
 variables in `data.optimise`. Details: [analysis.md](domains/analysis.md).
 
+## Robotics
+
+<!-- ops:robotics -->
+| Operation | What it does | Risk | Tools |
+| --- | --- | --- | --- |
+| `robot.simulate` | Simulate an experiment. Run a robot or mechanism experiment in MuJoCo with motors, sensors and a built-in controller, and play it back in 3-D. | safe | python with mujoco, numpy |
+| `robot.simulate-code` | Simulate with your own controller. Run an experiment whose controller is a Python file of the project. | code | python with mujoco, numpy |
+<!-- /ops -->
+
+Needs MuJoCo, an optional Python module. An experiment file links the model,
+actuators, sensors and controller ([LAB.md](LAB.md)). The built-in controllers
+`diff-drive` and `quadrotor` have not been run in any study yet, and there is no
+3-D view of the `scene` result in this version of the page.
+
 ## Interactive tools
 
 These are not operations: they keep no run record.
