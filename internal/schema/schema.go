@@ -317,6 +317,12 @@ func (s *Schema) resolve(path string, v any) (any, error) {
 		if len(str) > 4<<20 {
 			return nil, fail(path, "text is too long")
 		}
+		// Inputs are copied under their own names, and some programs run start
+		// files by name, so the kind of file is part of what makes an
+		// operation safe.
+		if str != "" && s.Format == File && len(s.Extensions) > 0 && !slices.ContainsFunc(s.Extensions, func(x string) bool { return strings.HasSuffix(strings.ToLower(str), strings.ToLower(x)) }) {
+			return nil, fail(path, "%q is not a %s file", str, strings.Join(s.Extensions, " or "))
+		}
 		return str, nil
 	default:
 		return v, nil
