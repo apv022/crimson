@@ -1,101 +1,130 @@
 # Crimson
 
-Crimson is a local-first engineering workbench. One small Go program serves the
-workbench to your browser on 127.0.0.1. You open a project folder, edit a
-script, a spring scene or a circuit, run it, compare runs on one plot and
-export the data. No account, no CDN, no telemetry.
+Crimson is an engineering workbench that runs on your own computer. It drives
+established open-source solvers, keeps every run with its inputs and solver
+versions, and gives people and agents the same commands. Projects are plain
+folders. There is no account and no telemetry.
 
-## Start
+Status: version 0.2.0-dev, in development, Linux only. Nothing has been released.
+
+![A cantilever study: parameters on the left, stress and checks on the right](docs/screenshots/study.png)
+
+## What it covers
+
+72 operations in eleven domains. Each one has typed parameters with units and
+documented limits.
+
+| Domain | Solvers |
+| --- | --- |
+| Mathematics, signals and control, physics, data analysis | Python with NumPy, SciPy and SymPy; Octave, Julia and Maxima |
+| Electronics | ngspice; KiCad files |
+| CAD | FreeCAD, OpenSCAD |
+| Finite elements | Gmsh, CalculiX |
+| Fluid dynamics | OpenFOAM |
+| Embedded | avr-gcc, simavr, AVRDUDE, Arduino CLI |
+| Systems and co-simulation | OpenModelica, FMPy |
+| Programming | GCC, Make, CMake, Go, Cargo, pytest |
+
+The solvers are optional and installed by you. An operation whose tool is
+missing says which one it needs. [Capabilities](docs/CAPABILITIES.md) lists
+every operation and what is not supported.
+
+## Quick start
+
+Needs [Go](https://go.dev/dl/) 1.27.5 or newer and Make. On Ubuntu 24.04:
 
 ```sh
-make                                   # builds dist/crimson
-./dist/crimson example ~/crimson-tour  # copies the example project and opens it
+sudo apt install bubblewrap ngspice     # isolation, and the solver of this example
+make headless                           # builds dist/crimson
+install -Dm755 dist/crimson ~/.local/bin/crimson
+
+crimson new tour --example rlc          # creates ~/Crimson/tour
+crimson run step-response -p tour       # runs it and checks the result
 ```
 
-After that, `crimson ~/crimson-tour` (or `crimson` inside the folder) opens it
-again. `crimson new <folder>` starts an empty project, and `crimson` on its own
-opens the home screen with your recent projects.
+The run ends with its metrics and checks:
 
-Flags go before the folder: `-port 7800` picks a fixed port, `-no-browser`
-prints the address instead of opening it, `-version` prints the version. The
-address carries a one-time token, so only that browser session, on loopback,
-can use the server.
-
-## Build
-
-Go 1.22 or newer. Everything the workbench needs (HTML, CSS, JS, the Python
-helpers, the example project) is embedded in the binary.
-
-```sh
-make            # dist/crimson for this machine
-make linux      # dist/crimson-linux-amd64, static
-make test       # go vet and go test
+```text
+  overshoot          60.4692      %
+  ringing_frequency  4969.52      Hz
+  ...
+  check overshoot: pass (expected within 60.4679 % ± 0.5 %, got 60.47 %)
 ```
 
-## Workflow
+To use the interface, run `crimson serve` and open the link it prints. For a
+window of its own, build `make desktop` and run `dist/crimson-desktop app`.
 
-Project, Edit, Run, Compare, Export. The left side is the project tree and the
-run history. The middle is one focused editor. The right side is the plot with
-Output, Variables and Details tabs. Every run of every tool lands in the same
-history, so a Python result and an ngspice waveform can share one plot.
+[Install](docs/INSTALL.md) covers the desktop build, servers, Sol, agents and
+the other solvers.
 
-1. **Python script.** Runs Python on the file. Output streams into the Output
-   tab, top-level numbers and arrays show in Variables, and
-   `crimson.plot(x, y, label=..., unit=...)` in the script adds a curve.
-2. **Mass-spring scene.** Edit masses, springs, dampers and a drive force,
-   run it, scrub the animation, and press Sweep to run one parameter over a
-   range. The runs overlay with one colour each.
-3. **RC circuit.** Edit the components in a table with a live schematic, run
-   ngspice, sweep a component value, compare waveforms and export CSV.
+## What runs where
 
-Keys: Ctrl+S saves, Ctrl+Enter runs, Ctrl+Shift+Enter sweeps, Ctrl+. cancels.
+One program does all of this, and everything uses the same projects and the same
+commands.
 
-## Solvers
+| | Command | Use |
+| --- | --- | --- |
+| Desktop window | `crimson app` | A native window with the system's WebKitGTK. Needs the desktop build |
+| Headless server | `crimson serve` | The same interface in a browser, on this computer or over SSH or a VPN |
+| [Sol](https://github.com/apv022/sol) app | `crimson sol-install DIR` | The same interface from your own paired devices |
+| Command line | `crimson run`, `crimson do ACTION` | Scripts and quick runs, with or without a server |
+| Agents | `crimson mcp`, `sol do crimson.*`, or HTTP with a token | Safe operations run at once; running code, hardware and deleting wait for your approval |
 
-Solvers are separate programs. Crimson finds them, says plainly when one is
-missing, and keeps working with what it has. The dots in the top right show
-what it found.
+Solvers always run on the computer that runs Crimson, as separate programs in a
+sandbox without network access.
 
-| Solver   | Used for                   | Needed?                        | Override         |
-|----------|----------------------------|--------------------------------|------------------|
-| Python 3 | scripts                    | for scripts                    | `CRIMSON_PYTHON` |
-| SciPy    | DOP853 option for scenes   | no, scenes default to built-in RK4 |              |
-| ngspice  | circuits                   | for circuits                   | `NGSPICE_PATH`   |
+![A bracket strength run with its stress plot](docs/screenshots/run.png)
 
-On Debian or Ubuntu: `sudo apt install python3 python3-scipy ngspice`.
-Cancel stops the solver's whole process group.
+| Dark mode | Phone |
+| --- | --- |
+| ![A double pendulum run in dark mode](docs/screenshots/dark.png) | <img src="docs/screenshots/phone.png" alt="An RLC step response on a phone-sized screen" width="260"> |
 
-## Projects
+## Examples
 
-A project is a plain folder. `crimson.json` names it; the rest is yours.
+`crimson new NAME --example ID` makes a copy to work in. Every check in them
+names its reference: a formula, a published benchmark or a stated design goal.
 
-```
-my-project/
-  crimson.json            {"format": "crimson-project/1", "name": "..."}
-  scripts/  *.py
-  scenes/   *.scene.json
-  circuits/ *.crimson-circuit.json, *.cir / *.sp netlists
-  data/     inputs
-  exports/  CSV files Crimson writes
-  runs/<id>/run.json      one folder per run, plus output.log
-```
+| ID | Shows | Needs |
+| --- | --- | --- |
+| [`linear-system`](examples/linear-system) | A loaded spring chain: displacements, frequencies, conditioning | NumPy, SciPy |
+| [`oscillator`](examples/oscillator) | Masses and springs, pendulums, a tumbling body | NumPy, SciPy for most studies |
+| [`heat-conduction`](examples/heat-conduction) | A slab, and the NAFEMS T4 benchmark | NumPy, SciPy |
+| [`curve-fit`](examples/curve-fit) | NIST reference fits and their uncertainty | NumPy, SciPy |
+| [`rlc`](examples/rlc) | Step and frequency response of a series RLC circuit | ngspice |
+| [`bracket`](examples/bracket) | From dimensions to a checked solid to stress | FreeCAD, Gmsh, CalculiX |
+| [`cantilever`](examples/cantilever) | Deflection against beam theory, mesh convergence | Gmsh, CalculiX |
+| [`cavity`](examples/cavity) | Lid-driven cavity against published results | OpenFOAM |
+| [`serial`](examples/serial) | Sensor firmware on a simulated Arduino Uno | avr-gcc, simavr, GCC |
+| [`co-simulation`](examples/co-simulation) | A motor and its warming winding, as one model and as two | OpenModelica, FMPy |
 
-Opening a project never runs anything in it. Scripts run only when you press
-Run. Files are edited only inside the project folder, never through `..` or
-symlinks.
+All 46 studies in them ran without a failed check on the development machine
+(Ubuntu 24.04, 31 December 2026).
 
-## Projects from the old prototype
+## Documentation
 
-Open the folder as usual. Crimson reads it without writing anything, shows its
-old runs (`runs/*/run.json`) in the history, opens `.cir` netlists and offers
-to convert them to Crimson circuits. The banner's Make project button adds
-`crimson.json` when you want to adopt the folder. Old 2D physics scenes open
-as JSON text; the planar-body solver was not carried over.
+- [Install](docs/INSTALL.md)
+- [Capabilities](docs/CAPABILITIES.md), and notes per domain in
+  [docs/domains](docs/domains)
+- [Security](docs/SECURITY.md): what agents can do, the sandbox, and known gaps
+- [Project format](docs/PROJECT-FORMAT.md), including projects from earlier
+  versions
+- [Architecture](docs/ARCHITECTURE.md), [HTTP API](docs/API.md) and
+  [adding a solver](docs/ADAPTERS.md)
+- [Software bill of materials](docs/SBOM.md) and
+  [third-party notices](THIRD-PARTY-NOTICES.md)
+- [AGENTS.md](AGENTS.md) and [HANDOFF.md](HANDOFF.md) for anyone continuing the
+  work
+- [Notes on the earlier prototype](docs/prototype), which describe code that is
+  no longer here
 
-The Electron and React prototype is kept on `main` at commit `cf604ce`. Its
-docs are in `docs/prototype/`, and the product plan is in `crimson-plan.md`.
+## From the earlier prototype
 
-## Not here yet
+The Electron prototype is in the history at commit `cf604ce`. Its projects open
+as they are, and `crimson do migrate` adds studies for old circuits, scenes and
+models. Its planning canvas (wireframe designs) was not carried over; those JSON
+files stay readable as text.
 
-CAD, FEM, the experiment lab and extra kernels are deferred rather than shipped
-as empty tabs.
+## License
+
+[AGPL-3.0](LICENSE). The solvers have their own licences and are not part of
+Crimson.
