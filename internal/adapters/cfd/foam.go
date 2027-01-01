@@ -99,6 +99,7 @@ func bashrcEnv(rc string) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "bash", "--noprofile", "--norc", "-c", `source "$1" >/dev/null 2>&1; env -0`, "bash", rc)
+	cmd.Dir = "/"
 	cmd.Env = []string{"HOME=" + os.TempDir(), "PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8"}
 	out, _ := cmd.Output()
 	var env []string
