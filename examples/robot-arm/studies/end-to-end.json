@@ -1,0 +1,166 @@
+{
+  "format": "crimson-study/1",
+  "title": "12. From netlist to stress",
+  "description": "The whole chain: ngspice runs the motor's netlist; the arm with that winding carries 1 kg round for 108 s, which warms its motors; the highest shoulder torque loads a finite element model of the upper arm.",
+  "operation": "circuit.tran",
+  "params": {
+    "netlist": "circuits/motor.cir",
+    "stop": "300 ms",
+    "step": "20 us",
+    "output": "emf",
+    "signals": [
+      "emf"
+    ]
+  },
+  "then": [
+    {
+      "id": "duty",
+      "title": "Ten rounds",
+      "operation": "robot.simulate",
+      "params": {
+        "experiment": "experiments/carry.json",
+        "duration": "108 s",
+        "overrides": [
+          {
+            "name": "control.repeat",
+            "value": true
+          },
+          {
+            "name": "simulation.record_rate",
+            "value": "50 Hz"
+          }
+        ]
+      },
+      "from": [],
+      "checks": [
+        {
+          "name": "Shoulder winding",
+          "metric": "final_shoulder_temperature",
+          "op": "within",
+          "value": "27.50 degC",
+          "tolerance": "0.2 K",
+          "source": "Newton-Euler for the planned motion, in reference.py, with the heat of its current; dry friction at rest is worth 0.1 K"
+        },
+        {
+          "name": "Elbow winding",
+          "metric": "final_elbow_temperature",
+          "op": "within",
+          "value": "30.99 degC",
+          "tolerance": "0.2 K",
+          "source": "The same for the elbow"
+        },
+        {
+          "name": "Largest tool error",
+          "metric": "tool_error_max",
+          "op": "<=",
+          "value": "2 mm",
+          "source": "Design goal"
+        },
+        {
+          "name": "Energy balance",
+          "metric": "energy_error",
+          "op": "within",
+          "value": "0 J",
+          "tolerance": "1e-3 J",
+          "source": "Conservation of energy: about 53 J go through the joints"
+        }
+      ]
+    },
+    {
+      "id": "stress",
+      "title": "Upper arm tube",
+      "operation": "fem.static",
+      "params": {
+        "geometry": {
+          "shape": "tube",
+          "diameter": "40 mm",
+          "inner_diameter": "32 mm",
+          "height": "300 mm"
+        },
+        "material": {
+          "name": "aluminium_6061"
+        },
+        "supports": [
+          {
+            "name": "shoulder",
+            "on": "side",
+            "side": "z_min"
+          }
+        ],
+        "loads": [
+          {
+            "name": "tip",
+            "kind": "force",
+            "on": "side",
+            "side": "z_max",
+            "force": [
+              "30 N",
+              0,
+              0
+            ]
+          }
+        ],
+        "mesh": {
+          "size": "6 mm",
+          "per_circle": 24
+        },
+        "probes": [
+          {
+            "name": "wall",
+            "point": [
+              "-20 mm",
+              0,
+              "100 mm"
+            ]
+          }
+        ],
+        "stress_exclusion": "10 mm"
+      },
+      "from": [
+        {
+          "param": "loads[tip].force.0",
+          "stage": "duty",
+          "metric": "equivalent_tip_load"
+        }
+      ],
+      "checks": [
+        {
+          "name": "Bending stress 100 mm from the shoulder",
+          "metric": "wall_szz",
+          "op": "within",
+          "value": "1.626 MPa",
+          "tolerance": "5 %",
+          "source": "Euler-Bernoulli: F*200*20/I with F = 30.16 N and I = pi/4*(20^4 - 16^4) mm^4; 3 % of it for the controller's corrections, the rest for the mesh"
+        },
+        {
+          "name": "Balance",
+          "metric": "balance_error",
+          "op": "<=",
+          "value": 0.001,
+          "source": "Equilibrium"
+        },
+        {
+          "name": "Safety against yield",
+          "metric": "safety_factor",
+          "op": ">=",
+          "value": 3,
+          "source": "Design goal"
+        }
+      ],
+      "assumptions": [
+        "The peak joint torque is applied as a force at the tip, which gives the right bending moment at the shoulder, where the stress is highest, and too much shear.",
+        "The peak is treated as a steady load: no vibration and no fatigue."
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "Back-EMF at the end",
+      "metric": "final",
+      "op": "within",
+      "value": "5.94695 V",
+      "tolerance": "0.01 %",
+      "source": "Closed form of J w' = eff k i - b w, L i' = V - R i - k w; motor_step in reference.py, times k = 6.8 V*s/rad"
+    }
+  ]
+}

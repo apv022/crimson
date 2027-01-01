@@ -123,10 +123,14 @@ def quantity(text):
     return float(n) * {"s": 1.0, "deg": math.pi / 180}[unit]
 
 
+def read(experiment):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "experiments", experiment), encoding="utf-8") as f:
+        return json.load(f)
+
+
 def planned(experiment):
     """Times, positions, speeds and accelerations of an experiment's path, every 5 ms."""
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "experiments", experiment), encoding="utf-8") as f:
-        e = json.load(f)
+    e = read(experiment)
     at, rows = [], []
     last = {j: quantity(e["initial"]["joints"][j]) for j in JOINTS}
     for w in e["control"]["waypoints"]:
@@ -151,6 +155,55 @@ def carry(payload):
     links = solids(payload)
     torque = [drive_torque(links, q, v, a) for _, q, v, a in planned("carry.json")]
     return {j: (max(abs(x[i]) for x in torque), math.sqrt(sum(x[i] ** 2 for x in torque) / len(torque))) for i, j in enumerate(JOINTS)}
+
+
+def warm_up(experiment, joint, payload, cycles=1):
+    """Winding temperature at the end of an experiment's path, driven so many
+    times: i = tau/(eff k) where the motor pushes the load, tau eff/k where the
+    load pushes the motor."""
+    i = JOINTS.index(joint)
+    r, _, _, eff, rth, c = MOTORS[joint]
+    links, temp, path = solids(payload), 25.0, planned(experiment)
+    if cycles > 1:
+        path = [x for x in path if x[0] <= quantity(read(experiment)["control"]["waypoints"][-1]["time"])]
+    amps = []
+    for t, q, v, a in path[:-1]:
+        tau = drive_torque(links, q, v, a)[i]
+        amps.append(current(joint, tau) * (eff**2 if tau * v[i] < 0 else 1))
+    for now in amps * cycles:
+        temp += 0.005 / c * (now**2 * r * (1 + 0.00393 * (temp - 20)) - (temp - 25) / rth)
+    return temp, max(map(abs, amps))
+
+
+def motor_step(volts=6.0, t=0.3, payload=1.0):
+    """The stretched arm turning about its base on a voltage step, with
+    J w' = eff k i - b w and L i' = V - R i - k w, both from rest: two real poles."""
+    r, kt, gear, eff, _, _ = MOTORS["shoulder"]
+    el, k, b = 0.4e-3, kt * gear, 0.3
+    at = (0.0, 0.0, 0.30, 0.55)
+    inertia = ROTOR[0] + sum(i[2] + m * (x + com[0]) ** 2 for (m, com, i), x in zip(solids(payload), at))
+    end = volts * eff * k / (r * b + eff * k * k)
+    half, prod = (r / el + b / inertia) / 2, (r * b + eff * k * k) / (el * inertia)
+    p1, p2 = -half + math.sqrt(half**2 - prod), -half - math.sqrt(half**2 - prod)
+
+    def speed(t):
+        return end * (1 - (p2 * math.exp(p1 * t) - p1 * math.exp(p2 * t)) / (p2 - p1))
+
+    def amps(t):
+        slope = -end * p1 * p2 * (math.exp(p1 * t) - math.exp(p2 * t)) / (p2 - p1)
+        return (inertia * slope + b * speed(t)) / (eff * k)
+
+    angle = end * (t - (p2 / p1 * math.expm1(p1 * t) - p1 / p2 * math.expm1(p2 * t)) / (p2 - p1))
+    top = max(amps(n * 1e-6) for n in range(20000))
+
+    def reach(share):  # of the last value, by halving
+        lo, hi = 0.0, 2.0
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if speed(mid) < share * speed(t) else (lo, mid)
+        return lo
+    return {"inertia": inertia, "angle": angle, "speed": speed(t), "emf": k * speed(t), "peak": top, "rise": reach(0.9) - reach(0.1),
+            "capacitor": inertia / (eff * k * k), "resistor": eff * k * k / b}
 
 
 def compare(path, payload):
@@ -237,12 +290,21 @@ def main():
     print("Carried along the path, drive torque")
     for j, (peak, rms) in carry(1.0).items():
         print(f"  {j:9} peak {peak:.3f} N m, RMS {rms:.3f} N m")
+    for j in ("shoulder", "elbow"):
+        print(f"  {j:9} winding {warm_up('carry.json', j, 1.0, 10)[0]:.2f} degC after ten rounds, 108 s")
+    peak = carry(1.0)["shoulder"][0]
+    print(f"  peak torque of the shoulder as a force at 0.3 m: {peak / 0.3:.2f} N, wall stress 100 mm from the root {peak / 0.3 * 200 * 20 / 74191.9:.4f} MPa")
     (peak, at), inertia = lift(1.0)
     print(f"Fast lift: inertia about the shoulder {inertia:.5f} kg m^2, peak torque {peak:.3f} N m {at:.3f} s into the move, {peak / 0.3:.2f} N at 0.3 m")
     force, ro, ri, length = peak / 0.3, 20.0, 16.0, 300.0  # N, mm
     area = math.pi / 4 * (ro**4 - ri**4)
     print(f"Upper arm tube: I = {area:.1f} mm^4, stress {force * length * ro / area:.3f} MPa at the root and {force * 200 * ro / area:.3f} MPa 100 mm from it,")
     print(f"  deflection {force * length**3 / (3 * 68900 * area):.4f} mm (Euler-Bernoulli)")
+    step = motor_step()
+    print(f"6 V on the base motor: inertia {step['inertia']:.5f} kg m^2, {step['angle']:.6f} rad and {step['speed']:.6f} rad/s after 0.3 s, peak current {step['peak']:.4f} A,")
+    print(f"  as a circuit {step['capacitor']:.7f} F and {step['resistor']:.3f} ohm: {step['emf']:.5f} V at the end, {1000 * step['rise']:.3f} ms from 10 to 90 %")
+    a = 10 / math.sqrt(3) * 0.125 / 1.1**2  # peak of the quintic, 125 mm in 1.1 s
+    print(f"Grip on 0.5 kg with friction 0.8: {grip_needed(0.5, 0.8):.3f} N to hold, {grip_needed(0.5, 0.8, a):.3f} N to lift at {a:.3f} m/s^2")
 
 
 if __name__ == "__main__":

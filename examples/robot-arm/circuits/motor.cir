@@ -1,0 +1,12 @@
+Shoulder and base motor, with the stretched arm as its load
+* Rw and Lw are the winding. The experiments take the motor's resistance and
+* inductance from here. The rest is the arm as the motor feels it when it turns
+* about the base: a voltage of 6.8 V for each rad/s (kT * gear), a capacitor for
+* the inertia, J/(eff k^2), and a resistor for the viscous friction, eff k^2/b.
+V1 in 0 PULSE(0 6 0 1n)
+Rw in a 1.1
+Lw a emf 0.4m
+Cj emf 0 0.0171737
+Rb emf 0 123.307
+.tran 0.1m 300m
+.end

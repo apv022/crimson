@@ -35,6 +35,38 @@
       "op": "<=",
       "value": "6 A",
       "source": "Drive limit in the experiment"
+    },
+    {
+      "name": "Shoulder torque, RMS",
+      "metric": "rms_shoulder_drive_torque",
+      "op": "within",
+      "value": "6.226 N*m",
+      "tolerance": "1 %",
+      "source": "Newton-Euler for the planned motion, in reference.py; 0.05 N*m of the margin is dry friction at rest, which the motion does not determine"
+    },
+    {
+      "name": "Elbow torque, RMS",
+      "metric": "rms_elbow_drive_torque",
+      "op": "within",
+      "value": "2.802 N*m",
+      "tolerance": "1 %",
+      "source": "Newton-Euler for the planned motion, in reference.py"
+    },
+    {
+      "name": "Shoulder torque, peak",
+      "metric": "peak_shoulder_drive_torque",
+      "op": "within",
+      "value": "9.049 N*m",
+      "tolerance": "3 %",
+      "source": "Newton-Euler for the planned motion, in reference.py; the margin is for the controller's corrections"
+    },
+    {
+      "name": "Energy balance",
+      "metric": "energy_error",
+      "op": "within",
+      "value": "0 J",
+      "tolerance": "1e-4 J",
+      "source": "Conservation of energy: about 5 J go through the joints"
     }
   ]
 }

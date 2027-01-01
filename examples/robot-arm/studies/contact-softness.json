@@ -1,0 +1,45 @@
+{
+  "format": "crimson-study/1",
+  "title": "9. Why the block slips a little",
+  "description": "The block creeps outwards while it is swung round. With shorter contact times the creep shrinks in proportion, so it is the simulation's soft contact and not a weak grip.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/pick-and-place.json",
+    "overrides": [
+      {
+        "name": "simulation.contact_time",
+        "value": "2 ms"
+      }
+    ]
+  },
+  "sweep": {
+    "param": "overrides.0.value",
+    "values": [
+      "8 ms",
+      "4 ms",
+      "2 ms"
+    ]
+  },
+  "convergence": {
+    "metric": "grip_slip",
+    "size": "h"
+  },
+  "checks": [
+    {
+      "name": "In proportion to the contact time",
+      "metric": "convergence_order",
+      "op": "within",
+      "value": 1,
+      "tolerance": "0.05",
+      "source": "MuJoCo leaves the centripetal term out of its contact equation, which gives a creep of w^2 r t/2 for a contact time t; README.md"
+    },
+    {
+      "name": "Nothing left for stiff contacts",
+      "metric": "extrapolated",
+      "op": "within",
+      "value": "0 mm",
+      "tolerance": "0.5 mm",
+      "source": "Dry friction would hold the block still"
+    }
+  ]
+}

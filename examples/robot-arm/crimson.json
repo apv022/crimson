@@ -1,11 +1,12 @@
 {
   "format": "crimson-project/2",
   "name": "Robot arm",
-  "description": "A four-joint arm with geared DC motors, encoders and a wrist force sensor, simulated in MuJoCo: holding torque, heating, tracking, and the stress in a link.",
+  "description": "A four-joint arm with geared DC motors, encoders, a wrist force sensor and a gripper, simulated in MuJoCo: holding torque, heating, tracking, picking up a block, and the stress in a link.",
   "example": {
     "domain": "robotics",
     "needs": [
       "python:mujoco,numpy",
+      "ngspice",
       "gmsh",
       "calculix"
     ]
