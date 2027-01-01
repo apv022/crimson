@@ -8,8 +8,10 @@ and an MCP bridge. Read HANDOFF.md for where the work stands.
 
 - Commit as `apv022 <200345005+apv022@users.noreply.github.com>`. No AI
   co-author or attribution lines.
-- Work on a branch. Never publish a release or deploy to a real server without
-  the owner's approval.
+- Work on the default branch (`master`) in small commits that build and pass
+  their tests; the owner asked for this on 1 January 2027. Pull before pushing.
+  Never publish a release or deploy to a real server without the owner's
+  approval.
 - AGPL-3.0. Only add dependencies with compatible licenses, pinned, and only
   when they earn their place.
 - No placeholder solvers or made-up plots. A feature exists when a test runs
@@ -26,7 +28,7 @@ and an MCP bridge. Read HANDOFF.md for where the work stands.
 | internal/actions | The command model: typed actions, approvals |
 | internal/op | Operations (solver adapters): schema, results, execution |
 | internal/adapters/DOMAIN | The adapters, with their tests |
-| internal/jobs | Durable runs, provenance, sweeps, cancel, recovery |
+| internal/jobs | Durable runs, provenance, sweeps, chained stages, telemetry, cancel, recovery |
 | internal/sandbox | bubblewrap and prlimit process isolation |
 | internal/tools, proc, safepath | Solver discovery, process checks, safe paths |
 | internal/workspace | Projects, agent tokens, approval queue, activity |
@@ -35,6 +37,8 @@ and an MCP bridge. Read HANDOFF.md for where the work stands.
 | internal/kernel, pty, terminal, lsp | Notebooks, terminal, language servers |
 | internal/report, events, webio, jsonx, langkit | Reports and shared helpers |
 | web | The interface (no build step), vendored ui-kit |
+| internal/model, internal/adapters/lab | Robot model readers, experiment files and their checks (docs/LAB.md) |
+| internal/adapters/robotics | The MuJoCo runtime and its controllers |
 | examples | Example projects; every study has checks |
 | skills | Agent skills, one folder per domain |
 | docs | Documentation; docs/ADAPTERS.md before writing an adapter |

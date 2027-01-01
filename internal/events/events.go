@@ -12,7 +12,7 @@ import (
 type Event struct {
 	ID      uint64    `json:"id"`
 	Time    time.Time `json:"time"`
-	Type    string    `json:"type"` // run, log, progress, approval, activity, project, reset
+	Type    string    `json:"type"` // run, log, telemetry, progress, approval, activity, project, reset
 	Project string    `json:"project,omitempty"`
 	Run     string    `json:"run,omitempty"`
 	Data    any       `json:"data,omitempty"`

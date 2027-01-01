@@ -43,6 +43,8 @@ type Study struct {
 	Convergence *Convergence   `json:"convergence,omitempty"`
 	Checks      []checks.Check `json:"checks,omitempty"`
 	Assumptions []string       `json:"assumptions,omitempty"`
+	// Then chains further operations after this one (docs/LAB.md).
+	Then []Stage `json:"then,omitempty"`
 }
 
 // Sweep runs the study once per value of one parameter.
@@ -243,6 +245,9 @@ func (s *Study) Validate() (op.Operation, map[string]any, error) {
 	}
 	if s.Convergence != nil && s.Sweep == nil {
 		return nil, nil, errors.New("convergence needs a sweep over the resolution")
+	}
+	if err := s.validateStages(); err != nil {
+		return nil, nil, err
 	}
 	return o, resolved, nil
 }

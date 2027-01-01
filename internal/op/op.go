@@ -50,10 +50,37 @@ type Operation interface {
 	Run(ctx context.Context, env *Env) (*Result, error)
 }
 
+// Linker is an operation whose input files name further files, such as a
+// model that names its meshes. Linked returns their project-relative paths, so
+// that they are copied, hashed and covered by approvals like any input. read
+// reads a project file and refuses paths that leave the project. It must not
+// run anything.
+type Linker interface {
+	Linked(read func(path string) ([]byte, error), params map[string]any) ([]string, error)
+}
+
+// Linked returns the further inputs of o, or nil.
+func Linked(o Operation, read func(path string) ([]byte, error), params map[string]any) ([]string, error) {
+	l, ok := o.(Linker)
+	if !ok {
+		return nil, nil
+	}
+	return l.Linked(read, params)
+}
+
 // Func adapts a function to Operation.
 type Func struct {
 	S Spec
 	F func(ctx context.Context, env *Env) (*Result, error)
+	L func(read func(path string) ([]byte, error), params map[string]any) ([]string, error) // optional, see Linker
+}
+
+// Linked implements Linker.
+func (f Func) Linked(read func(path string) ([]byte, error), params map[string]any) ([]string, error) {
+	if f.L == nil {
+		return nil, nil
+	}
+	return f.L(read, params)
 }
 
 // Spec implements Operation.

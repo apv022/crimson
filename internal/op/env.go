@@ -33,6 +33,8 @@ type Env struct {
 	Log io.Writer
 	// Progress, if set, is told how far along the job is (0 to 1).
 	Progress func(fraction float64, message string)
+	// Sample, if set, receives the live telemetry a solver script prints.
+	Sample func(json.RawMessage)
 	// OnProcess, if set, is told about each solver process so the job can be
 	// paused or cancelled.
 	OnProcess func(*sandbox.Process)
@@ -228,9 +230,13 @@ func (e *ExitError) Error() string {
 	return msg
 }
 
+// maxSample bounds one line of live telemetry.
+const maxSample = 16 << 10
+
 // Exec runs a solver inside the working folder. A non-zero exit is an
 // *ExitError carrying the last lines of output. Lines of the form
-// "@@progress 0.4 message" update the job's progress and are not logged.
+// "@@progress 0.4 message" update the job's progress and "@@sample {json}"
+// gives live telemetry; neither is logged.
 func (e *Env) Exec(ctx context.Context, t *tools.Tool, c sandbox.Cmd) (*sandbox.Result, error) {
 	c.Path = cmpOr(c.Path, t.Path)
 	if c.Dir == "" {
@@ -253,6 +259,12 @@ func (e *Env) Exec(ctx context.Context, t *tools.Tool, c sandbox.Cmd) (*sandbox.
 				e.Report(f, msg)
 				return
 			}
+		}
+		if rest, ok := strings.CutPrefix(line, "@@sample "); ok {
+			if e.Sample != nil && len(rest) <= maxSample && json.Valid([]byte(rest)) {
+				e.Sample(json.RawMessage(rest))
+			}
+			return
 		}
 		if e.Log != nil {
 			fmt.Fprintln(e.Log, line)

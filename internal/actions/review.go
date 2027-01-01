@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/apv022/crimson/internal/op"
 	"github.com/apv022/crimson/internal/project"
 	"github.com/apv022/crimson/internal/safepath"
 	"github.com/apv022/crimson/internal/schema"
@@ -60,7 +61,7 @@ func (c *Core) review(p *project.Project, call *Call) (inputs map[string]string,
 	}
 	// The call names a study or a run; show what that holds.
 	if str(call.Args, "study") != "" || str(call.Args, "run") != "" {
-		b, err := json.MarshalIndent(map[string]any{"operation": req.Operation, "params": req.Params, "sweep": req.Sweep, "optimize": req.Optimize}, "", "  ")
+		b, err := json.MarshalIndent(map[string]any{"operation": req.Operation, "params": req.Params, "sweep": req.Sweep, "optimize": req.Optimize, "then": req.Then}, "", "  ")
 		if err != nil {
 			return nil, nil, "", err
 		}
@@ -68,12 +69,21 @@ func (c *Core) review(p *project.Project, call *Call) (inputs map[string]string,
 		previews = append(previews, workspace.Preview{Path: "request", Text: text, Truncated: cut})
 	}
 	// Code typed into a parameter reads badly inside JSON.
-	if s := plan.Operation.Params; s != nil {
+	showCode := func(s *schema.Schema, params map[string]any) {
+		if s == nil {
+			return
+		}
 		for _, name := range s.Names() {
-			if code := str(req.Params, name); code != "" && s.Properties[name].Format == schema.Code {
+			if code := str(params, name); code != "" && s.Properties[name].Format == schema.Code {
 				text, cut := clip(code)
 				previews = append(previews, workspace.Preview{Path: "code", Text: text, Truncated: cut})
 			}
+		}
+	}
+	showCode(plan.Operation.Params, req.Params)
+	for _, st := range req.Then {
+		if o, ok := op.Get(st.Operation); ok {
+			showCode(o.Spec().Params, st.Params)
 		}
 	}
 	var paths []string

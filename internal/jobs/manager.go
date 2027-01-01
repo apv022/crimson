@@ -95,6 +95,7 @@ type Request struct {
 	Sweep       *study.Sweep
 	Optimize    *study.Optimize
 	Convergence *study.Convergence
+	Then        []study.Stage // further operations chained after this one
 	Timeout     time.Duration
 	RetryOf     string
 	// RerunOf reuses the input snapshot of an earlier run.
@@ -114,7 +115,7 @@ func FromStudy(p *project.Project, s *study.Study, actor Actor) Request {
 		title = s.ID
 	}
 	return Request{Project: p, Operation: s.Operation, Params: s.Params, Study: s.ID, Title: title, Actor: actor,
-		Checks: s.Checks, Assumptions: s.Assumptions, Sweep: s.Sweep, Optimize: s.Optimize, Convergence: s.Convergence}
+		Checks: s.Checks, Assumptions: s.Assumptions, Sweep: s.Sweep, Optimize: s.Optimize, Convergence: s.Convergence, Then: s.Then}
 }
 
 func key(p *project.Project, id string) string { return p.ID + "/" + id }
@@ -144,13 +145,14 @@ func (r *Request) InputRoot() (string, error) {
 // Fingerprint identifies what a request will execute, apart from the contents
 // of its input files, which Plan.Inputs covers.
 func (r *Request) Fingerprint() string {
-	b, _ := json.Marshal([]any{r.Operation, r.Params, r.Sweep, r.Optimize, r.Timeout, r.RerunOf})
+	b, _ := json.Marshal([]any{r.Operation, r.Params, r.Sweep, r.Optimize, r.Timeout, r.RerunOf, r.Then})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
 
 // Plan validates a request and hashes its inputs.
-func (m *Manager) Plan(req Request) (*Plan, error) {
+func (m *Manager) Plan(request Request) (*Plan, error) {
+	req := &request
 	o, ok := op.Get(req.Operation)
 	if !ok {
 		return nil, fmt.Errorf("unknown operation %q", req.Operation)
@@ -194,7 +196,23 @@ func (m *Manager) Plan(req Request) (*Plan, error) {
 		}
 		return nil
 	}
+	// Files that the inputs name, such as meshes, are inputs too.
+	linked := func(params map[string]any) error {
+		more, err := op.Linked(o, projectReader(root), params)
+		if err != nil {
+			return err
+		}
+		for _, rel := range more {
+			if err := hash("linked", rel, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	if err := spec.Params.Walk(resolved, hash); err != nil {
+		return nil, err
+	}
+	if err := linked(resolved); err != nil {
 		return nil, err
 	}
 	// A sweep can go over files, which then are inputs as well.
@@ -213,6 +231,25 @@ func (m *Manager) Plan(req Request) (*Plan, error) {
 			}
 			if err := spec.Params.Walk(p, hash); err != nil {
 				return nil, err
+			}
+			if err := linked(p); err != nil {
+				return nil, err
+			}
+		}
+	}
+	// Stages are part of what runs: their files and tools count too.
+	for _, st := range StageRequests(*req) {
+		p, err := m.Plan(st)
+		if err != nil {
+			return nil, fmt.Errorf("stage %s: %w", st.Operation, err)
+		}
+		plan.Runs += p.Runs
+		for path, sum := range p.Inputs {
+			plan.Inputs[path] = sum
+		}
+		for _, x := range p.Missing {
+			if !slices.Contains(plan.Missing, x) {
+				plan.Missing = append(plan.Missing, x)
 			}
 		}
 	}
@@ -245,6 +282,9 @@ func (m *Manager) Missing(spec op.Spec) []string {
 // Submit validates, snapshots inputs, records the run as queued and starts it
 // when a slot is free. It returns without waiting.
 func (m *Manager) Submit(req Request) (*Record, error) {
+	if len(req.Then) > 0 {
+		return m.submitPipeline(req)
+	}
 	if req.Sweep != nil || req.Optimize != nil {
 		return m.submitMulti(req)
 	}
@@ -276,6 +316,24 @@ func (m *Manager) Submit(req Request) (*Record, error) {
 		rec.Inputs = appendInputs(rec.Inputs, inputs)
 		return nil
 	})
+	if err == nil {
+		// The copy of a file that names others is read, so what runs is what
+		// was named.
+		var more []string
+		more, err = op.Linked(o, linkedReader(work, source), resolved)
+		for _, rel := range more {
+			if err != nil {
+				break
+			}
+			if slices.ContainsFunc(rec.Inputs, func(in Input) bool { return in.Path == rel }) {
+				continue
+			}
+			var inputs []Input
+			if inputs, err = snapshot(source, work, rel); err == nil {
+				rec.Inputs = appendInputs(rec.Inputs, inputs)
+			}
+		}
+	}
 	if err == nil && req.ExpectInputs != nil {
 		err = sameInputs(rec.Inputs, req.ExpectInputs, req.parent != "")
 	}
@@ -434,6 +492,9 @@ func (m *Manager) execute(ctx context.Context, l *live, o op.Operation, req Requ
 	m.publish(l)
 
 	lastProgress := time.Time{}
+	samples := newSampler(l.dir(), func(first int, batch []json.RawMessage) {
+		m.Hub.Publish(events.Event{Type: "telemetry", Project: l.project.ID, Run: l.rec.ID, Data: map[string]any{"first": first, "samples": batch}})
+	})
 	env := &op.Env{
 		Work: filepath.Join(l.dir(), "work"), Params: resolved, Tools: m.Tools, Sandbox: m.Sandbox,
 		Limits: sandbox.Limits{Timeout: timeout}, Log: logw,
@@ -444,6 +505,7 @@ func (m *Manager) execute(ctx context.Context, l *live, o op.Operation, req Requ
 				m.publish(l)
 			}
 		},
+		Sample: samples.Add,
 		OnProcess: func(p *sandbox.Process) {
 			l.mu.Lock()
 			l.proc = p
@@ -457,6 +519,7 @@ func (m *Manager) execute(ctx context.Context, l *live, o op.Operation, req Requ
 	runCtx, cancel := context.WithTimeoutCause(ctx, timeout, errTimeout)
 	defer cancel()
 	result, err := runSafely(runCtx, o, env)
+	samples.Close()
 	if runCtx.Err() != nil && err != nil {
 		err = context.Cause(runCtx)
 	}
@@ -716,6 +779,24 @@ func inputFiles(root, rel string) ([]string, error) {
 		return nil
 	})
 	return out, err
+}
+
+// projectReader reads files of a folder for op.Linker.
+func projectReader(root string) func(string) ([]byte, error) {
+	return func(rel string) ([]byte, error) {
+		return safepath.ReadIn(root, rel, maxInputBytes)
+	}
+}
+
+// linkedReader prefers the copy already taken for the run.
+func linkedReader(work, source string) func(string) ([]byte, error) {
+	copied, from := projectReader(work), projectReader(source)
+	return func(rel string) ([]byte, error) {
+		if b, err := copied(rel); err == nil {
+			return b, nil
+		}
+		return from(rel)
+	}
 }
 
 // snapshot copies an input file or folder into the run's work folder.

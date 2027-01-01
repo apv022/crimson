@@ -39,6 +39,7 @@ const (
 	ViewAnim  = "anim"  // 2D shapes moving over time
 	ViewImage = "image" // a file in the work folder
 	ViewText  = "text"  // inline text, or a file in the work folder
+	ViewScene = "scene" // 3D bodies moving over time (docs/LAB.md)
 )
 
 // View is one thing to look at. Exactly the member named by Type is set.
@@ -52,6 +53,7 @@ type View struct {
 	Anim  *Anim  `json:"anim,omitempty"`
 	File  string `json:"file,omitempty"`
 	Text  string `json:"text,omitempty"`
+	Scene *Scene `json:"scene,omitempty"`
 }
 
 // Axis describes one plot axis.
@@ -180,3 +182,97 @@ func (r *Result) Set(name string, m Metric) {
 
 // Add appends views.
 func (r *Result) Add(v ...View) { r.Views = append(r.Views, v...) }
+
+// Scene is a 3D playback of rigid bodies in metres, z up. docs/LAB.md is the
+// contract with the page that draws it. Flat number lists hold the frames one
+// after another.
+type Scene struct {
+	Unit     string         `json:"unit"`
+	Time     jsonx.Floats   `json:"time"`
+	Bodies   []SceneBody    `json:"bodies"`
+	Joints   []SceneJoint   `json:"joints,omitempty"`
+	Contacts *SceneContacts `json:"contacts,omitempty"`
+	Rays     []SceneRays    `json:"rays,omitempty"`
+	Markers  []SceneMarker  `json:"markers,omitempty"`
+	Paths    []ScenePath    `json:"paths,omitempty"`
+	Images   []SceneImages  `json:"images,omitempty"`
+}
+
+// SceneBody is one rigid body with its shapes and world poses.
+type SceneBody struct {
+	Name    string            `json:"name"`
+	Parent  string            `json:"parent,omitempty"`
+	Mass    jsonx.Float       `json:"mass,omitempty"`
+	Inertia jsonx.Floats      `json:"inertia,omitempty"`
+	COM     jsonx.Floats      `json:"com,omitempty"`
+	Info    map[string]string `json:"info,omitempty"`
+	Pos     jsonx.Floats      `json:"pos"`  // x,y,z per frame, or once if it never moves
+	Quat    jsonx.Floats      `json:"quat"` // w,x,y,z per frame, or once
+	Geoms   []SceneGeom       `json:"geoms,omitempty"`
+}
+
+// SceneGeom is a shape fixed to a body. Size follows MuJoCo's half sizes.
+type SceneGeom struct {
+	Type string       `json:"type"` // box, sphere, capsule, cylinder, ellipsoid, plane, mesh
+	Size jsonx.Floats `json:"size,omitempty"`
+	Pos  jsonx.Floats `json:"pos,omitempty"`
+	Quat jsonx.Floats `json:"quat,omitempty"`
+	RGBA jsonx.Floats `json:"rgba,omitempty"`
+	Role string       `json:"role,omitempty"` // visual, collision, both
+	Mesh *Mesh        `json:"mesh,omitempty"`
+}
+
+// SceneJoint connects a body to its parent.
+type SceneJoint struct {
+	Name   string       `json:"name"`
+	Type   string       `json:"type"` // hinge, slide, ball, free
+	Body   string       `json:"body"`
+	Anchor jsonx.Floats `json:"anchor,omitempty"` // in the body's frame
+	Axis   jsonx.Floats `json:"axis,omitempty"`   // in the body's frame
+	Range  jsonx.Floats `json:"range,omitempty"`  // absent when unlimited
+	Q      jsonx.Floats `json:"q,omitempty"`      // position per frame
+	Force  jsonx.Floats `json:"force,omitempty"`  // actuator force or torque per frame
+	Limit  jsonx.Float  `json:"limit,omitempty"`  // effort limit
+}
+
+// SceneContacts holds contact points and forces: frame k uses entries
+// Index[k] to Index[k+1] of Points, six numbers each.
+type SceneContacts struct {
+	Index  []int        `json:"index"`
+	Points jsonx.Floats `json:"points"`
+}
+
+// SceneRays holds a sensor's rays the same way, as segments.
+type SceneRays struct {
+	Name     string       `json:"name"`
+	Index    []int        `json:"index"`
+	Segments jsonx.Floats `json:"segments"`
+	Hit      []int        `json:"hit,omitempty"`
+}
+
+// SceneMarker is a fixed point of interest, such as a waypoint.
+type SceneMarker struct {
+	Name   string       `json:"name"`
+	Pos    jsonx.Floats `json:"pos"`
+	Radius jsonx.Float  `json:"radius,omitempty"`
+	RGBA   jsonx.Floats `json:"rgba,omitempty"`
+}
+
+// ScenePath is a fixed polyline, such as a reference trajectory.
+type ScenePath struct {
+	Name   string       `json:"name"`
+	Points jsonx.Floats `json:"points"`
+	RGBA   jsonx.Floats `json:"rgba,omitempty"`
+}
+
+// SceneImages are grey-scale camera frames over time.
+type SceneImages struct {
+	Name   string       `json:"name"`
+	Width  int          `json:"width"`
+	Height int          `json:"height"`
+	Times  jsonx.Floats `json:"times"`
+	Data   [][]int      `json:"data"` // 0..255, row by row from the top
+	Min    jsonx.Float  `json:"min"`
+	Max    jsonx.Float  `json:"max"`
+	Unit   string       `json:"unit,omitempty"`
+}

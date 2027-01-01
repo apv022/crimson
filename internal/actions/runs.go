@@ -96,7 +96,7 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 			if err != nil {
 				return nil, err
 			}
-			req.Sweep, req.Optimize, req.Convergence = s.Sweep, s.Optimize, s.Convergence
+			req.Sweep, req.Optimize, req.Convergence, req.Then = s.Sweep, s.Optimize, s.Convergence, s.Then
 			req.RerunOf = ""
 		}
 		req.Timeout = time.Duration(old.Timeout * float64(time.Second))
@@ -213,11 +213,29 @@ func riskOfRun(c *Call) (op.Risk, error) {
 	if err != nil || req == nil {
 		return op.Safe, err
 	}
-	o, ok := op.Get(req.Operation)
-	if !ok {
-		return op.Safe, Errorf("not_found", "unknown operation %q", req.Operation)
+	// A chain is as risky as its riskiest stage.
+	risk := op.Safe
+	for _, id := range append([]string{req.Operation}, stageOperations(req)...) {
+		o, ok := op.Get(id)
+		if !ok {
+			return op.Safe, Errorf("not_found", "unknown operation %q", id)
+		}
+		switch o.Spec().Risk {
+		case op.Hardware:
+			return op.Hardware, nil
+		case op.Code:
+			risk = op.Code
+		}
 	}
-	return o.Spec().Risk, nil
+	return risk, nil
+}
+
+func stageOperations(req *jobs.Request) []string {
+	var out []string
+	for _, st := range req.Then {
+		out = append(out, st.Operation)
+	}
+	return out
 }
 
 const maxAgentQueue = 200
@@ -355,7 +373,21 @@ func init() {
 			return map[string]any{"text": text, "next": next}, nil
 		}})
 
-	register(&Action{Name: "view", Summary: "One result view (plot, table, mesh, field or animation). max_points thins long series for previews.", Quiet: true,
+	register(&Action{Name: "telemetry", Summary: "Live samples of a run that reports them, from index after: time and named values.", Quiet: true,
+		Params: schema.Obj(projectParam, runParam, schema.F("after", schema.Int("First sample").With(0).AtLeast(0)), schema.F("limit", schema.Int("Samples").With(2000).Range(1, 20000))),
+		Run: func(c *Call) (any, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			samples, next, err := jobs.Telemetry(p, str(c.Args, "run"), int(c.Args["after"].(float64)), int(c.Args["limit"].(float64)))
+			if err != nil {
+				return nil, Errorf("not_found", "%v", err)
+			}
+			return map[string]any{"samples": samples, "next": next}, nil
+		}})
+
+	register(&Action{Name: "view", Summary: "One result view (plot, table, mesh, field, animation or 3-D scene). max_points thins long series for previews.", Quiet: true,
 		Params: schema.Obj(projectParam, runParam, schema.F("index", schema.Int("View").With(0).AtLeast(0)), schema.F("max_points", schema.Int("Points per series").With(2000).Range(0, 1_000_000))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
