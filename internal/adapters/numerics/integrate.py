@@ -7,6 +7,20 @@ import crimson_expr as ex
 from crimson_out import axis, line, main
 
 
+def pieces(a, b):
+    """Cut points between two limits, which may be infinite or reversed."""
+    if a > b:
+        return pieces(b, a)[::-1]
+    if np.isfinite(a) and np.isfinite(b):
+        return list(np.linspace(a, b, 101))
+    far = np.geomspace(0.01, 1e6, 81)
+    if np.isfinite(a):
+        return [a, *(a + far), np.inf]
+    if np.isfinite(b):
+        return [-np.inf, *(b - far[::-1]), b]
+    return [-np.inf, *-far[::-1], 0.0, *far, np.inf]
+
+
 def run(p, out):
     consts = p["constants"]
     for c in consts:
@@ -53,6 +67,29 @@ def run(p, out):
         return r[0], r[1] + worst[0] * span
 
     value, err = level(0, dict(consts))
+    if len(limits) == 1:
+        # One adaptive pass can miss a narrow peak between its first samples and
+        # report an error of zero, so integrate again piece by piece.
+        name, lo, hi = limits[0]
+        cuts = pieces(float(lo(consts)), float(hi(consts)))
+        known, notes[:] = list(notes), []
+        fine = fine_err = 0.0
+        for a, b in zip(cuts, cuts[1:]):
+            r = integrate.quad(lambda x: float(fn({**consts, name: np.float64(x)})), a, b, full_output=1, **tol)
+            calls[0] += r[2]["neval"]
+            fine, fine_err = fine + r[0], fine_err + r[1]
+            if len(r) > 3:
+                notes.append(str(r[3]).split("\n")[0].strip())
+        if abs(fine - value) > 10 * (err + fine_err) + 1e-9 * abs(fine):
+            if np.isfinite(fine) and not notes:
+                out.warn(f"the integrand has a feature that a single pass missed (it gave {value:.6g}); the value comes from {len(cuts) - 1} separate pieces, and a still narrower one could be missed")
+                value, err = fine, fine_err
+            else:
+                out.warn(f"two ways of splitting the range disagree ({value:.6g} and {fine:.6g}): do not trust this value")
+                err = max(err, abs(fine - value))
+        elif fine_err < err and not notes:
+            value, err, known = fine, fine_err, []
+        notes[:] = known or notes
     if not np.isfinite(value):
         raise ex.ExprError("the integral is not finite; it may diverge")
     sc = p.get("scale")

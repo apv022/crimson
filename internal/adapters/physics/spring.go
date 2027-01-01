@@ -341,8 +341,16 @@ func (md *model) results(s *Scene, t []float64, states [][]float64) *op.Result {
 	if md.drive >= 0 && md.omega > 0 {
 		if period := 2 * math.Pi / md.omega; period <= s.Duration && period > 8*s.DT {
 			from := sort.SearchFloat64s(t, s.Duration-period-s.DT/2)
+			earlier := sort.SearchFloat64s(t, s.Duration/2-period-s.DT/2)
+			half := sort.SearchFloat64s(t, s.Duration/2+s.DT/2)
+			settled := s.Duration >= 2*period
 			for i, name := range md.names[:min(n, 16)] {
-				r.Set("amplitude_"+name, op.M(harmonic(t[from:], states[i][from:], md.omega), "m", "amplitude of "+s.Masses[i].Name+" at the drive frequency over the last period"))
+				amp := harmonic(t[from:], states[i][from:], md.omega)
+				r.Set("amplitude_"+name, op.M(amp, "m", "amplitude of "+s.Masses[i].Name+" at the drive frequency over the last period"))
+				settled = settled && math.Abs(harmonic(t[earlier:half], states[i][earlier:half], md.omega)-amp) <= 0.01*amp
+			}
+			if !settled {
+				r.Warnings = append(r.Warnings, "the amplitude is not steady yet: it changed by more than 1 % over the second half of the run; simulate longer to read the steady amplitude")
 			}
 		} else {
 			r.Warnings = append(r.Warnings, "no amplitudes: record at least one whole drive period with 8 or more samples in it")

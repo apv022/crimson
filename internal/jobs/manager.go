@@ -508,11 +508,12 @@ func (m *Manager) finish(l *live, err error, result *op.Result, env *op.Env, req
 }
 
 // undefined warns about metrics without a finite value, which a solver can
-// report for a solution that has blown up. A metric with text explains itself.
+// report for a solution that has blown up. A metric with text explains itself,
+// and so does one whose description says when it is null.
 func undefined(metrics map[string]op.Metric) []string {
 	var names []string
 	for n, mt := range metrics {
-		if v := float64(mt.Value); mt.Text == "" && (math.IsNaN(v) || math.IsInf(v, 0)) {
+		if v := float64(mt.Value); mt.Text == "" && !strings.Contains(mt.Description, "(null") && (math.IsNaN(v) || math.IsInf(v, 0)) {
 			names = append(names, n)
 		}
 	}

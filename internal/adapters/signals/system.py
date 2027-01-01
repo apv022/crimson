@@ -135,7 +135,8 @@ def margins(sys, out):
         w, m = min(phases, key=lambda x: abs(x[1]))
         out.metric("phase_margin", m, "deg", "phase margin as a loop with unity negative feedback (the smallest)")
         out.metric("gain_crossover", w / (2 * np.pi), "Hz", "frequency of that phase margin")
-        out.metric("delay_margin", np.radians(m % 360) / w, "s", "extra dead time that would make the loop unstable")
+        # Not always at the smallest phase margin: a fast crossover uses up its phase sooner.
+        out.metric("delay_margin", min(np.radians(v % 360) / x for x, v in phases), "s", "extra dead time that would make the loop unstable")
         rows += [["phase margin", x / (2 * np.pi), v, "deg"] for x, v in phases[:50]]
     if rows:
         out.table("Stability margins (unity negative feedback)", ["margin", ("frequency", "Hz"), "value", "unit"], rows)
