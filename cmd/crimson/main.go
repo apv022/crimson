@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"syscall"
@@ -228,11 +230,19 @@ func flags(fs *flag.FlagSet, args []string) ([]string, error) {
 }
 
 func printJSON(v any) {
-	enc := json.NewEncoder(os.Stdout)
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(v)
+	_, _ = os.Stdout.Write(numberLists.ReplaceAllFunc(b.Bytes(), func(list []byte) []byte {
+		return append(append([]byte("["), bytes.Join(bytes.Fields(list[1:len(list)-1]), []byte(" "))...), ']')
+	}))
 }
+
+// numberLists finds lists that hold only numbers, to print each on one line. A
+// string cannot match: inside one, a line break is written as \n.
+var numberLists = regexp.MustCompile(`\[\n(?:\s+(?:-?[0-9][0-9.eE+-]*|null),?\n)+\s*\]`)
 
 func table(rows [][]string) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)

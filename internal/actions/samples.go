@@ -89,6 +89,9 @@ func (c *channel) line() string {
 	if math.IsInf(lo, 0) {
 		return fmt.Sprintf("%s: %d points, none finite", s, len(c.y))
 	}
+	if lo == hi {
+		return fmt.Sprintf("%s: %d points, always %s", s, len(c.y), num(lo))
+	}
 	at := func(i int) string { return strings.TrimSpace(num(c.x[i]) + " " + c.xunit) }
 	return fmt.Sprintf("%s: %d points, min %s at %s, max %s at %s, last %s", s, len(c.y), num(lo), at(iLo), num(hi), at(iHi), num(c.y[len(c.y)-1]))
 }
@@ -151,8 +154,8 @@ func resultChannels(p *project.Project, r *jobs.Record) []*channel {
 		if v.Scene != nil {
 			for _, b := range v.Scene.Bodies {
 				n := len(b.Pos) / 3
-				if n < 2 || n != len(v.Scene.Time) {
-					continue // it never moves; the scene's summary has its place
+				if n < 2 || n != len(v.Scene.Time) || still(b.Pos) {
+					continue // the scene's summary has its place
 				}
 				for axis, letter := range []string{"x", "y", "z"} {
 					y := make([]float64, n)
@@ -165,6 +168,15 @@ func resultChannels(p *project.Project, r *jobs.Record) []*channel {
 		}
 	}
 	return out
+}
+
+func still(pos []float64) bool {
+	for i := 3; i < len(pos); i++ {
+		if pos[i] != pos[i%3] {
+			return false
+		}
+	}
+	return true
 }
 
 // Samples is the answer of the samples action.

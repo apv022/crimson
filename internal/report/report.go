@@ -349,6 +349,30 @@ func writeRun(d *doc, p *project.Project, r *jobs.Record, parts []*jobs.Record) 
 		d.para("Error: " + r.Error.Message)
 	}
 
+	// The verdict and the drawings first; a robot run has a hundred metrics.
+	if len(r.Checks) > 0 {
+		d.heading(3, "Checks")
+		var rows [][]string
+		for _, c := range r.Checks {
+			// How far a value is from a one-sided limit is no error.
+			off := c.Error
+			if strings.HasPrefix(c.Expected, "<") || strings.HasPrefix(c.Expected, ">") {
+				off = ""
+			}
+			rows = append(rows, []string{c.Name, strings.ToUpper(c.Status), c.Expected, c.Actual, off, c.Source})
+		}
+		d.table([]string{"Check", "Result", "Expected", "Actual", "Error", "Reference"}, rows)
+	}
+	if r.Kind != "pipeline" {
+		partChecks(d, parts)
+	}
+	for _, ref := range r.Views {
+		v, err := jobs.LoadView(p, r.ID, ref.Index, 300)
+		if err != nil {
+			continue
+		}
+		writeView(d, r, v)
+	}
 	if len(r.Metrics) > 0 && r.Kind != "pipeline" {
 		d.heading(3, "Results")
 		var names []string
@@ -369,24 +393,6 @@ func writeRun(d *doc, p *project.Project, r *jobs.Record, parts []*jobs.Record) 
 			rows = append(rows, []string{n, v, m.Unit, m.Description})
 		}
 		d.table([]string{"Metric", "Value", "Unit", "Meaning"}, rows)
-	}
-	if len(r.Checks) > 0 {
-		d.heading(3, "Checks")
-		var rows [][]string
-		for _, c := range r.Checks {
-			rows = append(rows, []string{c.Name, strings.ToUpper(c.Status), c.Expected, c.Actual, c.Error, c.Source})
-		}
-		d.table([]string{"Check", "Result", "Expected", "Actual", "Error", "Reference"}, rows)
-	}
-	if r.Kind != "pipeline" {
-		partChecks(d, parts)
-	}
-	for _, ref := range r.Views {
-		v, err := jobs.LoadView(p, r.ID, ref.Index, 300)
-		if err != nil {
-			continue
-		}
-		writeView(d, r, v)
 	}
 	if len(r.Params) > 0 {
 		d.heading(3, "Parameters")

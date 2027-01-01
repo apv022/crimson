@@ -76,8 +76,12 @@ func Brief(r *jobs.Record, only string) *RunBrief {
 		add("%s", strings.TrimSpace(d.Severity+" "+where+": "+d.Message))
 	}
 	names := make([]string, 0, len(r.Metrics))
+	chain := r.Kind == "pipeline" && only == ""
+	if chain && len(r.Metrics) > 0 {
+		add("stages below; get_run of a stage's run has its %d metrics, or metrics=\"sim.peak_*\" here", len(r.Metrics))
+	}
 	for n := range r.Metrics {
-		if matchesAny(only, n) {
+		if !chain && matchesAny(only, n) {
 			names = append(names, n)
 		}
 	}

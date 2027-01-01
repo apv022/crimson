@@ -170,7 +170,7 @@ func (m *Manager) child(l *live, req Request, params map[string]any, point Sweep
 	// A check on what only the sweep can report is judged there; on a child it
 	// would always be unknown.
 	c.Checks = slices.DeleteFunc(slices.Clone(req.Checks), func(k checks.Check) bool { return parentMetric(req, k.Metric) })
-	c.Title = fmt.Sprintf("%s (%s = %v)", l.rec.Title, shortParam(point.Param), point.Value)
+	c.Title = fmt.Sprintf("%s (%s = %v)", l.rec.Title, sweptName(req.Params, point.Param), point.Value)
 	r, err := m.Submit(c)
 	if err != nil {
 		return nil, err
@@ -235,11 +235,24 @@ func shortParam(p string) string {
 	return p
 }
 
+// sweptName is what people call the swept value: the name of an override
+// rather than "value" when it was given by its index.
+func sweptName(params map[string]any, p string) string {
+	if item, last, ok := strings.Cut(p, ".value"); ok && last == "" && !strings.HasSuffix(item, "]") {
+		if name, err := study.Lookup(params, item+".name"); err == nil {
+			if s, ok := name.(string); ok && s != "" {
+				return s
+			}
+		}
+	}
+	return shortParam(p)
+}
+
 // sweepResult collects each child's metrics into a table, plots every metric
 // against the swept value and overlays matching child plots.
 func sweepResult(req Request, children []*Record, values []any) *op.Result {
 	res := &op.Result{}
-	param := shortParam(req.Sweep.Param)
+	param := sweptName(req.Params, req.Sweep.Param)
 	var names []string
 	units_ := map[string]string{}
 	for _, c := range children {
