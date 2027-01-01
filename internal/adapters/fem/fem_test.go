@@ -306,6 +306,7 @@ func TestSelectorsAndFailures(t *testing.T) {
 	b.fails("fem.static", obj{"mesh": obj{"size": 0.05}}, "more than max_nodes")
 	b.fails("fem.static", obj{"probes": list{obj{"point": list{500.0, 0.0, 0.0}}}}, "outside the part")
 	b.fails("fem.static", obj{"geometry": obj{"shape": "tube", "diameter": 10.0}}, "inner_diameter")
+	b.fails("fem.static", obj{"stress_exclusion": 1000.0, "mesh": obj{"size": 5.0}}, "leaves out the whole part")
 	b.fails("fem.static", obj{"material": obj{"name": "custom", "youngs_modulus": 1000.0}}, "needs youngs_modulus and poisson")
 	b.fails("fem.static", obj{"probes": list{obj{"name": "a\n*INCLUDE,INPUT=/etc/passwd", "point": list{1.0, 1.0, 1.0}}}}, "use lower-case letters")
 	if err := b.p.WriteBytes("models/junk.step", []byte("SystemCall \"touch pwned\";")); err != nil {

@@ -199,3 +199,31 @@ func TestSpectrum(t *testing.T) {
 	b.Near(r, "peak_amplitude", 0.25, 1e-3, "V")
 	b.Fail("signals.spectrum", P{"signal": "sin(x)"}, "unknown name 'x'")
 }
+
+// Crossovers far from every pole and zero used to be missing without a word.
+func TestDistantCrossovers(t *testing.T) {
+	b := New(t)
+	// |L| = 1 at w = 1e4 rad/s: sqrt(w^2 + 1) = 1e4.
+	r := b.Run("signals.system", P{"system": "1e4/(s+1)"})
+	b.Near(r, "gain_crossover", math.Sqrt(1e8-1)/hz, 1e-6, "Hz")
+	b.Near(r, "phase_margin", 180-math.Atan(math.Sqrt(1e8-1))*180/math.Pi, 1e-9, "deg")
+	r = b.Run("signals.system", P{"system": "0.001/(s*(s+10))"})
+	b.Near(r, "gain_crossover", 1e-4/hz, 1e-13, "Hz")
+	// Three crossovers; the one that runs out of phase first is not the one
+	// with the smallest phase margin. Values from a dense scan of |L(jw)|.
+	r = b.Run("signals.system", P{"system": "1/(s*(2*s+1)) + 3*s/(s^2+0.2*s+2500)"})
+	b.Near(r, "phase_margin", 38.64288247, 1e-6, "deg")
+	b.Near(r, "delay_margin", 0.03178097, 1e-8, "s")
+}
+
+// A line between two bins is read through the window's own shape.
+func TestSpectrumBetweenLines(t *testing.T) {
+	b := New(t)
+	for _, w := range []string{"hann", "hamming", "blackman-harris", "flat-top"} {
+		r := b.Run("signals.spectrum", P{"signal": "2*sin(2*pi*50.37*t) + 0.3*cos(2*pi*180.81*t + 1)", "window": w})
+		b.Near(r, "peak_frequency", 50.37, 1e-3, "Hz")
+		b.Near(r, "peak_amplitude", 2, 2e-3, "")
+		b.Near(r, "second_frequency", 180.81, 2e-3, "Hz")
+		b.Near(r, "second_amplitude", 0.3, 1e-3, "")
+	}
+}

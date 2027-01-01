@@ -3,6 +3,7 @@ package physics
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -559,5 +560,19 @@ func TestExamples(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A lightly damped mass driven at resonance takes far longer than this run to
+// reach F/(2 z k); the amplitude so far must not pass for the steady one.
+func TestUnsteadyAmplitudeWarns(t *testing.T) {
+	b := newBench(t)
+	scene := `{"duration":%s,"dt":0.01,"masses":[{"name":"m","mass":1}],"springs":[{"a":"wall","b":"m","k":40,"c":%s}],"drive":{"target":"m","amplitude":1,"frequency":1}}`
+	r := b.run("physics.mass-spring", fmt.Sprintf(scene, "5", "0.06"))
+	if !strings.Contains(strings.Join(r.Warnings, " "), "not steady") {
+		t.Errorf("no warning: %q", r.Warnings)
+	}
+	if r = b.run("physics.mass-spring", fmt.Sprintf(scene, "30", "2")); len(r.Warnings) != 0 {
+		t.Errorf("steady run warns: %q", r.Warnings)
 	}
 }

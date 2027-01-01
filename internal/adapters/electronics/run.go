@@ -64,6 +64,13 @@ func simulate(ctx context.Context, env *op.Env, c *Circuit, analysis string, tra
 	if len(p.Data[0]) == 0 {
 		return nil, errors.New("ngspice finished without computing any points (see the log)")
 	}
+	for i, v := range p.Vars {
+		for _, x := range p.Data[i] {
+			if cmplx.IsNaN(x) || cmplx.IsInf(x) {
+				return nil, fmt.Errorf("the solution is not finite (%s); the circuit has no usable solution with these values", v.Name)
+			}
+		}
+	}
 	if err := os.Remove(mustPath(env, rawFile)); err != nil {
 		return nil, err
 	}

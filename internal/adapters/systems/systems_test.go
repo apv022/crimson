@@ -412,3 +412,29 @@ func TestExamples(t *testing.T) {
 		}
 	}
 }
+
+// OpenModelica exits 0 in both cases, with a result that is not what was asked.
+func TestModelicaQuietFailures(t *testing.T) {
+	needOMC(t)
+	b := newBench(t)
+	for f, text := range map[string]string{
+		"models/pulse.mo": "model Pulse\n  Real x(start=0, fixed=true);\nequation\n  der(x) = exp(-((time-700)/0.3)^2);\nend Pulse;\n",
+		"models/early.mo": "model Early\n  Real x(start=0, fixed=true);\nequation\n  der(x) = 1;\n  when x > 0.5 then\n    terminate(\"done\");\n  end when;\nend Early;\n",
+		"models/still.mo": "model Still\n  Real x(start=3, fixed=true);\nequation\n  der(x) = 0;\nend Still;\n",
+	} {
+		if err := b.p.WriteBytes(f, []byte(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := b.run("systems.modelica", `{"file":"models/pulse.mo","model":"Pulse","stop":1000}`)
+	near(t, r, "final_x", 0.3*math.Sqrt(math.Pi), 1e-5)
+	r = b.run("systems.modelica", `{"file":"models/early.mo","model":"Early","stop":2}`)
+	if !strings.Contains(strings.Join(r.Warnings, " "), "before the stop time") {
+		t.Errorf("no warning about the early end: %q", r.Warnings)
+	}
+	r = b.run("systems.modelica", `{"file":"models/still.mo","model":"Still","stop":2}`)
+	near(t, r, "final_x", 3, 1e-12)
+	if len(r.Warnings) == 0 {
+		t.Error("a model that does nothing passed without a warning")
+	}
+}

@@ -40,7 +40,7 @@ func init() {
 			schema.F("stop", schema.Qty("Stop time", "s").With("1 s")),
 			schema.F("intervals", schema.Int("Output intervals").Range(1, 100_000).With(500.0)),
 			schema.F("tolerance", schema.Num("Relative tolerance").Range(1e-14, 1e-1).With(1e-8)),
-			schema.F("solver", schema.Pick("Integrator", "ida", "dassl", "cvode", "euler", "rungekutta", "trapezoid").Adv()),
+			schema.F("solver", schema.Pick("Integrator", "dassl", "ida", "cvode", "euler", "rungekutta", "trapezoid").Doc("Only dassl limits its steps to a thousandth of the time span, so that it does not miss a short pulse after a quiet stretch.").Adv()),
 			schema.F("set", overrides("Parameters and start values to change")),
 			schema.F("variables", schema.ArrayOf("Variables to plot and report", schema.Str("Name")).With([]any{}).Doc("Empty: the first eight that change.")),
 		)...),
@@ -241,7 +241,10 @@ func simulate(ctx context.Context, env *op.Env, omc *tools.Tool, src modelSource
 	if !(r.stop > r.start) {
 		return nil, errors.New("the stop time must be after the start time")
 	}
-	args := []string{"-r=result.csv"}
+	// Without a limit the integrator steps right over a short pulse that comes
+	// after a quiet stretch. Only dassl obeys the limit in OpenModelica 1.28.
+	longest := (r.stop - r.start) / 1000
+	args := []string{"-r=result.csv", "-maxStepSize=" + num(longest)}
 	if len(r.set) > 0 {
 		var pairs []string
 		for _, o := range r.set {
@@ -283,11 +286,18 @@ func simulate(ctx context.Context, env *op.Env, omc *tools.Tool, src modelSource
 		return res, err
 	}
 	variables, _ := parseDescription(bytes.NewReader(info))
-	return res, report(res, data, variables, r.names)
+	switch r.solver {
+	case "dassl":
+		res.Assumptions = append(res.Assumptions, fmt.Sprintf("Changes shorter than %.3g s (a thousandth of the time span) can be missed unless the model marks them as events.", longest))
+	case "ida", "cvode":
+		res.Assumptions = append(res.Assumptions, "The integrator picks its own steps and can miss a short pulse after a quiet stretch; compare with dassl.")
+	}
+	return res, report(res, data, variables, r)
 }
 
 // report turns a result table (first column time) into plots and metrics.
-func report(res *op.Result, data []byte, desc *description, names []string) error {
+func report(res *op.Result, data []byte, desc *description, r run) error {
+	names := r.names
 	rows, err := csv.NewReader(bytes.NewReader(data)).ReadAll()
 	if err != nil || len(rows) < 2 {
 		return errors.New("the result file holds no samples")
@@ -304,12 +314,20 @@ func report(res *op.Result, data []byte, desc *description, names []string) erro
 		}
 	}
 	t := columns[0]
+	// terminate() in a model ends the run early and the program still exits 0.
+	if end := t[len(t)-1]; !(end >= r.stop-1e-6*(r.stop-r.start)) {
+		res.Warnings = append(res.Warnings, fmt.Sprintf("the model ended the simulation at t = %g s, before the stop time of %g s; values \"at the end\" are from then", end, r.stop))
+	}
 	if len(names) == 0 {
 		for i, h := range head[1:] {
 			if lo, hi := slices.Min(columns[i+1]), slices.Max(columns[i+1]); lo != hi && !strings.ContainsAny(h, "($") && len(names) < 8 {
 				names = append(names, h)
 			}
 		}
+	}
+	if len(names) == 0 {
+		names = head[1:min(len(head), 9)]
+		res.Warnings = append(res.Warnings, "nothing in this model changed during the simulation")
 	}
 	type group struct {
 		unit   string
