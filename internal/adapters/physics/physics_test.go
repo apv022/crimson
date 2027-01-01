@@ -487,7 +487,7 @@ func TestHeat2D(t *testing.T) {
 }
 
 func TestMigrators(t *testing.T) {
-	scene, err := os.ReadFile("../../../examples/rc-and-spring/scenes/quarter-car.scene.json")
+	scene, err := os.ReadFile("../../../internal/actions/testdata/prototype-project/scenes/quarter-car.scene.json")
 	if err != nil {
 		t.Fatal(err)
 	}
