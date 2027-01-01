@@ -87,6 +87,21 @@ export function menuButton(trigger, label, items) {
   return h("span.menu-wrap", trigger, menu);
 }
 
+/** A button with a small panel below it that stays open while it is used. contents() is asked each time. */
+export function popButton(label, contents, { icon: ic = "chevron-down", ...props } = {}) {
+  const id = uid("pop"), b = h("button.chip.pop-button", { type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", ...props }, label, icon(ic));
+  const panel = h("div.ui-popover.pop", { id, popover: "auto", role: "dialog", "aria-label": props["aria-label"] || label });
+  b.setAttribute("popovertarget", id);
+  panel.addEventListener("beforetoggle", e => {
+    b.setAttribute("aria-expanded", String(e.newState === "open"));
+    if (e.newState !== "open") return;
+    fill(panel, contents());
+    const r = b.getBoundingClientRect(), below = innerHeight - r.bottom, up = below < 260 && r.top > below;
+    Object.assign(panel.style, { left: `${Math.max(8, Math.min(r.left, innerWidth - 260))}px`, top: up ? "auto" : `${r.bottom + 4}px`, bottom: up ? `${innerHeight - r.top + 4}px` : "auto", maxHeight: `${(up ? r.top : below) - 12}px` });
+  });
+  return h("span.menu-wrap", b, panel);
+}
+
 export function debounce(fn, ms) {
   let t;
   const f = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };

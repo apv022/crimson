@@ -6,7 +6,7 @@ import { Chart } from "./chart.js";
 import { seriesColor, seriesDash } from "./color.js";
 
 /** A series may name its place in the palette (hue), so that one quantity of two runs keeps its colour. */
-export function plotView(view, { signal, wheel } = {}) {
+export function plotView(view, { signal, wheel, values } = {}) { // values: room for the numbers that at(x) shows
   const p = view.plot, all = p.series.map((s, i) => ({ ...s, i: s.hue ?? i, on: true, y2: s.axis === "y2" }));
   const both = all.some(s => s.y2) && all.some(s => !s.y2);
   const chart = new Chart({ signal, wheel, equal: p.equal, label: `${view.title}: ${all.map(s => s.name).join(", ")}` });
@@ -101,12 +101,12 @@ export function plotView(view, { signal, wheel } = {}) {
   };
   const unitOf = s => s.unit || (s.y2 ? y2.unit : p.y.unit) || "";
 
-  const legend = all.length > 1 || (all[0]?.name && all[0].name !== p.y.label) ? h("div.legend", { role: "group", "aria-label": "Curves" }, all.map(s => {
+  const legend = values || all.length > 1 || (all[0]?.name && all[0].name !== p.y.label) ? h("div.legend", { role: "group", "aria-label": "Curves" }, all.map(s => {
     const key = h("i", { data: { style: s.style || (seriesDash(s.i).length ? "dashed" : "line") } });
     const paint = () => { key.style.setProperty("--c", seriesColor(chart.theme(), s.i)); };
     (chart.keys ||= []).push(paint);
     const b = h("button", { type: "button", "aria-pressed": "true", title: "Click to hide or show; double-click for this one only", onclick: () => { s.on = !s.on; if (!all.some(x => x.on)) all.forEach(x => x.on = true); sync(); },
-      ondblclick: () => { all.forEach(x => x.on = x === s); sync(); } }, key, s.name);
+      ondblclick: () => { all.forEach(x => x.on = x === s); sync(); } }, key, h("span", s.name), values && (s.now = h("b.num")));
     s.button = b;
     return b;
   })) : null;
@@ -119,6 +119,13 @@ export function plotView(view, { signal, wheel } = {}) {
   const logs = [["x", chart.x], ...chart.panels.map((q, i) => [both ? (i ? "lower y" : "upper y") : "y", q])];
   return {
     el: h("div.view-plot", chart.el, legend), chart,
+    /** Show every curve's last recorded value at or before x, next to its name. */
+    at: x => { for (const s of all) {
+      let lo = -1, hi = Math.min(s.x.length, s.y.length);
+      if (s.sorted) while (hi - lo > 1) { const c = (lo + hi) >> 1; s.x[c] <= x + 1e-9 * Math.abs(x) + 1e-12 ? lo = c : hi = c; }
+      const text = x == null || lo < 0 ? "" : withUnit(num(s.y[lo], 5), unitOf(s));
+      if (s.now && s.now.textContent !== text) s.now.textContent = text;
+    } },
     /** After values were appended to the series' own x and y lists. */
     refresh: () => { if (!chart.zoomed) refit(); chart.draw(); },
     toggles: p.equal ? [] : logs.filter(([, a]) => a.log || a.lo > 0).map(([name, a]) => ({ label: `log ${name}`, on: () => a.log, set: v => { a.log = v; refit(); chart.draw(); } })),
