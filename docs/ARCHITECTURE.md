@@ -123,8 +123,10 @@ A request from an agent that runs code, touches hardware or deletes something
 waits in a queue in Crimson's state folder for up to 24 hours. Invalid requests
 are refused before the owner is asked. The request stores the input files'
 hashes and a preview. Approving runs the call as the agent; if an input file
-changed in between, the run is refused. The known gaps are listed in
-[SECURITY.md](SECURITY.md#known-gaps).
+changed in between, the run is refused. The request also holds the study or
+earlier run that the call names, and that is bound too. Under Sol only deletions
+are approved in Sol's Inbox; code and hardware are approved in Crimson. The
+known gaps are listed in [SECURITY.md](SECURITY.md#known-gaps).
 
 ## Events
 

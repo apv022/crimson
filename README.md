@@ -126,5 +126,5 @@ files stay readable as text.
 
 ## License
 
-[AGPL-3.0](LICENSE). The solvers have their own licences and are not part of
+[AGPL-3.0](LICENSE) (`crimson licenses` prints it with the third-party notices). The solvers have their own licences and are not part of
 Crimson.

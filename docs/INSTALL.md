@@ -327,5 +327,9 @@ crimson do settings
 crimson do save_settings --concurrency 2 --sandbox required
 ```
 
+The owner can change the same three settings on the Tools page. `crimson
+licenses` prints Crimson's licence and the third-party notices built into the
+binary.
+
 To remove Crimson, run `crimson stop`, delete the binary and the state folder,
 and, under Sol, `sol app remove crimson`. Your projects stay.

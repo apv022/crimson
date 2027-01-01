@@ -22,9 +22,15 @@ stops a web page from reaching it through a rebound DNS name, and refuses API
 requests that a browser marks as coming from another site (both checked).
 
 - The owner's secret is random and kept in `owner.key` in the state folder. The
-  sign-in link carries it. Opening the link sets a cookie (HttpOnly,
-  SameSite=Strict, 30 days) and removes the secret from the address. The link is
-  not single use: it works until `owner.key` is deleted and the server restarted.
+  sign-in link carries it. Opening the link hands the page a session token,
+  derived from the secret, which it keeps in the browser storage of that one
+  address and port and sends itself. No cookie is set, because a browser would
+  send a cookie to every port on 127.0.0.1. The link is not single use: it and
+  the session work until `owner.key` is deleted and the server restarted.
+- Pictures, downloads and live updates cannot send a header, so their addresses
+  carry the session token. The server accepts it there for reading only. Still,
+  **a copied download or picture address signs its holder in to read all your
+  projects**, if they can reach the server. Do not share one.
 - Each agent has its own token from `crimson token add NAME`. Only its hash is
   stored. Revoking works at once, also in a running server (checked).
 - There is no encryption. Beyond this computer, use Sol, a VPN or SSH.
@@ -38,6 +44,8 @@ secret, token hashes, approvals, settings and the activity log, readable by your
 user only (folder mode 0700 when Crimson creates it, files 0600).
 
 ## What agents can and cannot do
+
+An agent can have 200 runs queued or running at once.
 
 Without asking, an agent can:
 
@@ -93,25 +101,27 @@ filter on words in input files is not used as a boundary anywhere.
 A job's process (checked from inside a script):
 
 - reads `/usr`, the system library folders, `/etc`, `/opt`, and the install
-  folder of the tool if it is somewhere else;
+  folder of the tool if it is somewhere else. Private files under `/etc`, such
+  as `/etc/shadow` and private keys, are covered even when Crimson runs as root,
+  and a tool in a private home folder brings in only its own files;
 - writes only to the run's working folder and a private `/tmp`;
 - does not see `/home`, `/root`, `/run`, the rest of the project, or Crimson's
   state folder;
 - has no network, not even to 127.0.0.1;
 - gets a small fixed environment, a private HOME, and its own process, IPC and
   host-name namespaces; no new privileges;
-- is limited in wall time, CPU time and file size (4 GB each). FreeCAD and
-  OpenSCAD are limited to 12 GB of address space and Gmsh to 16 GB. Other tools
-  have no memory limit.
+- is limited in wall time, CPU time and file size (4 GB each). Python adapters
+  are limited to three quarters of the computer's memory, FreeCAD to 12 GB of
+  address space and Gmsh to 16 GB. Other tools have no memory limit.
 
 Some parts get more:
 
 | | Extra access |
 | --- | --- |
-| Notebook kernels | Can write the whole project, `.git` and `runs/` included |
+| Notebook kernels | Can write the project, except `.git` and `runs/` |
 | Terminal (owner only) | Can write the project; `.git/config` and `.git/hooks` are read-only |
 | Language servers (owner only) | Read the project |
-| Git actions | Read or write the project; hooks, external diff programs and file monitors are switched off |
+| Git actions | Read or write the project. Nothing a repository's configuration names is run; repositories that define filters, and `.git` files (worktrees, submodules), are refused |
 | `avr.flash` | One serial device |
 
 `serial.monitor` opens the serial port in Crimson itself, without a separate
@@ -143,44 +153,39 @@ have that restriction, so check the line on yours.
 - There is no seccomp filter and no limit on the number of processes. A bug in
   the Linux kernel could let a program out.
 - Code can use all CPU cores and, without a memory limit, all memory.
-- World-readable files in `/etc` and `/opt` are visible.
-- If Crimson runs as root, sandboxed programs keep root's capabilities and can
-  read `/etc/shadow` (checked). Run it as an ordinary user, where neither holds
-  (checked).
+- World-readable files in `/etc`, `/usr` and `/opt` are visible.
+- If Crimson runs as root, sandboxed programs keep root's capabilities. Run it as
+  an ordinary user.
 - Looking for a tool runs its version command outside the sandbox, with your
   environment.
 
 ## Approvals
 
 The owner sees who asks, the action and its arguments, its risk, and a preview
-of up to eight files of 8 KB each. Approval binds the run to the SHA-256 of all
-input files. If one changes before the approval, nothing runs (checked).
-Requests expire after 24 hours, and at most 50 can wait.
+of the code and of up to eight files of 8 KB each. A run that names a study, or
+repeats an earlier run, also shows what that study or run holds. The approval is
+bound to all of it: the operation, the parameters and the SHA-256 of every input
+file. If anything changes before the approval, nothing runs. Requests expire
+after 24 hours, and at most 50 can wait.
 
-Under Sol, deletions by agents are asked for in Sol's Inbox. Once approved there
-they run without a second question.
+Under Sol, deletions by agents are asked for in Sol's Inbox, and once approved
+there they run. Code and hardware are asked for in Crimson, because Sol cannot
+show or pin the files.
 
 ## Known gaps
 
-These were reproduced on the version this page was written for.
-
-1. **The contents of a study are not part of an approval.** An agent can ask to
-   run a study, then change the study file while the request waits. Approving
-   runs the changed study: other code typed into the study, or even another
-   operation, including a hardware one. The approval shows only the study's
-   name. Until this is fixed, look at the study right before approving, or deny
-   requests that name a study and ask for the operation and its parameters
-   instead.
-2. **Code approved for a kernel can read project files that changed since.** Only
-   the cell's own text is fixed by the approval.
-3. **A tool in `~/bin` or `~/.local/bin` exposes private files.** The sandbox makes the folder
-   above a tool's `bin` readable. A program at `~/bin/python3` makes the whole
-   home folder readable to jobs that use it, and one in `~/.local/bin` makes
-   `~/.local` readable, including Crimson's own `owner.key`. Install solvers in a
-   folder of their own, such as `~/.local/share/crimson/modules/NAME`.
-4. **The session cookie is the owner secret.** Browsers send cookies to every
-   port of a host, so another web server on 127.0.0.1 that you open in the same
-   browser could receive it.
+- **Code approved for a kernel can read project files that changed since.** Only
+  the cell's own text is fixed by the approval.
+- **Without bubblewrap there is no file or network isolation** (see above).
+- **A project with no Git repository** does not stop kernel or terminal code
+  creating one with hooks, which your own `git` would later run there.
+- **Run records are not signed.** A project from someone else can contain forged
+  results that show as passed.
+- **Agents can read every project file without asking,** including `.env` and
+  `.git/config`. Keep secrets out of project folders.
+- **Sol mode trusts the identity headers on its socket.** That holds for Sol's
+  Unix socket. Do not expose it on a TCP port.
+- Nothing limits process counts or total disk use.
 
 ## Files and the web interface
 
