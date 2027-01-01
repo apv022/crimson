@@ -3,7 +3,6 @@ package actions
 import (
 	"runtime"
 	"sort"
-	"strings"
 
 	"github.com/apv022/crimson/internal/kernel"
 	"github.com/apv022/crimson/internal/op"
@@ -84,13 +83,7 @@ func init() {
 		Run: func(c *Call) (any, error) {
 			o, ok := op.Get(str(c.Args, "operation"))
 			if !ok {
-				var near []string
-				for _, x := range op.All() {
-					if strings.Contains(x.Spec().ID, str(c.Args, "operation")) {
-						near = append(near, x.Spec().ID)
-					}
-				}
-				return nil, Errorf("not_found", "there is no operation %q %s", str(c.Args, "operation"), strings.Join(near, ", "))
+				return nil, noOperation(str(c.Args, "operation"))
 			}
 			if form, _ := c.Args["form"].(bool); !form && !wantsFull(c) {
 				return briefCapability(c.Core, o), nil

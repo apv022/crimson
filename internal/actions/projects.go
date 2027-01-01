@@ -239,7 +239,7 @@ func init() {
 			}
 			s, err := study.Load(p, str(c.Args, "study"))
 			if err != nil {
-				return nil, Errorf("not_found", "%v", err)
+				return nil, noStudy(p, err)
 			}
 			return s, nil
 		}})

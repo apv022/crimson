@@ -111,7 +111,7 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 	if id := str(call.Args, "study"); id != "" {
 		s, err := study.Load(p, id)
 		if err != nil {
-			return nil, Errorf("not_found", "%v", err)
+			return nil, noStudy(p, err)
 		}
 		req = jobs.FromStudy(p, s, call.Actor)
 	} else {
@@ -122,6 +122,9 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 	}
 	if v := str(call.Args, "operation"); v != "" {
 		req.Operation = v
+	}
+	if _, ok := op.Get(req.Operation); !ok {
+		return nil, noOperation(req.Operation)
 	}
 	if v, ok := call.Args["params"].(map[string]any); ok && len(v) > 0 {
 		if req.Study == "" || req.Operation != "" && len(req.Params) == 0 {
@@ -188,6 +191,34 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 		req.Timeout = time.Duration(t * float64(time.Second))
 	}
 	return &req, nil
+}
+
+// noStudy names the studies there are.
+func noStudy(p *project.Project, err error) error {
+	list, lerr := study.List(p)
+	if lerr != nil || len(list) == 0 {
+		return Errorf("not_found", "%v; the project has no studies yet (save_study)", err)
+	}
+	var ids []string
+	for _, s := range list[:min(len(list), 20)] {
+		ids = append(ids, s.ID)
+	}
+	return Errorf("not_found", "%v; there are: %s", err, strings.Join(ids, ", "))
+}
+
+// noOperation points at the operations that an unknown one may have meant.
+func noOperation(id string) error {
+	domain, _, _ := strings.Cut(id, ".")
+	var near []string
+	for _, o := range op.All() {
+		if n := o.Spec().ID; strings.HasPrefix(n, domain+".") || strings.Contains(n, id) {
+			near = append(near, n)
+		}
+	}
+	if len(near) == 0 {
+		return Errorf("not_found", "there is no operation %q; the capabilities action lists them", id)
+	}
+	return Errorf("not_found", "there is no operation %q; near it: %s", id, strings.Join(near[:min(len(near), 20)], ", "))
 }
 
 func checksOf(c *Core, p *project.Project, old *jobs.Record) []checks.Check {
