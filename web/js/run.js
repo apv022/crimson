@@ -190,7 +190,7 @@ export { facts };
 const where = (project, d) => h("a", { href: `#/p/${project}/file/${d.file}${d.line ? "?line=" + d.line : ""}` }, d.file + (d.line ? `:${d.line}${d.column ? ":" + d.column : ""}` : ""));
 
 const words = t => t.replace(/^<=/, "at most").replace(/^>=/, "at least").replace(/^</, "below").replace(/^>/, "above").replace(/^==/, "exactly").replace(/^between \[?(.*?),? (?:and )?(.*?)\]?$/, "between $1 and $2");
-export const checkList = list => h("ul.checks", list.map(c => h("li", { data: { status: c.status } }, verdict(c.status), h("div", h("b", state.project?.requirements?.find(r => r.id === c.id && r.metric === c.metric)?.text || c.name.replace(/_/g, " ")), h("span.muted", ` ${c.actual ? unit(c.actual) + ", " : ""}wanted ${unit(words(c.expected))}${c.error && /^(within|==)/.test(c.expected) && parseFloat(c.error) > 1e-9 ? ` (off by ${c.error})` : ""}`), c.detail && h("p.muted.small", c.detail), c.source && h("p.muted.small", `Source: ${c.source}`)))));
+export const checkList = list => h("ul.checks", list.map(c => h("li", { data: { status: c.status } }, verdict(c.status), h("div", h("b", state.project?.requirements?.find(r => r.id === c.id && r.metric === c.metric)?.text || c.name.replace(/_/g, " ")), h("span.muted", ` ${c.actual ? (c.actual === "1" ? "1" : unit(c.actual)) + ", " : ""}wanted ${unit(words(c.expected))}${c.error && /^(within|==)/.test(c.expected) && parseFloat(c.error) > 1e-9 ? ` (off by ${c.error})` : ""}`), c.detail && h("p.muted.small", c.detail), c.source && h("p.muted.small", `Source: ${c.source}`)))));
 
 function checkFold(list) {
   const n = s => list.filter(c => c.status === s).length, fail = n("fail"), open = n("unknown");

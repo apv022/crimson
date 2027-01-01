@@ -27,7 +27,7 @@ export function approvals(ctx) {
   };
   const card = a => {
     const [label, why] = RISK[a.risk] || [a.risk, ""], args = { ...a.args };
-    delete args.project; delete args.code;
+    delete args.project; delete args.code; delete args.full; // how much of the result the caller wants
     const op = operation(args.operation), el = h("article.approval", { "aria-label": a.summary, tabindex: -1 },
       h("header", actor({ kind: a.actorKind, id: a.actorId, via: a.via }), h("span", "wants to"), h("b", { run: "run", retry: "run again", rerun: "reproduce", kernel_run: "run code in the notebook", delete_file: "delete a file", delete_run: "delete a run" }[a.action] || a.action.replace(/_/g, " ")), h("span.grow"), h("span.tag", { data: { tone: "warn" } }, label), time(a.created)),
       h("p", op ? op.title : a.summary.replace(a.action + " ", "").replace(/^\S+$/, x => x === a.action ? "In the notebook" : x), a.project && h("span.muted", ` in ${projectName(a.project)}`)), why && h("p.muted.small", why),
