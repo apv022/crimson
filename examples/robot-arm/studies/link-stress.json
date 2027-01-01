@@ -1,0 +1,122 @@
+{
+  "format": "crimson-study/1",
+  "title": "6. Stress in the upper arm during a fast lift",
+  "description": "The peak shoulder torque of a fast lift becomes the load of a finite element model of the upper arm tube. One-way: the tube's bending does not act back on the motion.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/fast-lift.json"
+  },
+  "then": [
+    {
+      "id": "stress",
+      "title": "Upper arm tube",
+      "operation": "fem.static",
+      "params": {
+        "geometry": {
+          "shape": "tube",
+          "diameter": "40 mm",
+          "inner_diameter": "32 mm",
+          "height": "300 mm"
+        },
+        "material": {
+          "name": "aluminium_6061"
+        },
+        "supports": [
+          {
+            "name": "shoulder",
+            "on": "side",
+            "side": "z_min"
+          }
+        ],
+        "loads": [
+          {
+            "name": "tip",
+            "kind": "force",
+            "on": "side",
+            "side": "z_max",
+            "force": [
+              "58 N",
+              0,
+              0
+            ]
+          }
+        ],
+        "mesh": {
+          "size": "6 mm",
+          "per_circle": 24
+        },
+        "probes": [
+          {
+            "name": "wall",
+            "point": [
+              "-20 mm",
+              0,
+              "100 mm"
+            ]
+          }
+        ],
+        "stress_exclusion": "10 mm"
+      },
+      "from": [
+        {
+          "param": "loads[tip].force.0",
+          "stage": "sim",
+          "metric": "equivalent_tip_load"
+        }
+      ],
+      "checks": [
+        {
+          "name": "Bending stress 100 mm from the shoulder",
+          "metric": "wall_szz",
+          "op": "within",
+          "value": "3.106 MPa",
+          "tolerance": "4 %",
+          "source": "Euler-Bernoulli: F*200*20/I with F = 57.61 N and I = pi/4*(20^4 - 16^4) mm^4; 2 % of it for the load, the rest for the mesh"
+        },
+        {
+          "name": "Deflection",
+          "metric": "max_displacement",
+          "op": "within",
+          "value": "0.1014 mm",
+          "tolerance": "5 %",
+          "source": "Euler-Bernoulli: F*300^3/(3*E*I); shear adds about 2 %"
+        },
+        {
+          "name": "Balance",
+          "metric": "balance_error",
+          "op": "<=",
+          "value": 0.001,
+          "source": "Equilibrium"
+        },
+        {
+          "name": "Safety against yield",
+          "metric": "safety_factor",
+          "op": ">=",
+          "value": 3,
+          "source": "Design goal"
+        }
+      ],
+      "assumptions": [
+        "The peak joint torque is applied as a force at the tip, which gives the right bending moment at the shoulder, where the stress is highest, and too much shear.",
+        "The peak is treated as a steady load: no vibration and no fatigue."
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "Peak shoulder torque as a tip load",
+      "metric": "equivalent_tip_load",
+      "op": "within",
+      "value": "57.61 N",
+      "tolerance": "2 %",
+      "source": "One rigid body on a quintic: peak of (I + Jr) q'' + m g x cos q + b q' + friction over 0.3 m; reference.py"
+    },
+    {
+      "name": "Stays on the path",
+      "metric": "tool_error_max",
+      "op": "<=",
+      "value": "3 mm",
+      "source": "Design goal"
+    }
+  ]
+}

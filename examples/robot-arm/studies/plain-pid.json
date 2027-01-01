@@ -1,0 +1,58 @@
+{
+  "format": "crimson-study/1",
+  "title": "4. The same path without a model",
+  "description": "A PID loop on each joint, with no knowledge of masses or gravity, for comparison with study 3.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/pick-and-place.json",
+    "overrides": [
+      {
+        "name": "control.mode",
+        "value": "pid"
+      },
+      {
+        "name": "control.kp",
+        "value": {
+          "base_yaw": 300,
+          "shoulder": 300,
+          "elbow": 120,
+          "wrist": 10
+        }
+      },
+      {
+        "name": "control.ki",
+        "value": {
+          "base_yaw": 600,
+          "shoulder": 900,
+          "elbow": 360,
+          "wrist": 30
+        }
+      },
+      {
+        "name": "control.kd",
+        "value": {
+          "base_yaw": 20,
+          "shoulder": 20,
+          "elbow": 5,
+          "wrist": 0.3
+        }
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "Largest tool error",
+      "metric": "tool_error_max",
+      "op": "<=",
+      "value": "25 mm",
+      "source": "Design goal for a loop without a model"
+    },
+    {
+      "name": "Comes to rest",
+      "metric": "final_tracking_error",
+      "op": "<=",
+      "value": "0.5 deg",
+      "source": "Design goal: the integral removes the droop"
+    }
+  ]
+}

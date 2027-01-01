@@ -3,6 +3,7 @@ import { button, debounce, fill, h, loading, problem, running } from "../dom.js"
 import { dialog, input } from "../dialogs.js";
 import { runList } from "../runlist.js";
 import { on, state } from "../store.js";
+import { loadScene } from "../experiment.js";
 import { toast } from "../notify.js";
 import { confirm } from "../../vendor/uikit/js/dialog.js";
 import { viewPanel } from "../views/index.js";
@@ -44,6 +45,11 @@ export async function compare(ctx) {
   ctx.el.append(h("div.page", h("header.page-head", h("h1", "Compare runs"), h("div.row", h("a.ui-button", { href: `#/p/${project}/runs`, data: { size: "sm" } }, "Choose runs"), button("Report", () => reportDialog(project, ids), { icon: "report" }))), body));
   try {
     const r = await action("compare", { project, runs: ids }, { signal: ctx.signal });
-    fill(body, runList({ filter: s => ids.includes(s.id), signal: ctx.signal }).el, r.views.length ? r.views.map(v => viewPanel(v, { project, signal: ctx.signal, wheel: false })) : h("p.muted", "These runs have no metrics or plots in common."));
+    const motion = h("div.scene-slot");
+    fill(body, runList({ filter: s => ids.includes(s.id), signal: ctx.signal }).el, motion, r.views.length ? r.views.map(v => viewPanel(v, { project, signal: ctx.signal, wheel: false })) : h("p.muted", "These runs have no metrics or plots in common."));
+    // Runs with a 3-D scene play together: the first one solid, the others as ghosts.
+    const moving = [];
+    for (const id of ids) { const o = await loadScene(project, id, { signal: ctx.signal }); if (o.view && moving.push(o) === 6) break; }
+    if (moving.length > 1) motion.replaceWith(viewPanel({ ...moving[0].view, title: "Side by side in 3-D" }, { project, run: moving[0].rec.id, rec: moving[0].rec, ghosts: moving.slice(1).map(o => o.rec.id), signal: ctx.signal, wheel: false }));
   } catch (e) { if (e.name !== "AbortError") fill(body, problem(e)); }
 }

@@ -8,10 +8,11 @@ import { animView } from "./anim.js";
 import { fieldView } from "./field.js";
 import { meshView } from "./mesh.js";
 import { plotView } from "./plot.js";
+import { sceneView } from "./scene.js";
 import { tableView } from "./table.js";
 
-const KINDS = { plot: plotView, field: fieldView, mesh: meshView, anim: animView, table: tableView, image: imageView, text: textView };
-export const viewIcon = t => ({ plot: "plot", field: "field", mesh: "mesh", anim: "anim", table: "table", image: "image", text: "text" })[t] || "file";
+const KINDS = { plot: plotView, field: fieldView, mesh: meshView, anim: animView, table: tableView, image: imageView, text: textView, scene: sceneView };
+export const viewIcon = t => ({ plot: "plot", field: "field", mesh: "mesh", anim: "anim", table: "table", image: "image", text: "text", scene: "mesh" })[t] || "file";
 
 const src = (view, ctx) => ctx.run && runURL(ctx.project, ctx.run, view.file);
 
@@ -39,7 +40,7 @@ const save = async (project, path, data) => {
   await action("write_file", { project, path, ...text });
 };
 
-/** ctx: {project, run, signal, wheel, title: show the title}. */
+/** ctx: {project, run, rec: the run record, signal, wheel, title: show the title}. */
 export function viewPanel(view, ctx = {}) {
   let v;
   try {
@@ -68,7 +69,7 @@ export function viewPanel(view, ctx = {}) {
   const choices = (v.choices || []).map(c => h("select.ui-select.mini", { "aria-label": c.label, title: c.label, onchange: e => { c.set(e.target.value); if (c.momentary) e.target.value = ""; } },
     Object.entries(c.options).sort(([a], [b]) => (a === "") === (b === "") ? 0 : a === "" ? -1 : 1).map(([k, label]) => h("option", { value: k, selected: k === c.value(), hidden: c.momentary && k === "" }, label))));
   const exp = items().length ? menuButton(iconButton("download", "Export", null, { data: { uiAlign: "end" } }), "Export", items) : null;
-  panel.append(h("header.view-bar", ctx.title !== false && h("h3", icon(viewIcon(view.type)), h("span", view.title)), h("div.view-tools", choices, toggles,
+  panel.append(h("header.view-bar", ctx.title !== false && h("h2", icon(viewIcon(view.type)), h("span", view.title)), v.tools, h("div.view-tools", choices, toggles,
     v.chart && [iconButton("minus", "Zoom out", () => v.chart.zoom(1.3)), iconButton("plus", "Zoom in", () => v.chart.zoom(1 / 1.3)), iconButton("fit", "Show everything", () => v.chart.reset())], exp, full)), v.el);
   if (v.software) panel.append(h("p.note", "This browser has no WebGL, so the 3D view is drawn more slowly."));
   ctx.signal?.addEventListener("abort", () => { if (panel.classList.contains("is-full")) document.body.classList.remove("has-full"); });

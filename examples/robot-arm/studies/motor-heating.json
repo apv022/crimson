@@ -1,0 +1,49 @@
+{
+  "format": "crimson-study/1",
+  "title": "2. How warm do the motors get?",
+  "description": "The same pose held for two minutes. Current heats the windings, which raises their resistance, which heats them more.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/hold-level.json",
+    "duration": "120 s",
+    "overrides": [
+      {
+        "name": "simulation.record_rate",
+        "value": "10 Hz"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "Shoulder winding",
+      "metric": "final_shoulder_temperature",
+      "op": "within",
+      "value": "34.34 degC",
+      "tolerance": "0.1 K",
+      "source": "Closed form of C dT/dt = i^2 R (1 + a (T - 20)) - (T - Ta)/Rth for the static current; reference.py"
+    },
+    {
+      "name": "Elbow winding",
+      "metric": "final_elbow_temperature",
+      "op": "within",
+      "value": "45.00 degC",
+      "tolerance": "0.1 K",
+      "source": "Closed form of C dT/dt = i^2 R (1 + a (T - 20)) - (T - Ta)/Rth for the static current; reference.py"
+    },
+    {
+      "name": "Wrist winding",
+      "metric": "final_wrist_temperature",
+      "op": "within",
+      "value": "39.83 degC",
+      "tolerance": "0.1 K",
+      "source": "Closed form of C dT/dt = i^2 R (1 + a (T - 20)) - (T - Ta)/Rth for the static current; reference.py"
+    },
+    {
+      "name": "Below the limit",
+      "metric": "peak_elbow_temperature",
+      "op": "<=",
+      "value": "120 degC",
+      "source": "Winding limit in the experiment"
+    }
+  ]
+}

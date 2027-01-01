@@ -1,0 +1,35 @@
+{
+  "format": "crimson-requirements/1",
+  "requirements": [
+    {
+      "id": "RA-1",
+      "name": "Accurate",
+      "text": "The payload stays within 2 mm of its planned path.",
+      "study": "pick-and-place",
+      "metric": "tool_error_max",
+      "op": "<=",
+      "value": "2 mm",
+      "source": "Example requirement"
+    },
+    {
+      "id": "RA-2",
+      "name": "Cool",
+      "text": "Holding 1 kg at full reach for two minutes keeps every winding below 80 degC.",
+      "study": "motor-heating",
+      "metric": "peak_elbow_temperature",
+      "op": "<=",
+      "value": "80 degC",
+      "source": "Example requirement"
+    },
+    {
+      "id": "RA-3",
+      "name": "Strong enough drive",
+      "text": "The shoulder never reaches its current limit on the pick and place path.",
+      "study": "pick-and-place",
+      "metric": "peak_shoulder_current",
+      "op": "<",
+      "value": "6 A",
+      "source": "Example requirement"
+    }
+  ]
+}

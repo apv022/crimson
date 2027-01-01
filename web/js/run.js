@@ -6,6 +6,7 @@ import { actor, button, bytes, copy, empty, fill, h, icon, loading, num, problem
 import { confirm } from "../vendor/uikit/js/dialog.js";
 import { toast } from "./notify.js";
 import { titleOf } from "./form.js";
+import { livePane } from "./live.js";
 import { describe, memory, on, operation, state } from "./store.js";
 import { viewIcon, viewPanel } from "./views/index.js";
 
@@ -79,12 +80,14 @@ function logPane(project, id, signal) {
 export function runPanel(project, id, { signal, compact, onrecord, tab } = {}) {
   const el = h("div.run", { data: { compact: compact || null } }), tabs = h("div.tabs", { role: "tablist", "aria-label": "Results" }), body = h("div.run-body", { role: "tabpanel" });
   const head = h("div.run-top"), side = h("aside.inspector", { "aria-label": "Run record" });
-  let rec = null, chosen = tab || "", current = "", allMetrics = false, leave = null, log = null;
+  let rec = null, chosen = tab || "", current = "", allMetrics = false, leave = null, log = null, live = null;
   const panes = new Map(); // key -> {el, ctl}
   el.append(head, h("div.run-main", h("div.run-work", tabs, body), !compact && side));
 
   const list = () => {
     const out = (rec.views || []).map(v => ({ key: "v" + v.index, label: v.title, icon: viewIcon(v.type), view: v }));
+    // Live values are a preview: they go once the results are in.
+    if (live?.any() && !out.length) out.unshift({ key: "live", label: "Live", icon: "pulse" });
     if (rec.children?.length) out.push({ key: "runs", label: `Runs (${rec.children.length})`, icon: "pulse" });
     if (!rec.legacy || rec.status !== "succeeded") out.push({ key: "log", label: "Log", icon: "text" });
     if (rec.artifacts?.length) out.push({ key: "files", label: `Files (${rec.artifacts.length})`, icon: "folder" });
@@ -92,8 +95,9 @@ export function runPanel(project, id, { signal, compact, onrecord, tab } = {}) {
     return out;
   };
   const best = items => {
+    if (chosen === "scene") { const s = items.find(t => t.view?.type === "scene"); if (s) return s.key; }
     if (chosen && items.some(t => t.key === chosen)) return chosen;
-    if (running(rec.status)) return rec.kind && items.some(t => t.key === "runs") ? "runs" : "log";
+    if (running(rec.status)) return rec.kind && items.some(t => t.key === "runs") ? "runs" : live?.any() ? "live" : "log";
     if (rec.status !== "succeeded" && !rec.views?.length) return "log";
     return items[0]?.key;
   };
@@ -112,9 +116,10 @@ export function runPanel(project, id, { signal, compact, onrecord, tab } = {}) {
       fill(body, loading("Loading the result"));
       action("view", { project, run: id, index: it.view.index, max_points: 20000 }, { signal: sig }).then(v => {
         if (sig.aborted) return;
-        fill(body, viewPanel(v, { project, run: id, signal: sig, title: false, link: (c, v) => c.name === "run" && /^\d{8}-\d{6}-/.test(v) ? runHref(project, v) : null }));
+        fill(body, viewPanel(v, { project, run: id, rec, signal: sig, title: false, link: (c, v) => c.name === "run" && /^\d{8}-\d{6}-/.test(v) ? runHref(project, v) : null }));
       }, e => { if (!sig.aborted) fill(body, problem(e, () => { current = ""; show(key); })); });
-    } else if (key === "log") { log ||= logPane(project, id, signal); fill(body, log.el); requestAnimationFrame(log.shown); }
+    } else if (key === "live") { fill(body, live.el); live.shown(); }
+    else if (key === "log") { log ||= logPane(project, id, signal); fill(body, log.el); requestAnimationFrame(log.shown); }
     else if (key === "files") fill(body, artifacts(project, rec));
     else if (key === "runs") { const box = h("div.pad"); fill(body, box); children(box, project, rec, sig); }
     else fill(body);
@@ -167,7 +172,7 @@ export function runPanel(project, id, { signal, compact, onrecord, tab } = {}) {
       if (mine !== asked) return; // a newer answer is on its way
 
       rec = r;
-
+      if (!r.kind && !r.views?.length) live ||= livePane(project, id, { signal, onfirst: () => drawTabs() });
       drawHead(); drawTabs();
       if (!compact) inspector(side, project, rec);
       onrecord?.(rec);

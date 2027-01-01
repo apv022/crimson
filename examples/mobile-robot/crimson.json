@@ -1,0 +1,11 @@
+{
+  "format": "crimson-project/2",
+  "name": "Mobile robot",
+  "description": "A two-wheeled robot with encoders, a gyro and a lidar drives round a walled course in MuJoCo; its odometry is compared with the truth.",
+  "example": {
+    "domain": "robotics",
+    "needs": [
+      "python:mujoco,numpy"
+    ]
+  }
+}

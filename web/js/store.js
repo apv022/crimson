@@ -2,7 +2,7 @@
 // Parts of the page subscribe with on(type, fn, signal).
 //
 // Types: conn, projects, project (overview), files, run (one summary),
-// runs (whole list), log, approvals, activity, reset.
+// runs (whole list), log, telemetry, approvals, activity, reset.
 
 import { action, follow, session } from "./api.js";
 import { debounce, running } from "./dom.js";
@@ -122,6 +122,7 @@ function receive(e) {
       return emit("jobs");
     }
     case "log": return emit("log", { project: e.project, run: e.run, ...e.data });
+    case "telemetry": return emit("telemetry", { project: e.project, run: e.run, ...e.data });
     case "approval": {
       const a = e.data;
       const known = state.approvals.some(x => x.id === a.id);

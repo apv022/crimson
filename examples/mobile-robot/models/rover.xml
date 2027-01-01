@@ -1,0 +1,29 @@
+<!-- A small differential-drive robot: two driven wheels and a ball caster in
+     front. The chassis frame is midway between the wheel centres, x forward.
+     The inertias come from models/inertia.py. Geoms carry no mass. -->
+<mujoco model="rover">
+  <compiler angle="radian" autolimits="true" inertiafromgeom="false"/>
+  <worldbody>
+    <body name="chassis" pos="0 0 0.04">
+      <freejoint name="root"/>
+      <inertial mass="2.07983" pos="0.0357675 0 0.0356069" fullinertia="0.00411443 0.00685879 0.0071948 0 0.000139739 0"/>
+      <geom name="plate" type="box" size="0.12 0.08 0.0015" pos="0.03 0 0.02" mass="0" rgba="0.75 0.77 0.80 1"/>
+      <geom name="battery" type="box" size="0.075 0.035 0.025" pos="0.04 0 0.0465" mass="0" rgba="0.15 0.35 0.60 1"/>
+      <geom name="left_motor" type="cylinder" size="0.015 0.025" pos="0 0.055 0" quat="0.70710678 0.70710678 0 0" mass="0" rgba="0.20 0.22 0.25 1"/>
+      <geom name="right_motor" type="cylinder" size="0.015 0.025" pos="0 -0.055 0" quat="0.70710678 0.70710678 0 0" mass="0" rgba="0.20 0.22 0.25 1"/>
+      <geom name="lidar_case" type="cylinder" size="0.035 0.02" pos="0.03 0 0.0915" mass="0" rgba="0.10 0.10 0.12 1"/>
+      <!-- A ball caster modelled as a smooth sliding point: condim 1 has no friction. -->
+      <geom name="caster" type="sphere" size="0.015" pos="0.12 0 -0.025" mass="0" condim="1" priority="1" rgba="0.60 0.60 0.62 1"/>
+      <body name="left_wheel" pos="0 0.10 0">
+        <joint name="left_wheel" type="hinge" axis="0 1 0"/>
+        <inertial mass="0.13823" pos="0 0 0" fullinertia="6.24915e-05 0.000110584 6.24915e-05 0 0 0"/>
+        <geom name="left_tyre" type="cylinder" size="0.04 0.0125" quat="0.70710678 0.70710678 0 0" mass="0" friction="0.8 0.005 0.0001" rgba="0.12 0.12 0.12 1"/>
+      </body>
+      <body name="right_wheel" pos="0 -0.10 0">
+        <joint name="right_wheel" type="hinge" axis="0 1 0"/>
+        <inertial mass="0.13823" pos="0 0 0" fullinertia="6.24915e-05 0.000110584 6.24915e-05 0 0 0"/>
+        <geom name="right_tyre" type="cylinder" size="0.04 0.0125" quat="0.70710678 0.70710678 0 0" mass="0" friction="0.8 0.005 0.0001" rgba="0.12 0.12 0.12 1"/>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>

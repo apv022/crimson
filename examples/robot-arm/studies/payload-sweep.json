@@ -1,0 +1,48 @@
+{
+  "format": "crimson-study/1",
+  "title": "5. How much can it carry?",
+  "description": "The pick and place path with 0.5 to 2 kg. Current, heat and tool error grow with the load.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/pick-and-place.json",
+    "overrides": [
+      {
+        "name": "parameters.payload",
+        "value": "1 kg"
+      }
+    ]
+  },
+  "sweep": {
+    "param": "overrides.0.value",
+    "values": [
+      "0.5 kg",
+      "1 kg",
+      "1.5 kg",
+      "2 kg"
+    ]
+  },
+  "checks": [
+    {
+      "name": "Largest tool error",
+      "metric": "tool_error_max",
+      "op": "<=",
+      "value": "2 mm",
+      "source": "Design goal"
+    },
+    {
+      "name": "Shoulder current",
+      "metric": "peak_shoulder_current",
+      "op": "<=",
+      "value": "6 A",
+      "source": "Drive limit in the experiment"
+    },
+    {
+      "name": "Voltage in reserve",
+      "metric": "shoulder_at_limit",
+      "op": "==",
+      "value": 0,
+      "tolerance": "0",
+      "source": "Design goal: no command is clipped"
+    }
+  ]
+}

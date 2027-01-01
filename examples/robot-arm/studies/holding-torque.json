@@ -1,0 +1,67 @@
+{
+  "format": "crimson-study/1",
+  "title": "1. Hold 1 kg at full reach",
+  "description": "The level, stretched arm against statics: torque and current of every drive, and what the wrist sensor reads.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/hold-level.json"
+  },
+  "checks": [
+    {
+      "name": "Shoulder torque",
+      "metric": "hold_shoulder_torque",
+      "op": "within",
+      "value": "10.6878 N*m",
+      "tolerance": "0.2 %",
+      "source": "Statics: g times the sum of m (x - x_joint) over everything beyond the joint; reference.py"
+    },
+    {
+      "name": "Elbow torque",
+      "metric": "hold_elbow_torque",
+      "op": "within",
+      "value": "4.5196 N*m",
+      "tolerance": "0.2 %",
+      "source": "Statics: g times the sum of m (x - x_joint) over everything beyond the joint; reference.py"
+    },
+    {
+      "name": "Wrist torque",
+      "metric": "hold_wrist_torque",
+      "op": "within",
+      "value": "0.89346 N*m",
+      "tolerance": "0.2 %",
+      "source": "Statics: g times the sum of m (x - x_joint) over everything beyond the joint; reference.py"
+    },
+    {
+      "name": "Shoulder current",
+      "metric": "rms_shoulder_current",
+      "op": "within",
+      "value": "1.9647 A",
+      "tolerance": "1 %",
+      "source": "Torque over kT times gear times efficiency: 10.6878/(0.068*100*0.8); the RMS includes the first instants"
+    },
+    {
+      "name": "Weight at the wrist sensor",
+      "metric": "hold_wrist_sensor",
+      "op": "within",
+      "value": "9.80665 N",
+      "tolerance": "0.1 %",
+      "source": "m g with m = 1 kg"
+    },
+    {
+      "name": "Moment at the wrist sensor",
+      "metric": "hold_wrist_sensor_torque",
+      "op": "within",
+      "value": "0.245166 N*m",
+      "tolerance": "0.1 %",
+      "source": "m g times the 25 mm from the flange to the centre of the cube"
+    },
+    {
+      "name": "No drive saturates",
+      "metric": "shoulder_at_limit",
+      "op": "==",
+      "value": 0,
+      "tolerance": "0",
+      "source": "Design goal"
+    }
+  ]
+}

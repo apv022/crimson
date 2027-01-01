@@ -5,8 +5,9 @@ import { axisLabel, h, num, withUnit } from "../dom.js";
 import { Chart } from "./chart.js";
 import { seriesColor, seriesDash } from "./color.js";
 
+/** A series may name its place in the palette (hue), so that one quantity of two runs keeps its colour. */
 export function plotView(view, { signal, wheel } = {}) {
-  const p = view.plot, all = p.series.map((s, i) => ({ ...s, i, on: true, y2: s.axis === "y2" }));
+  const p = view.plot, all = p.series.map((s, i) => ({ ...s, i: s.hue ?? i, on: true, y2: s.axis === "y2" }));
   const both = all.some(s => s.y2) && all.some(s => !s.y2);
   const chart = new Chart({ signal, wheel, equal: p.equal, label: `${view.title}: ${all.map(s => s.name).join(", ")}` });
   chart.x = { log: !!p.x.log, label: axisLabel(p.x.label, p.x.unit) };
@@ -118,6 +119,8 @@ export function plotView(view, { signal, wheel } = {}) {
   const logs = [["x", chart.x], ...chart.panels.map((q, i) => [both ? (i ? "lower y" : "upper y") : "y", q])];
   return {
     el: h("div.view-plot", chart.el, legend), chart,
+    /** After values were appended to the series' own x and y lists. */
+    refresh: () => { if (!chart.zoomed) refit(); chart.draw(); },
     toggles: p.equal ? [] : logs.filter(([, a]) => a.log || a.lo > 0).map(([name, a]) => ({ label: `log ${name}`, on: () => a.log, set: v => { a.log = v; refit(); chart.draw(); } })),
     exports: {
       png: () => chart.png(view.title, keys()), svg: () => chart.svg(view.title, keys()),

@@ -22,6 +22,6 @@ export function tableView(view, { link } = {}) {
     draw();
   } }, axisLabel(c.name, c.unit))));
   draw();
-  return { el: h("div.table-wrap", { tabindex: 0, role: "region", "aria-label": view.title }, h("table.data", h("thead", h("tr", heads)), body), !rows.length && h("p.pad.muted", "No rows."), more),
+  return { el: h("div.table-wrap", { tabindex: 0, role: "region", "aria-label": `Table: ${view.title}` }, h("table.data", h("thead", h("tr", heads)), body), !rows.length && h("p.pad.muted", "No rows."), more),
     exports: { csv: () => csv([cols.map(c => axisLabel(c.name, c.unit)), ...rows]) } };
 }

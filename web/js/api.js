@@ -52,7 +52,7 @@ export const runURL = (project, run, path, save) => streamURL(`runs/${encodeURIC
 /** Tell the server something while the page is going away. */
 export const farewell = path => { fetch(V1 + path, { method: "POST", keepalive: true, credentials: "same-origin", headers: authed({ "Content-Type": "application/json" }), body: "{}" }).catch(() => {}); };
 
-const TYPES = ["run", "log", "approval", "activity", "project", "reset"];
+const TYPES = ["run", "log", "telemetry", "approval", "activity", "project", "reset"];
 
 /**
  * Follow the event stream. The browser reconnects by itself and resumes with

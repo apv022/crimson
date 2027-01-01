@@ -19,6 +19,7 @@ const PAGES = {
   study: () => import("./pages/study.js").then(m => m.default), new: () => import("./pages/study.js").then(m => m.default),
   runs: () => import("./pages/runs.js").then(m => m.default), compare: () => import("./pages/runs.js").then(m => m.compare),
   run: () => import("./pages/run.js").then(m => m.default), file: () => import("./pages/file.js").then(m => m.default), artifact: () => import("./pages/file.js").then(m => m.default),
+  lab: () => import("./pages/lab.js").then(m => m.default),
   git: () => import("./pages/git.js").then(m => m.default), notebook: () => import("./pages/notebook.js").then(m => m.default), terminal: () => import("./pages/terminal.js").then(m => m.default),
   approvals: () => import("./pages/system.js").then(m => m.approvals), activity: () => import("./pages/system.js").then(m => m.activity), tools: () => import("./pages/system.js").then(m => m.tools), requirements: () => import("./pages/system.js").then(m => m.requirements),
 };
@@ -129,7 +130,7 @@ function sidebar() {
     el.hidden = !p; document.body.classList.toggle("no-project", !p);
     if (!p) return;
     newStudy.href = `#/p/${p}/new`; allRuns.href = `#/p/${p}/runs`;
-    const items = [["", "Overview", "home", n === "overview" || n === "requirements"], ["git", "Changes", "branch"], ["notebook", "Notebook", "notebook"], ["terminal", "Terminal", "terminal"]].filter(([k]) => k !== "terminal" || state.session?.terminal);
+    const items = [["", "Overview", "home", n === "overview" || n === "requirements"], ["lab", "Lab", "mesh"], ["git", "Changes", "branch"], ["notebook", "Notebook", "notebook"], ["terminal", "Terminal", "terminal"]].filter(([k]) => k !== "terminal" || state.session?.terminal);
     fill(nav, items.map(([k, t, ic, cur]) => h("a", { href: `#/p/${p}${k ? "/" + k : ""}`, "aria-current": cur || n === k ? "page" : null }, icon(ic), h("span", t))));
     const s = state.project?.studies || [];
     fill(studies, s.map(x => h("li", h("a", { href: `#/p/${p}/study/${x.id}`, title: x.error || null, "aria-current": n === "study" && ctx.route.args[0] === x.id ? "page" : null }, icon(x.error ? "error" : "study"), h("span", x.title)))), !s.length && state.project && h("li.none", "No studies yet."));
@@ -187,6 +188,7 @@ const COMMANDS = [
   { label: "Cancel the run", keys: "Ctrl .", icon: "stop", when: () => liveRun(), run: () => cancel() },
   { label: "New study", keys: "N", icon: "study", when: inProject, run: sub("new") },
   { label: "All runs", keys: "R", icon: "pulse", when: inProject, run: sub("runs") },
+  { label: "Lab: experiments and robot models", keys: "L", icon: "mesh", when: inProject, run: sub("lab") },
   { label: "Changes (Git)", keys: "C", icon: "branch", when: inProject, run: sub("git") },
   { label: "Notebook", keys: "B", icon: "notebook", when: inProject, run: sub("notebook") },
   { label: "Terminal", keys: "Ctrl `", icon: "terminal", when: () => inProject() && state.session?.terminal, run: sub("terminal") },
@@ -205,7 +207,7 @@ const cancel = () => ctx?.keys.cancel?.();
 function openPalette() { palette(COMMANDS); }
 function shortcuts() {
   const row = (k, t) => h("div", h("dt", t), h("dd", k.split(" ").map(x => h("kbd", x))));
-  dialog({ title: "Keyboard shortcuts", ok: "", wide: true, body: [h("dl.kv.keys", row("Ctrl K", "Search or run anything"), COMMANDS.filter(c => c.keys).map(c => row(c.keys, c.label)), row("1 … 9", "Show a result of the open run"), row("F", "Full screen for the result"), row("Esc", "Close, or leave full screen")), h("p.muted.small", "On plots: drag to zoom, Shift+drag to move, wheel or + and − to zoom, 0 or double-click for everything. On 3D: drag or arrows to turn, Shift+drag to move. In code: Tab indents; Esc then Tab leaves the editor.")] });
+  dialog({ title: "Keyboard shortcuts", ok: "", wide: true, body: [h("dl.kv.keys", row("Ctrl K", "Search or run anything"), COMMANDS.filter(c => c.keys).map(c => row(c.keys, c.label)), row("1 … 9", "Show a result of the open run"), row("F", "Full screen for the result"), row("Esc", "Close, or leave full screen")), h("p.muted.small", "On plots: drag to zoom, Shift+drag to move, wheel or + and − to zoom, 0 or double-click for everything. On 3D: drag or arrows to turn, Shift+drag to move; in a motion, Space plays, comma and full stop step, Home and End go to its ends. In code: Tab indents; Esc then Tab leaves the editor.")] });
 }
 addEventListener("keydown", e => {
   if (e.defaultPrevented) return;
