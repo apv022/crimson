@@ -56,6 +56,22 @@ URDF or SDF root link to the world; without it the root floats. `size` of a box
 is its full edge lengths; `sphere` takes `radius`; `cylinder` takes `radius`
 and `length`.
 
+### Air
+
+Without `air` the bodies move in a vacuum, and the run says so. With it, the
+bodies that it names feel quadratic drag, and a wind if there is one:
+
+```json
+"world": {"air": {"density": "1.225 kg/m^3", "wind": ["4 m/s", 0, 0], "from": "10 s", "until": "20 s",
+  "drag": [{"body": "quad", "coefficient": 1, "area": "80 cm^2"}]}}
+```
+
+The force is `1/2 ρ C A |u| u` at the body's centre of mass, with `u` the wind
+minus the body's velocity. It is the same from every side and has no lift and no
+torque. `density` and `drag` are required; `wind` (none), `from` (the start) and
+`until` (never ends) are not. Wind acts through this drag only: rotors do not
+notice it. A model file with air of its own (MJCF `option density` or `viscosity`) is refused.
+
 ### Actuators
 
 ```json
@@ -102,6 +118,17 @@ assumptions. Noise is drawn from the seeded generator, so a run repeats.
 `hold`, `joint-trajectory`, `diff-drive`, `quadrotor` and `python`
 (`"file": "control/mine.py"`, which runs user code and so needs
 `robot.simulate-code`).
+
+`quadrotor` flies any body with four or more upward rotors: a cascade of
+position, velocity, attitude and rate control, a mixer that keeps roll and pitch
+when the rotors run out of thrust, and an estimator. `"state": "sensors"` (the
+default) gives it only the `imu`, `gps` and `barometer` of the experiment, which
+an error-state extended Kalman filter turns into position, velocity, attitude and
+sensor biases; `"state": "truth"` is an assumption of the run. Its report has the
+error of the estimate against the truth, and the poles of the linear design with
+the rotors' lag. `attitude_steps` compares a step with that design. The fields
+are described at the top of `controllers/quadrotor.py`, and
+`examples/quadcopter/README.md` has the derivations and measured results.
 
 ### Stages
 
