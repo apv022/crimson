@@ -1,7 +1,9 @@
 package actions
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -9,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/apv022/crimson/internal/examples"
@@ -173,7 +176,7 @@ func init() {
 			if err != nil {
 				return nil, Errorf("bad_request", "%v", err)
 			}
-			out := map[string]any{"path": path, "kind": project.KindOf(path), "size": len(b)}
+			out := map[string]any{"path": path, "kind": project.KindOf(path), "size": len(b), "sha256": sha(b)}
 			if utf8.Valid(b) && !strings.ContainsRune(string(b), 0) {
 				out["text"] = string(b)
 			} else {
@@ -185,7 +188,8 @@ func init() {
 	register(&Action{Name: "write_file", Effect: Write, Summary: "Create or replace a project file. Run results cannot be written.",
 		Params: schema.Obj(projectParam, schema.R("path", schema.Str("Path")),
 			schema.F("text", schema.Str("Text")), schema.F("base64", schema.Str("Binary content, base64")),
-			schema.F("create_only", schema.Bool("Fail if the file exists"))),
+			schema.F("create_only", schema.Bool("Fail if the file exists")),
+			schema.F("if_sha256", schema.Str("Fail unless the file still has this SHA-256, as read_file gave it"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -202,10 +206,18 @@ func init() {
 					return nil, Errorf("conflict", "%s already exists", path)
 				}
 			}
+			writing.Lock()
+			defer writing.Unlock()
+			if want := str(c.Args, "if_sha256"); want != "" {
+				// Two writers of one version: the second is told, and reads again.
+				if now, err := p.ReadBytes(path, 8<<20); err != nil || sha(now) != want {
+					return nil, Errorf("conflict", "%s was changed or removed by someone else since it was read; nothing was written", path)
+				}
+			}
 			if err := p.WriteBytes(path, data); err != nil {
 				return nil, Errorf("bad_request", "%v", err)
 			}
-			return map[string]any{"path": path, "size": len(data)}, nil
+			return map[string]any{"path": path, "size": len(data), "sha256": sha(data)}, nil
 		}})
 
 	register(&Action{Name: "delete_file", Effect: Destructive, Summary: "Delete a project file or empty folder.",
@@ -281,6 +293,10 @@ func init() {
 			return Migrate(p, dry)
 		}})
 }
+
+var writing sync.Mutex
+
+func sha(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 
 // adoptHome registers projects found in the projects folder, so that the
 // desktop app, the server and the Sol app on one machine show the same ones.

@@ -117,7 +117,7 @@ func TestSamples(t *testing.T) {
 	// Comparing is one line per metric that changed.
 	other := do(t, c, agent, "run", map[string]any{"project": id, "operation": "act.fall", "params": map[string]any{"g": 5}, "wait": 30})["run"]
 	cmp := do(t, c, agent, "compare", map[string]any{"project": id, "runs": []any{run, other}})
-	if m := cmp["metrics"].([]any); len(m) != 1 || m[0] != "g [m/s^2]: 10 | 5 (50 %)" {
+	if m := cmp["metrics"].([]any); len(m) != 1 || m[0] != "g [m/s^2]: 10 | 5 (-5, -50 %)" {
 		t.Errorf("compare %v", cmp)
 	}
 

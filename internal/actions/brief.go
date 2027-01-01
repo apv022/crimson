@@ -194,8 +194,10 @@ func briefCompare(full *Comparison, only string) map[string]any {
 			continue
 		}
 		for _, row := range v.Table.Rows {
-			name, unit, values, diff := fmt.Sprint(row[0]), fmt.Sprint(row[1]), row[2:len(row)-1], row[len(row)-1]
-			if only == "" && diff == "0 %" {
+			// The last two columns are the largest change and its share in %.
+			n := len(row)
+			name, unit, values, diff, share := fmt.Sprint(row[0]), fmt.Sprint(row[1]), row[2:n-2], row[n-2], row[n-1]
+			if only == "" && diff == jsonx.Float(0) {
 				same++
 				continue
 			}
@@ -214,13 +216,17 @@ func briefCompare(full *Comparison, only string) map[string]any {
 				}
 			}
 			line := label(name, unit) + ": " + strings.Join(parts, " | ")
-			if diff != nil {
-				line += fmt.Sprintf(" (%v)", diff)
+			if d, ok := diff.(jsonx.Float); ok && d != 0 {
+				line += " (" + num(float64(d))
+				if r, ok := share.(jsonx.Float); ok {
+					line += ", " + strconv.FormatFloat(float64(r), 'g', 3, 64) + " %"
+				}
+				line += ")"
 			}
 			lines = append(lines, line)
 		}
 	}
-	out := map[string]any{"runs": runs, "metrics": lines, "note": "values in the order of runs; in brackets the largest difference from the first run. full=true adds overlaid plots"}
+	out := map[string]any{"runs": runs, "metrics": lines, "note": "values in the order of runs; in brackets the largest change from the first run. full=true adds overlaid plots"}
 	if same > 0 {
 		out["same"] = same
 	}
