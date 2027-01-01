@@ -17,7 +17,8 @@ const (
 	Note    = "info"    // what was read, skipped or kept
 )
 
-// Issue is one finding, with what to do about it.
+// Issue is one finding, with what to do about it. Missing marks a value that
+// neither the files nor the experiment give, as opposed to one that is wrong.
 type Issue struct {
 	Severity string `json:"severity"`
 	Where    string `json:"where"`
@@ -25,18 +26,22 @@ type Issue struct {
 	Fix      string `json:"fix,omitempty"`
 	File     string `json:"file,omitempty"`
 	Line     int    `json:"line,omitempty"`
+	Missing  bool   `json:"missing,omitempty"`
 }
 
 // Issues is a list of findings.
 type Issues []Issue
 
-const maxIssues = 500
+// maxIssues bounds the findings of each severity, so that many small ones
+// cannot push an error off the list.
+const maxIssues = 300
 
 func (l *Issues) add(i Issue) {
-	if len(*l) == maxIssues {
-		i = Issue{Severity: Warning, Where: "check", Message: fmt.Sprintf("more than %d findings; the rest are not listed", maxIssues)}
+	n := l.Count(i.Severity)
+	if n == maxIssues {
+		i = Issue{Severity: i.Severity, Where: "check", Message: fmt.Sprintf("more than %d findings of this kind; the rest are not listed", maxIssues)}
 	}
-	if len(*l) <= maxIssues {
+	if n <= maxIssues {
 		*l = append(*l, i)
 	}
 }
@@ -68,6 +73,7 @@ type Robot struct {
 	SelfCollide *bool
 
 	meshes map[string]*Mesh
+	found  map[string]string // mesh references already looked up
 	mjcf   *mjcfModel
 }
 
@@ -83,18 +89,20 @@ type Body struct {
 	COM     Vec
 	Inertia *Mat // about the centre of mass, in the body's axes
 	Info    Info
+	// Volume of the shapes that the mass was compared with, in m^3; 0 when
+	// unknown.
+	Volume float64
 	// NoGravity marks a link that the file exempts from gravity.
 	NoGravity bool
 	// Welded marks a root that the file or the experiment fixes to the world.
 	Welded bool
-	Line   int
 
 	// Undeclared names the shapes whose mass would come from a solver's
 	// default density.
 	Undeclared []string
 
-	massless bool // declared to have no mass
-	node     *node
+	massless bool  // declared to have no mass
+	node     *node // the element it was read from; nil for an object of the experiment
 }
 
 // Joint types are hinge, slide, ball and free.
@@ -114,7 +122,6 @@ type Joint struct {
 	SpringRef float64
 	Ref       float64 // position the joint reads in the pose the file describes
 	Mimic     *Mimic
-	Line      int
 
 	declared bool // the experiment gives some of its values
 	node     *node
@@ -142,6 +149,12 @@ type Geom struct {
 	normal *Vec // of an SDF plane
 	node   *node
 }
+
+// At is the file and line of the body's element.
+func (b *Body) At() (string, int) { return b.node.at() }
+
+// At is the file and line of the joint's element.
+func (j *Joint) At() (string, int) { return j.node.at() }
 
 // Body returns the body called name, or nil.
 func (r *Robot) Body(name string) *Body {
@@ -209,15 +222,60 @@ func (r *Robot) Moves(i int) bool {
 	return false
 }
 
-// group returns the body that i is rigidly attached to: the nearest one with
-// a joint of its own, or -1 for the world.
-func (r *Robot) group(i int) int {
-	for ; i >= 0; i = r.Bodies[i].Parent {
-		if len(r.Bodies[i].Joints) > 0 {
-			return i
+// groups gives, for each body, the one that it is rigidly attached to: the
+// nearest one with a joint of its own, or -1 for the world.
+func (r *Robot) groups() []int {
+	out := make([]int, len(r.Bodies))
+	for i, b := range r.Bodies {
+		switch {
+		case len(b.Joints) > 0:
+			out[i] = i
+		case b.Parent >= 0:
+			out[i] = out[b.Parent]
+		default:
+			out[i] = -1
 		}
 	}
-	return -1
+	return out
+}
+
+// Follow adds the positions of mimic joints to q, which gives the others.
+// Joints that follow each other in a circle are left out (checkJoints reports
+// them).
+func (r *Robot) Follow(q map[string]float64) map[string]float64 {
+	out := map[string]float64{}
+	for k, v := range q {
+		out[k] = v
+	}
+	lead := map[string]*Joint{}
+	for _, j := range r.Movable() {
+		lead[j.Name] = j
+	}
+	for _, j := range r.Movable() {
+		if j.Mimic == nil {
+			continue
+		}
+		// q = k*x + c along the chain of leaders.
+		k, c, x := 1.0, 0.0, j
+		for n := 0; x != nil && x.Mimic != nil; n++ {
+			if n > len(lead) {
+				x = nil
+				break
+			}
+			c += k * x.Mimic.Offset
+			k *= x.Mimic.Multiplier
+			x = lead[x.Mimic.Joint]
+		}
+		if x == nil {
+			continue
+		}
+		at, ok := q[x.Name]
+		if !ok {
+			at = x.Ref
+		}
+		out[j.Name] = k*at + c
+	}
+	return out
 }
 
 // Poses returns the world pose of every body. q gives joint positions in rad
@@ -251,6 +309,31 @@ func (r *Robot) Poses(q map[string]float64, free map[string]BodyPose) []Pose {
 		out[i] = p
 	}
 	return out
+}
+
+// Composite adds up the known masses in the given poses: the total, its centre
+// and its inertia about that centre, in world axes. whole is false when a body
+// that has a mass lacks its inertia, which then counts as a point.
+func (r *Robot) Composite(poses []Pose) (mass float64, com Vec, inertia Mat, whole bool) {
+	var parts []solid
+	whole = true
+	for i, b := range r.Bodies {
+		if b.Mass == nil || !(*b.Mass > 0) {
+			continue
+		}
+		s := solid{mass: *b.Mass, com: b.COM}
+		if b.Inertia != nil {
+			s.inertia = *b.Inertia
+		} else {
+			whole = false
+		}
+		parts = append(parts, s.placed(poses[i]))
+	}
+	if len(parts) == 0 {
+		return 0, com, inertia, false
+	}
+	s := merge(parts)
+	return s.mass, s.com, s.inertia, whole
 }
 
 // pose returns the placement, keeping what is absent from def.
@@ -300,12 +383,26 @@ func (r *Robot) tree(parent map[string]string) error {
 	return nil
 }
 
-// fail and friends record findings about the model file.
+// note records a finding about the model file.
 func (r *Robot) note(severity string, n *node, where, fix, format string, a ...any) {
+	r.Issues.add(r.issue(severity, n, where, fix, format, a...))
+}
+
+func (r *Robot) issue(severity string, n *node, where, fix, format string, a ...any) Issue {
 	i := Issue{Severity: severity, Where: where, Message: fmt.Sprintf(format, a...), Fix: fix, File: r.File}
 	if n != nil {
 		i.Line = n.Line
+		if n.File != "" { // an included file
+			i.File = n.File
+		}
 	}
+	return i
+}
+
+// lacks records a value that the model needs and does not give.
+func (r *Robot) lacks(severity string, n *node, where, fix, format string, a ...any) {
+	i := r.issue(severity, n, where, fix, format, a...)
+	i.Missing = true
 	r.Issues.add(i)
 }
 
@@ -346,7 +443,7 @@ func (r *Robot) mesh(read Reader, file string) (*Mesh, error) {
 	r.meshes[file] = nil
 	data, err := read(file)
 	if err != nil {
-		return nil, fmt.Errorf("the mesh %s cannot be read: %w", file, err)
+		return nil, fmt.Errorf("the mesh %s %w: %w", file, errUnreadable, err)
 	}
 	m, err := readMesh(file, data)
 	if err != nil {
@@ -356,55 +453,69 @@ func (r *Robot) mesh(read Reader, file string) (*Mesh, error) {
 	return m, nil
 }
 
-// checkInertials flags missing and impossible masses and inertias. It runs
-// after the experiment's assumptions are applied.
+// checkInertials flags missing and impossible masses and inertias, one finding
+// for each body at most says that something is missing. It runs after the
+// experiment's assumptions are applied.
 func (r *Robot) checkInertials() {
 	fixAssume := "add an <inertial> with the mass and inertia to the model, or declare them under \"assume\" in the experiment"
+	groups := r.groups()
+	// A joint needs inertia behind it, which a rigidly attached child can give.
+	carried := make([]bool, len(r.Bodies))
+	for k, c := range r.Bodies {
+		if g := groups[k]; g >= 0 && g != k && c.Mass != nil && *c.Mass > 0 && c.Inertia != nil {
+			carried[g] = true
+		}
+	}
 	for i, b := range r.Bodies {
 		where := "body " + b.Name
-		moves := r.Moves(i)
+		moves := groups[i] >= 0
 		own := len(b.Joints) > 0
-		if b.Mass != nil && *b.Mass < 0 {
+		sev := Error
+		if !moves {
+			sev = Warning // nothing depends on it
+		}
+		missing := func(severity, fix, format string, a ...any) {
+			if slices.ContainsFunc(r.Issues, func(i Issue) bool { return i.Missing && i.Severity == Error && i.Where == where }) {
+				return // the reader has said what is missing
+			}
+			r.lacks(severity, b.node, where, fix, format, a...)
+		}
+		switch {
+		case b.Mass != nil && *b.Mass < 0:
 			r.noteBody(Error, b, where, "", "has a negative mass, %s kg", num(*b.Mass))
 			continue
-		}
-		if b.Mass != nil && *b.Mass > 0 && b.Inertia == nil {
-			sev := Error
-			if !moves {
-				sev = Warning
+		case b.Mass != nil && *b.Mass > 0 && b.Inertia == nil:
+			missing(sev, fixAssume, "has a mass but no inertia, which decides how it turns")
+			continue
+		case b.Mass != nil && *b.Mass > 0:
+			r.checkInertia(b, where, sev)
+			r.checkPlausible(b, where)
+			continue
+		case b.Inertia != nil && *b.Inertia != (Mat{}):
+			missing(sev, "give the mass that the inertia belongs to", "has an inertia but no mass")
+			continue
+		case !moves:
+			if b.Parent < 0 && !b.Welded && len(r.Movable()) > 0 && r.Format != "mjcf" {
+				r.noteBody(Note, b, where, "set model.fixed_base to true in an experiment, or give it a mass and inertia", "is the base and has no mass, so it can only stand still")
 			}
-			r.noteBody(sev, b, where, fixAssume, "has a mass but no inertia, which decides how it turns")
 			continue
-		}
-		if b.Inertia != nil {
-			r.checkInertia(b, where, moves)
-		}
-		if !moves || b.Mass != nil && *b.Mass > 0 {
-			continue
-		}
-		if len(b.Undeclared) > 0 {
-			r.noteBody(Error, b, where, "give mass or density on the geoms, an <inertial>, or a mass or material under \"assume\" in the experiment",
+		case len(b.Undeclared) > 0:
+			missing(Error, "give mass or density on the geoms, an <inertial>, or a mass or material under \"assume\" in the experiment",
 				"its mass would come from MuJoCo's default density of 1000 kg/m^3 (no mass or density on %s)", clip(strings.Join(b.Undeclared, ", "), 200))
 			continue
 		}
 		// From here on the body moves and has no mass.
 		switch {
 		case b.massless && !own:
+		case own && !carried[i] && b.Joints[0].Type == "free" && b.Parent < 0 && r.Format != "mjcf":
+			missing(Error, fixAssume+"; set model.fixed_base to true if it is bolted down", "floats freely but has no mass and inertia, so its motion is undetermined")
+		case own && !carried[i]:
+			missing(Error, fixAssume, "moves but has no mass and inertia, so its motion is undetermined")
+		case own && len(b.Geoms) > 0 && !b.massless:
+			missing(Error, fixAssume, "has a shape but no mass; say so (mass 0) if the mass is counted in the link attached to it")
 		case own:
-			// A joint needs inertia behind it. A rigidly attached child can
-			// provide it.
-			carried := false
-			for k, c := range r.Bodies {
-				carried = carried || k != i && r.group(k) == i && c.Mass != nil && *c.Mass > 0 && c.Inertia != nil
-			}
-			switch {
-			case !carried:
-				r.noteBody(Error, b, where, fixAssume, "moves but has no mass and inertia, so its motion is undetermined")
-			case len(b.Geoms) > 0 && !b.massless:
-				r.noteBody(Error, b, where, fixAssume, "has a shape but no mass; say so (mass 0) if the mass is counted in the link attached to it")
-			}
 		case len(b.Geoms) > 0:
-			r.noteBody(Error, b, where, fixAssume+"; mass 0 is allowed for a rigidly attached link whose mass is counted elsewhere", "has a shape and moves with the model but has no mass")
+			missing(Error, fixAssume+"; mass 0 is allowed for a rigidly attached link whose mass is counted elsewhere", "has a shape and moves with the model but has no mass")
 		default:
 			r.noteBody(Note, b, where, "", "has no shape and no mass; read as a coordinate frame")
 		}
@@ -412,23 +523,14 @@ func (r *Robot) checkInertials() {
 }
 
 func (r *Robot) noteBody(severity string, b *Body, where, fix, format string, a ...any) {
-	r.Issues.add(Issue{Severity: severity, Where: where, Message: fmt.Sprintf(format, a...), Fix: fix, File: r.File, Line: b.Line})
+	r.note(severity, b.node, where, fix, format, a...)
 }
 
 // minInertia is the smallest mass or principal inertia MuJoCo accepts.
 const minInertia = 1e-15
 
-func (r *Robot) checkInertia(b *Body, where string, moves bool) {
-	sev := Error
-	if !moves {
-		sev = Warning
-	}
-	if b.Mass == nil || *b.Mass == 0 {
-		if *b.Inertia != (Mat{}) {
-			r.noteBody(sev, b, where, "give the mass that the inertia belongs to", "has an inertia but no mass")
-		}
-		return
-	}
+// checkInertia looks for inertias that no body can have.
+func (r *Robot) checkInertia(b *Body, where, sev string) {
 	e, _ := eigen(*b.Inertia)
 	lo, hi := min(e[0], e[1], e[2]), max(e[0], e[1], e[2])
 	mid := e[0] + e[1] + e[2] - lo - hi
@@ -436,52 +538,99 @@ func (r *Robot) checkInertia(b *Body, where string, moves bool) {
 	switch {
 	case !(lo > minInertia):
 		r.noteBody(sev, b, where, "recompute the inertia in the CAD program; check the signs of ixy, ixz and iyz", "the inertia is not positive definite (%s); no real body has it", text)
-		return
 	case hi > (lo+mid)*(1+1e-6):
 		r.noteBody(sev, b, where, "recompute the inertia about the centre of mass in the CAD program", "the inertia breaks the triangle inequality (%s: the largest must not exceed the sum of the other two); no real body has it", text)
-		return
-	}
-	// The largest radius of gyration cannot exceed the size of the body.
-	if size := b.extent(); size > 0 {
-		if g := math.Sqrt(hi / *b.Mass); g > 3*size {
-			r.noteBody(Warning, b, where, "check the units of the inertia (kg*m^2) and of the mass (kg)", "the inertia is far too large for its shape: radius of gyration %.3g m, shape within %.3g m of the centre of mass", g, size)
-		} else if g < size/300 {
-			r.noteBody(Warning, b, where, "check the units of the inertia (kg*m^2) and of the mass (kg)", "the inertia is far too small for its shape: radius of gyration %.3g m, shape up to %.3g m from the centre of mass", g, size)
+	default:
+		// The largest radius of gyration cannot exceed the size of the body.
+		if size := b.extent(); size > 0 {
+			if g := math.Sqrt(hi / *b.Mass); g > 3*size {
+				r.noteBody(Warning, b, where, "check the units of the inertia (kg*m^2) and of the mass (kg)", "the inertia is far too large for its shape: radius of gyration %.3g m, shape within %.3g m of the centre of mass", g, size)
+			} else if g < size/300 {
+				r.noteBody(Warning, b, where, "check the units of the inertia (kg*m^2) and of the mass (kg)", "the inertia is far too small for its shape: radius of gyration %.3g m, shape up to %.3g m from the centre of mass", g, size)
+			}
 		}
 	}
 }
 
-// extent is the largest distance from the centre of mass to the body's
-// shapes, or 0 when that is unknown.
-func (b *Body) extent() float64 {
-	far := 0.0
-	for _, g := range b.Geoms {
-		var rad float64
-		at := g.Pose.Pos
+// Densities outside this range, in kg/m^3, belong to no solid part: osmium,
+// the densest element, has 22590, and a hollow or foam part rarely less than
+// 5 over the volume of its outline.
+const minDensity, maxDensity = 5, 22600
+
+// checkPlausible compares the mass with the volume of the shapes, and the
+// centre of mass with where they are. Both catch wrong units.
+func (r *Robot) checkPlausible(b *Body, where string) {
+	fix := "check the units of the mass (kg) and of the shapes (m), and the scale of meshes"
+	if v, _, _, err := b.massOf(1); err == nil && v > 0 {
+		b.Volume = v
+		if d := *b.Mass / v; d > maxDensity {
+			r.noteBody(Warning, b, where, fix, "its mass is out of proportion to its shapes: %.4g kg in %.4g m^3 is %.4g kg/m^3, and osmium, the densest element, has 22590", *b.Mass, v, d)
+		} else if d < minDensity {
+			r.noteBody(Warning, b, where, fix, "its mass is out of proportion to its shapes: %.4g kg in %.4g m^3 is only %.3g kg/m^3", *b.Mass, v, d)
+		}
+	}
+	if lo, hi, ok := b.bounds(); ok {
+		out := Vec{}
+		for k := range out {
+			out[k] = max(lo[k]-b.COM[k], b.COM[k]-hi[k], 0)
+		}
+		if size := norm(sub(hi, lo)); norm(out) > size {
+			r.noteBody(Warning, b, where, "check the unit (m) and the frame of the centre of mass", "its centre of mass is %.3g m outside its shapes, which are %.3g m across", norm(out), size)
+		}
+	}
+}
+
+// bounds is a box around the body's shapes in its own frame. ok is false when
+// it has none or one of them has no known size.
+func (b *Body) bounds() (lo, hi Vec, ok bool) {
+	for i, g := range b.Geoms {
+		var half, mid Vec
 		switch g.Type {
 		case "box", "ellipsoid":
-			rad = norm(Vec{g.Size[0], g.Size[1], g.Size[2]})
+			half = Vec{g.Size[0], g.Size[1], g.Size[2]}
 		case "sphere":
-			rad = g.Size[0]
+			half = Vec{g.Size[0], g.Size[0], g.Size[0]}
 		case "capsule":
-			rad = g.Size[0] + g.Size[1]
+			half = Vec{g.Size[0], g.Size[0], g.Size[0] + g.Size[1]}
 		case "cylinder":
-			rad = math.Hypot(g.Size[0], g.Size[1])
+			half = Vec{g.Size[0], g.Size[0], g.Size[1]}
 		case "mesh":
 			if g.Mesh == nil {
-				return 0
+				return lo, hi, false
 			}
-			for _, p := range g.Mesh.Points {
-				p = Vec{p[0] * g.Scale[0], p[1] * g.Scale[1], p[2] * g.Scale[2]}
-				far = max(far, norm(sub(add(g.Pose.Pos, rotate(g.Pose.Quat, p)), b.COM)))
+			for k := range 3 {
+				half[k] = math.Abs(g.Mesh.hi[k]-g.Mesh.lo[k]) / 2 * math.Abs(g.Scale[k])
+				mid[k] = (g.Mesh.hi[k] + g.Mesh.lo[k]) / 2 * g.Scale[k]
 			}
-			continue
 		default:
-			return 0
+			return lo, hi, false
 		}
-		far = max(far, norm(sub(at, b.COM))+rad)
+		m := toMat(g.Pose.Quat)
+		at := add(g.Pose.Pos, rotate(g.Pose.Quat, mid))
+		for k := range 3 {
+			h := math.Abs(m[k][0])*half[0] + math.Abs(m[k][1])*half[1] + math.Abs(m[k][2])*half[2]
+			if i == 0 {
+				lo[k], hi[k] = at[k]-h, at[k]+h
+			} else {
+				lo[k], hi[k] = min(lo[k], at[k]-h), max(hi[k], at[k]+h)
+			}
+		}
 	}
-	return far
+	return lo, hi, len(b.Geoms) > 0
+}
+
+// extent is how far the body's shapes reach from its centre of mass, at most,
+// or 0 when that is unknown.
+func (b *Body) extent() float64 {
+	lo, hi, ok := b.bounds()
+	if !ok {
+		return 0
+	}
+	var far Vec
+	for k := range far {
+		far[k] = max(math.Abs(lo[k]-b.COM[k]), math.Abs(hi[k]-b.COM[k]))
+	}
+	return norm(far)
 }
 
 // principal returns the diagonal inertia and its axes, with rounding of the

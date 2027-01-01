@@ -3,6 +3,7 @@ package model
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -21,7 +22,13 @@ const (
 	robotType                = "1"
 )
 
-const maxInlineTriangles = 50_000
+const (
+	maxInlineTriangles = 50_000
+	maxExcludes        = 100_000
+)
+
+// worldLink is the URDF convention for a root link that is the world itself.
+const worldLink = "world"
 
 func pos(v Vec) string { return nums(v[:]...) }
 
@@ -73,12 +80,16 @@ func (c *compiler) emit() (string, error) {
 		if b.Parent >= 0 {
 			at = nodes[b.Parent]
 		}
-		n := at.add("body", "name", b.Name).pose(b.Pose)
-		nodes[i] = n
+		if b.Name == worldLink { // MuJoCo has a body of this name already
+			nodes[i] = at.add("frame").pose(b.Pose)
+		} else {
+			nodes[i] = at.add("body", "name", b.Name).pose(b.Pose)
+		}
+		n := nodes[i]
 		if b.NoGravity {
 			n.set("gravcomp", "1")
 		}
-		if b.Mass != nil && *b.Mass > 0 && b.Inertia != nil {
+		if b.Mass != nil && *b.Mass > 0 && b.Inertia != nil && b.Name != worldLink {
 			e, q := principal(*b.Inertia)
 			if min(e[0], e[1], e[2]) > minInertia {
 				n.add("inertial", "pos", pos(b.COM), "mass", num(*b.Mass), "diaginertia", pos(e), "quat", nums(q[:]...))
@@ -133,38 +144,30 @@ func (c *compiler) emit() (string, error) {
 	}
 	// A joint's two sides overlap by design. MuJoCo excludes them itself
 	// except next to the world, so name every pair.
-	collides := make([]bool, len(r.Bodies))
+	groups := r.groups()
+	collides := map[int][]string{} // by group
 	for i, b := range r.Bodies {
-		for _, g := range b.Geoms {
-			collides[i] = collides[i] || g.Role != "visual"
+		if slices.ContainsFunc(b.Geoms, func(g *Geom) bool { return g.Role != "visual" }) {
+			collides[groups[i]] = append(collides[groups[i]], b.Name)
 		}
 	}
-	groups := make([]int, len(r.Bodies))
-	for i := range r.Bodies {
-		groups[i] = r.group(i)
-	}
 	for i, b := range r.Bodies {
-		if len(b.Joints) == 0 {
+		if len(b.Joints) == 0 || b.Parent < 0 {
 			continue
 		}
-		side := -1
-		if b.Parent >= 0 {
-			side = groups[b.Parent]
-		} else {
-			continue
-		}
-		for k := range r.Bodies {
-			for l := range r.Bodies {
-				if groups[k] == i && groups[l] == side && collides[k] && collides[l] {
-					contact.add("exclude", "body1", r.Bodies[l].Name, "body2", r.Bodies[k].Name)
+		for _, inner := range collides[i] {
+			for _, outer := range collides[groups[b.Parent]] {
+				if len(contact.Children) >= maxExcludes {
+					return "", fmt.Errorf("more than %d pairs of links meet at joints", maxExcludes)
 				}
+				contact.add("exclude", "body1", outer, "body2", inner)
 			}
 		}
 	}
 	for _, j := range r.Movable() {
 		if m := j.Mimic; m != nil {
 			equality.add("joint", "joint1", j.Name, "joint2", m.Joint, "polycoef", nums(m.Offset, m.Multiplier, 0, 0, 0))
-			c.assume("Joint %q follows %q through a soft constraint, as MuJoCo does for gears and mimic joints.", j.Name, m.Joint)
+			c.assume(byMuJoCo, "Joint %q follows %q through a soft constraint, as MuJoCo does for gears and mimic joints.", j.Name, m.Joint)
 		}
 	}
 	c.emitWorld(world, worldType, worldAffinity)

@@ -28,13 +28,15 @@ type node struct {
 	Children []*node
 	Text     string
 	Line     int
+	File     string // the file it came from
 }
 
 type attr struct{ Name, Value string }
 
 // parseXML reads a document into a tree. Document types and entity
-// declarations are refused, and depth and size are bounded.
-func parseXML(data []byte) (*node, error) {
+// declarations are refused, and depth and size are bounded. count is the
+// number of elements read so far, over all files of one model.
+func parseXML(file string, data []byte, count *int) (*node, error) {
 	if len(data) > maxXMLBytes {
 		return nil, fmt.Errorf("the file is larger than %d MB", maxXMLBytes>>20)
 	}
@@ -51,7 +53,7 @@ func parseXML(data []byte) (*node, error) {
 	}
 	var root *node
 	var stack []*node
-	count := 0
+	var text [maxXMLDepth]strings.Builder // of the open elements
 	for {
 		line, _ := d.InputPos()
 		t, err := d.Token()
@@ -67,13 +69,13 @@ func parseXML(data []byte) (*node, error) {
 				return nil, fmt.Errorf("line %d: document types and entities are not accepted", line)
 			}
 		case xml.StartElement:
-			if count++; count > maxXMLNodes {
+			if *count++; *count > maxXMLNodes {
 				return nil, fmt.Errorf("more than %d elements", maxXMLNodes)
 			}
 			if len(stack) >= maxXMLDepth {
 				return nil, fmt.Errorf("line %d: elements are nested more than %d deep", line, maxXMLDepth)
 			}
-			n := &node{Name: t.Name.Local, Space: t.Name.Space, Line: line}
+			n := &node{Name: t.Name.Local, Space: t.Name.Space, Line: line, File: file}
 			seen := map[string]bool{}
 			for _, a := range t.Attr {
 				if a.Name.Space == "xmlns" || a.Name.Local == "xmlns" && a.Name.Space == "" {
@@ -97,15 +99,17 @@ func parseXML(data []byte) (*node, error) {
 			} else {
 				p := stack[len(stack)-1]
 				p.Children = append(p.Children, n)
+				text[len(stack)-1].WriteByte(' ')
 			}
+			text[len(stack)].Reset()
 			stack = append(stack, n)
 		case xml.EndElement:
-			stack = stack[:len(stack)-1]
+			top := len(stack) - 1
+			stack[top].Text = strings.TrimSpace(text[top].String())
+			stack = stack[:top]
 		case xml.CharData:
-			if len(stack) > 0 {
-				if s := strings.TrimSpace(string(t)); s != "" {
-					stack[len(stack)-1].Text += s
-				}
+			if len(stack) > 0 { // a comment may split it, also inside a list of numbers
+				text[len(stack)-1].Write(t)
 			}
 		}
 	}
@@ -113,6 +117,13 @@ func parseXML(data []byte) (*node, error) {
 		return nil, errors.New("the file has no XML element")
 	}
 	return root, nil
+}
+
+func (n *node) at() (string, int) {
+	if n == nil {
+		return "", 0
+	}
+	return n.File, n.Line
 }
 
 func (n *node) get(name string) (string, bool) {

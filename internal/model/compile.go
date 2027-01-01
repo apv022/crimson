@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"path"
 	"slices"
@@ -22,6 +23,7 @@ type Report struct {
 	Title       string
 	Issues      Issues
 	Assumptions []string
+	Facts       []Fact // what is determined, assumed and left open, and by whom
 	Robot       *Robot // the model with the experiment's values; nil when unreadable
 	Objects     []*Body
 	Ground      bool
@@ -125,9 +127,13 @@ type compiler struct {
 	path        string
 	issues      Issues
 	assumptions []string
+	facts       []Fact
 	rep         *Report
 	robot       *Robot
-	out         *Compiled
+	// blind is set when the model cannot be read. The rest is still checked,
+	// except for what it says about the model.
+	blind bool
+	out   *Compiled
 
 	rawParams map[string]any
 	params    map[string]*term
@@ -153,21 +159,17 @@ type site struct {
 	pose       Pose
 }
 
-func (c *compiler) assume(format string, a ...any) {
-	s := fmt.Sprintf(format, a...)
-	if !slices.Contains(c.assumptions, s) {
-		c.assumptions = append(c.assumptions, s)
-	}
-}
-
 // Check is Compile that keeps going and reports everything it finds.
 func Check(read Reader, path string, overrides []Override) *Report {
 	c := &compiler{read: read, path: path, rep: &Report{}, out: &Compiled{
 		Bodies: map[string]Info{}, Joints: []string{}, Actuators: []Actuator{}, Sensors: []Sensor{}, Control: map[string]any{},
 		Files: []string{}, Assumptions: []string{}, Warnings: []string{}}, friction: map[string]float64{}}
 	c.run(overrides)
-	c.rep.Issues, c.rep.Assumptions = c.issues, c.assumptions
-	c.rep.Robot, c.rep.Initial, c.rep.Title = c.robot, c.out.Initial, c.out.Title
+	c.rep.Issues, c.rep.Assumptions, c.rep.Facts = c.issues, c.assumptions, c.facts
+	c.rep.Initial, c.rep.Title = c.out.Initial, c.out.Title
+	if !c.blind {
+		c.rep.Robot = c.robot
+	}
 	c.rep.Ground = c.ground != nil
 	for _, o := range c.objects {
 		c.rep.Objects = append(c.rep.Objects, o.body)
@@ -208,14 +210,14 @@ func (c *compiler) run(overrides []Override) {
 	}
 	if !same {
 		c.fail("overrides", "make a second experiment file", "an override cannot change which files are read or which controller runs")
-	}
-	if c.issues.Count(Error) > 0 {
 		return
 	}
 	o := c.object("", root)
 	if f := o.str("format"); f != Format {
 		c.fail("format", "", "expected %q, got %q", Format, clip(f, 60))
-		return
+		if f != "" { // another version may mean other things
+			return
+		}
 	}
 	c.out.Title = o.str("title")
 	if c.out.Title == "" {
@@ -234,17 +236,21 @@ func (c *compiler) run(overrides []Override) {
 	control, initial, simulation := o.sub("control"), o.sub("initial"), o.sub("simulation")
 	o.done()
 	c.simulation(simulation)
-	if c.robot != nil {
-		c.assumptionsOf(assume)
-		c.actuators(actuators)
-		c.control(control)
-		c.sensors(sensors)
-		c.robot.checkInertials()
-		c.robot.checkJoints()
-		c.initial(initial)
-		c.issues = append(c.issues, c.robot.Issues...)
+	if c.robot == nil {
+		c.robot, c.blind = &Robot{}, true
+	}
+	c.assumptionsOf(assume)
+	c.actuators(actuators)
+	c.control(control)
+	c.sensors(sensors)
+	c.robot.checkInertials()
+	c.robot.checkJoints()
+	c.initial(initial)
+	c.issues = append(c.issues, c.robot.Issues...)
+	if !c.blind {
 		c.contacts()
 	}
+	c.account()
 	for _, i := range c.issues {
 		if i.Severity == Warning {
 			c.out.Warnings = append(c.out.Warnings, i.Where+": "+i.Message)
@@ -310,7 +316,7 @@ func (c *compiler) file(where, name string, ext ...string) (string, []byte, bool
 type material struct {
 	density *float64
 	source  string
-	used    bool
+	broken  bool
 }
 
 func (c *compiler) readMaterials(o *object) {
@@ -331,11 +337,14 @@ func (c *compiler) readMaterials(o *object) {
 		}
 		x := material{}
 		if m.has("density") {
-			d := m.value("density", positive, "kg/m^3")
-			x.density = &d
+			if d := m.value("density", positive, "kg/m^3"); d > 0 {
+				x.density = &d
+			} else {
+				x.broken = true // reported
+			}
 		}
-		for name, unit := range map[string]string{"youngs_modulus": "Pa", "yield_strength": "Pa", "ultimate_strength": "Pa", "thermal_conductivity": "W/(m*K)", "specific_heat": "J/(kg*K)", "thermal_expansion": "1/K"} {
-			m.value(name, positive, unit)
+		for _, f := range [][2]string{{"youngs_modulus", "Pa"}, {"yield_strength", "Pa"}, {"ultimate_strength", "Pa"}, {"thermal_conductivity", "W/(m*K)"}, {"specific_heat", "J/(kg*K)"}, {"thermal_expansion", "1/K"}} {
+			m.value(f[0], positive, f[1])
 		}
 		if p := m.qty("poisson", ""); p != nil && !(*p > -1 && *p < 0.5) {
 			c.fail(m.at("poisson"), "", "must be between -1 and 0.5")
@@ -355,7 +364,9 @@ func (c *compiler) densityOf(where, name string) (float64, bool) {
 		return 0, false
 	}
 	if m.density == nil {
-		c.fail(where, "", "the material %q has no density", name)
+		if !m.broken {
+			c.lacks(where, "add a density to it", "the material %q has no density", name)
+		}
 		return 0, false
 	}
 	return *m.density, true
@@ -396,8 +407,8 @@ func (c *compiler) loadModel(o *object) {
 	}
 	c.robot = r
 	if r.Format == "mjcf" {
-		for k, set := range map[string]bool{"fixed_base": fixed != nil, "pos": pos != nil, "rpy": rpy != nil, "self_collision": c.selfCollide != nil, "friction": c.frictionAll != nil} {
-			if set {
+		for _, k := range []string{"fixed_base", "pos", "rpy", "self_collision", "friction"} {
+			if o.has(k) {
 				c.fail(o.at(k), "change the MJCF file", "an MJCF model says this itself")
 			}
 		}
@@ -423,6 +434,9 @@ func (c *compiler) loadModel(o *object) {
 		}
 	}
 	for _, b := range roots {
+		if b.Name == worldLink && fixed != nil && !*fixed {
+			c.fail(o.at("fixed_base"), "rename the root link, or set fixed_base to true", "the root link of the model is called world, which fixes it")
+		}
 		if b.Welded || len(b.Joints) > 0 {
 			continue
 		}
@@ -431,7 +445,7 @@ func (c *compiler) loadModel(o *object) {
 			continue
 		}
 		if fixed == nil {
-			c.assume("The base %q floats: neither the model nor the experiment fixes it (model.fixed_base).", b.Name)
+			c.assume(byCrimson, "The base %q floats: neither the model nor the experiment fixes it (model.fixed_base).", b.Name)
 		}
 		b.Joints = []*Joint{{Name: "free:" + b.Name, Type: "free"}}
 	}
@@ -441,7 +455,7 @@ func (c *compiler) loadModel(o *object) {
 	if c.selfCollide == nil {
 		yes := true
 		c.selfCollide = &yes
-		c.assume("Links of the model collide with each other unless a joint connects them directly.")
+		c.assume(byCrimson, "Links of the model collide with each other unless a joint connects them directly.")
 	}
 }
 
@@ -456,7 +470,7 @@ func (c *compiler) world(o *object) {
 		c.gravity = &Vec{g[0], g[1], g[2]}
 	} else if !o.has("gravity") && (c.robot == nil || c.robot.Format != "mjcf") {
 		c.gravity = &Vec{0, 0, -standardGravity}
-		c.assume("Gravity is the standard 9.80665 m/s^2 along -z; the experiment does not say.")
+		c.assume(byCrimson, "Gravity is the standard 9.80665 m/s^2 along -z; the experiment does not say.")
 	}
 	if g := o.sub("ground"); g != nil {
 		c.ground = &groundPlane{}
@@ -464,7 +478,7 @@ func (c *compiler) world(o *object) {
 			f := g.value("friction", notNegative, "")
 			c.ground.friction = &f
 		} else {
-			c.fail(g.at("friction"), "give the sliding friction coefficient", "is required")
+			c.lacks(g.at("friction"), "give the sliding friction coefficient", "is required")
 		}
 		g.done()
 	}
@@ -491,36 +505,36 @@ func (c *compiler) object3(o *object) {
 	}
 	switch g.Type = o.pick("type", "", "box", "sphere", "cylinder", "capsule"); g.Type {
 	case "box":
-		s := o.vec("size", 3, "m")
-		if s == nil {
-			if !o.has("size") {
-				c.fail(o.at("size"), "", "a box needs its three edge lengths")
+		if s := o.vec("size", 3, "m"); s != nil {
+			g.Size = []float64{s[0] / 2, s[1] / 2, s[2] / 2}
+			if !(min(s[0], s[1], s[2]) > 0) {
+				c.fail(o.at("size"), "", "edge lengths must be greater than zero")
 			}
-			return
+		} else if !o.has("size") {
+			c.lacks(o.at("size"), "", "a box needs its three edge lengths")
 		}
-		g.Size = []float64{s[0] / 2, s[1] / 2, s[2] / 2}
 	case "sphere":
 		g.Size = []float64{o.must("radius", "", positive, "m")}
 	case "cylinder", "capsule":
 		g.Size = []float64{o.must("radius", "", positive, "m"), o.must("length", "", positive, "m") / 2}
 	default:
 		if !o.has("type") {
-			c.fail(o.at("type"), "", "is required: box, sphere, cylinder or capsule")
+			c.lacks(o.at("type"), "", "is required: box, sphere, cylinder or capsule")
 		}
-		o.has("size")
-		return
+		for _, k := range []string{"size", "radius", "length"} {
+			o.has(k)
+		}
 	}
+	// A shape without a size has no volume, but the rest is still checked.
+	shaped := len(g.Size) > 0
 	for _, s := range g.Size {
-		if !(s > 0) {
-			if g.Type == "box" {
-				c.fail(o.at("size"), "", "edge lengths must be greater than zero")
-			}
-			return
-		}
+		shaped = shaped && s > 0
 	}
-	b.Geoms = []*Geom{g}
+	if shaped {
+		b.Geoms = []*Geom{g}
+	}
 	if !o.has("pos") {
-		c.fail(o.at("pos"), "", "is required")
+		c.lacks(o.at("pos"), "", "is required")
 	}
 	b.Pose = BodyPose{o.vec("pos", 3, "m"), o.vec("rpy", 3, "rad")}.pose(b.Pose)
 	if s := o.str("color"); s != "" {
@@ -535,8 +549,8 @@ func (c *compiler) object3(o *object) {
 		f := o.value("friction", notNegative, "")
 		x.friction = &f
 	}
-	c.objectMass(o, b, g, x.fixed)
-	if b.Name == "" {
+	c.objectMass(o, b, g, x.fixed, shaped)
+	if b.Name == "" || !shaped {
 		return
 	}
 	if b.Name == "world" || b.Name == "ground" || c.robot != nil && c.robot.Body(b.Name) != nil ||
@@ -550,8 +564,11 @@ func (c *compiler) object3(o *object) {
 	c.objects = append(c.objects, x)
 }
 
-func (c *compiler) objectMass(o *object, b *Body, g *Geom, fixed bool) {
-	s, _ := g.solid()
+func (c *compiler) objectMass(o *object, b *Body, g *Geom, fixed, shaped bool) {
+	var s solid
+	if shaped {
+		s, _ = g.solid()
+	}
 	mat := o.str("material")
 	density, hasDensity := 0.0, false
 	if o.has("density") {
@@ -569,7 +586,7 @@ func (c *compiler) objectMass(o *object, b *Body, g *Geom, fixed bool) {
 	switch {
 	case o.has("mass"):
 		mass = o.value("mass", positive, "kg")
-		if hasDensity {
+		if hasDensity && shaped {
 			if want := s.mass * density; math.Abs(mass-want) > 0.01*want {
 				c.fail(o.at("mass"), "give one of them", "%s kg contradicts volume times density, %.4g kg", num(mass), want)
 			}
@@ -581,7 +598,14 @@ func (c *compiler) objectMass(o *object, b *Body, g *Geom, fixed bool) {
 		b.Info.MassSource = "none; it is fixed to the world"
 		return
 	default:
-		c.fail(o.at("mass"), "give a mass, a density or a material, or set fixed to true", "is required for an object that can move")
+		if mat == "" { // a material that does not work has been reported
+			c.lacks(o.at("mass"), "give a mass, a density or a material, or set fixed to true", "is required for an object that can move")
+		}
+		o.has("inertia")
+		return
+	}
+	if !shaped || !(mass > 0) {
+		o.has("inertia")
 		return
 	}
 	b.Mass = &mass
@@ -589,14 +613,14 @@ func (c *compiler) objectMass(o *object, b *Body, g *Geom, fixed bool) {
 		m := diag(Vec{i[0], i[1], i[2]})
 		b.Inertia = &m
 		probe := &Robot{File: c.path, Bodies: []*Body{b}}
-		probe.checkInertia(b, o.path, true)
+		probe.checkInertia(b, o.path, Error)
 		c.issues = append(c.issues, probe.Issues...)
 		return
 	}
 	m := s.scaled(mass / s.mass).inertia
 	b.Inertia = &m
 	if !fixed {
-		c.assume("The mass of %q is spread evenly over its volume.", b.Name)
+		c.assume(byCrimson, "The mass of %q is spread evenly over its volume.", b.Name)
 	}
 }
 
@@ -651,7 +675,9 @@ func (c *compiler) assumptionsOf(list []*object) {
 func (c *compiler) assumeBody(o *object, name, reason string) {
 	b := c.robot.Body(name)
 	if b == nil {
-		c.fail(o.at("body"), "", "the model has no body %q%s", clip(name, 60), c.near(name, c.bodyNames()))
+		if !c.blind {
+			c.fail(o.at("body"), "", "the model has no body %q%s", clip(name, 60), among(c.bodyNames()))
+		}
 		for k := range o.m {
 			o.used[k] = true
 		}
@@ -729,7 +755,7 @@ func (c *compiler) assumeBody(o *object, name, reason string) {
 		b.Mass, b.massless = &mass, mass == 0
 		note("mass %s kg", num(mass))
 		if mass > 0 && inertia == nil && b.Inertia == nil {
-			c.fail(o.at("inertia"), "give [ixx, iyy, izz] about the centre of mass, or a density or material instead of the mass", "is required with a mass")
+			c.lacks(o.at("inertia"), "give [ixx, iyy, izz] about the centre of mass, or a density or material instead of the mass", "is required with a mass")
 		}
 	}
 	if inertia != nil {
@@ -746,14 +772,16 @@ func (c *compiler) assumeBody(o *object, name, reason string) {
 		c.fail(o.path, "", "assumes nothing: give a mass and inertia, a density, a material or a friction")
 		return
 	}
+	// What the reader found missing is given now, or checkInertials says so.
+	c.robot.Issues = slices.DeleteFunc(c.robot.Issues, func(i Issue) bool { return i.Missing && i.Where == "body "+name })
 	if have || hasMass {
 		b.Undeclared = nil
-		b.Info.MassSource = "assumed in the experiment: " + reason
+		b.Info.MassSource = assumedBy + reason
 		if c.robot.Format == "mjcf" {
 			c.robot.mjcf.assumed[b.Name] = true
 		}
 	}
-	c.assume("Body %q: %s. Reason given: %s", name, strings.Join(said, ", "), reason)
+	c.assume(byExperiment, "Body %q: %s. Reason given: %s", name, strings.Join(said, ", "), reason)
 }
 
 func (c *compiler) massFrom(b *Body, density float64) (float64, Vec, Mat, error) {
@@ -769,8 +797,10 @@ func (c *compiler) massFrom(b *Body, density float64) (float64, Vec, Mat, error)
 
 func (c *compiler) assumeJoint(o *object, name, reason string) {
 	j, _ := c.robot.Joint(name)
-	if j == nil || j.Type == "free" {
-		c.fail(o.at("joint"), "", "the model has no joint %q%s", clip(name, 60), c.near(name, c.jointNames()))
+	if j == nil || j.Type != "hinge" && j.Type != "slide" {
+		if !c.blind {
+			c.fail(o.at("joint"), "", "the model has no movable joint %q%s", clip(name, 60), among(c.jointNames()))
+		}
 		for k := range o.m {
 			o.used[k] = true
 		}
@@ -798,7 +828,7 @@ func (c *compiler) assumeJoint(o *object, name, reason string) {
 		c.fail(o.path, "", "assumes nothing: give damping, friction, effort or velocity")
 		return
 	}
-	c.assume("Joint %q: %s. Reason given: %s", name, strings.Join(said, ", "), reason)
+	c.assume(byExperiment, "Joint %q: %s. Reason given: %s", name, strings.Join(said, ", "), reason)
 }
 
 type jointUnit struct {
@@ -807,6 +837,9 @@ type jointUnit struct {
 }
 
 func jointUnits(j *Joint) jointUnit {
+	if j == nil { // the model cannot be read: accept what either kind takes
+		return jointUnit{"rad", "rad/s", "N*m", []string{"N*m*s/rad", "N*m*s", "N*s/m"}}
+	}
 	if j.Type == "slide" {
 		return jointUnit{"m", "m/s", "N", []string{"N*s/m"}}
 	}
@@ -829,8 +862,8 @@ func (c *compiler) jointNames() []string {
 	return out
 }
 
-// near lists what could have been meant.
-func (c *compiler) near(_ string, have []string) string {
+// among lists what could have been meant.
+func among(have []string) string {
 	if len(have) == 0 {
 		return ""
 	}
@@ -854,7 +887,9 @@ func (c *compiler) bodyRef(o *object) *Body {
 				return x.body
 			}
 		}
-		c.fail(o.at("body"), "", "the model has no body %q%s", clip(name, 60), c.near(name, c.bodyNames()))
+		if !c.blind {
+			c.fail(o.at("body"), "", "the model has no body %q%s", clip(name, 60), among(c.bodyNames()))
+		}
 	}
 	return b
 }
@@ -866,13 +901,16 @@ func (c *compiler) jointRef(o *object) *Joint {
 	}
 	j, _ := c.robot.Joint(name)
 	if j == nil || j.Type != "hinge" && j.Type != "slide" {
+		if c.blind {
+			return nil
+		}
 		fix := ""
 		for _, b := range c.robot.Bodies {
 			if b.Name == name {
 				fix = "that is a body, not a joint"
 			}
 		}
-		c.fail(o.at("joint"), fix, "the model has no movable joint %q%s", clip(name, 60), c.near(name, c.jointNames()))
+		c.fail(o.at("joint"), fix, "the model has no movable joint %q%s", clip(name, 60), among(c.jointNames()))
 		return nil
 	}
 	return j
@@ -892,11 +930,13 @@ func (c *compiler) initial(o *object) {
 	in := &c.out.Initial
 	if o != nil {
 		if js := o.sub("joints"); js != nil {
-			for name := range js.m {
+			for _, name := range slices.Sorted(maps.Keys(js.m)) {
 				j, _ := c.robot.Joint(name)
 				if j == nil || j.Type != "hinge" && j.Type != "slide" {
 					js.used[name] = true
-					c.fail(js.at(clip(name, 60)), "", "the model has no movable joint of this name%s", c.near(name, c.jointNames()))
+					if !c.blind {
+						c.fail(js.at(clip(name, 60)), "", "the model has no movable joint of this name%s", among(c.jointNames()))
+					}
 					continue
 				}
 				if v := js.qty(name, jointUnits(j).pos); v != nil {
@@ -905,8 +945,8 @@ func (c *compiler) initial(o *object) {
 			}
 		}
 		if bs := o.sub("bodies"); bs != nil {
-			for name := range bs.m {
-				free := false
+			for _, name := range slices.Sorted(maps.Keys(bs.m)) {
+				free := c.blind
 				for _, b := range slices.Concat(c.robot.Bodies, c.objectBodies()) {
 					free = free || b.Name == name && len(b.Joints) == 1 && b.Joints[0].Type == "free"
 				}
@@ -930,6 +970,16 @@ func (c *compiler) initial(o *object) {
 		o.done()
 	}
 	for _, j := range c.robot.Movable() {
+		if j.Mimic == nil {
+			continue
+		}
+		want, ok := c.robot.Follow(in.Joints)[j.Name]
+		if led, given := in.Joints[j.Name]; given && ok && math.Abs(led-want) > 1e-6 {
+			c.fail("initial.joints."+j.Name, "", "follows %q, which puts it at %.5g, not %.5g", j.Mimic.Joint, want, led)
+		}
+	}
+	in.Joints = c.robot.Follow(in.Joints)
+	for _, j := range c.robot.Movable() {
 		q, given := in.Joints[j.Name]
 		if !given {
 			q = j.Ref
@@ -940,19 +990,6 @@ func (c *compiler) initial(o *object) {
 				how = "starts, unless told otherwise, at"
 			}
 			c.fail("initial.joints."+j.Name, "give a start position within the limits", "%s %.5g, outside its limits %.5g to %.5g", how, q, j.Range[0], j.Range[1])
-		}
-	}
-	for _, j := range c.robot.Movable() {
-		if j.Mimic == nil {
-			continue
-		}
-		lead, led := in.Joints[j.Mimic.Joint], in.Joints[j.Name]
-		if want := j.Mimic.Multiplier*lead + j.Mimic.Offset; math.Abs(led-want) > 1e-6 {
-			if _, given := in.Joints[j.Name]; given {
-				c.fail("initial.joints."+j.Name, "", "follows %q, which puts it at %.5g, not %.5g", j.Mimic.Joint, want, led)
-			} else {
-				in.Joints[j.Name] = want
-			}
 		}
 	}
 }
@@ -994,7 +1031,7 @@ func (c *compiler) simulation(o *object) {
 			c.fail(o.at("timestep"), "", "the run would take %.3g steps, more than 50 million", s.Duration/s.Timestep)
 		}
 	} else {
-		c.assume("The time step is 1 ms, the default.")
+		c.assume(byCrimson, "The time step is 1 ms, the default.")
 	}
 	if o.has("record_rate") {
 		s.RecordHz = o.value("record_rate", positive, "Hz")
@@ -1044,32 +1081,34 @@ func (c *compiler) contacts() {
 			more = fmt.Sprintf(" and %d more", len(bare)-8)
 			bare = bare[:8]
 		}
-		c.assume("No friction is given for %s%s, so a contact uses the friction of the other surface (model.friction sets one).", strings.Join(bare, ", "), more)
+		c.assume(byCrimson, "No friction is given for %s%s, so a contact uses the friction of the other surface, or none when neither gives one (model.friction sets one).", strings.Join(bare, ", "), more)
 	}
 	for _, o := range c.objects {
 		if o.friction == nil {
-			c.assume("No friction is given for the object %q, so a contact uses the friction of the other surface.", o.body.Name)
+			c.assume(byCrimson, "No friction is given for the object %q, so a contact uses the friction of the other surface.", o.body.Name)
 		}
 	}
-	c.assume("Contacts and joint limits are MuJoCo's soft constraints with its default stiffness (solref 0.02 1); rolling and torsional friction are not modelled.")
+	c.assume(byMuJoCo, "Where both surfaces of a contact give a friction, the larger one counts.")
+	c.assume(byMuJoCo, "Contacts and joint limits are MuJoCo's soft constraints with its default stiffness (solref 0.02 1); rolling and torsional friction are not modelled.")
 	if mesh {
-		c.assume("Collision meshes are replaced by their convex hulls.")
+		c.assume(byMuJoCo, "Collision meshes are replaced by their convex hulls.")
 	}
 }
 
-// siUnit is the unit every number of a control object is converted to.
-func (c *compiler) plain(v any, where string) any {
+// plain converts every quantity of a control object to a number in SI. code
+// says that the user's own controller reads it, which may want any text.
+func (c *compiler) plain(v any, where string, code bool) any {
 	switch x := v.(type) {
 	case map[string]any:
 		out := map[string]any{}
-		for k, item := range x {
-			out[k] = c.plain(item, joinPath(where, k))
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			out[k] = c.plain(x[k], joinPath(where, k), code)
 		}
 		return out
 	case []any:
 		out := make([]any, len(x))
 		for i, item := range x {
-			out[i] = c.plain(item, fmt.Sprintf("%s[%d]", where, i))
+			out[i] = c.plain(item, fmt.Sprintf("%s[%d]", where, i), code)
 		}
 		return out
 	case string:
@@ -1086,6 +1125,11 @@ func (c *compiler) plain(v any, where string) any {
 		}
 		u, err := units.ParseUnit(q.Unit)
 		if err != nil {
+			if fix := "write it with a known unit, such as N*m or deg"; code {
+				c.warn(where, fix, "%q looks like a quantity, but %v; the controller gets it as text", clip(x, 40), err)
+			} else if !strings.HasSuffix(where, ".name") && !strings.HasSuffix(where, ".title") {
+				c.fail(where, fix, "%q looks like a quantity, but %v", clip(x, 40), err)
+			}
 			return x
 		}
 		if q.Unit == "degC" || q.Unit == "°C" {
@@ -1101,7 +1145,7 @@ var controllers = []string{"none", "hold", "joint-trajectory", "diff-drive", "qu
 
 func (c *compiler) control(o *object) {
 	if o == nil {
-		c.assume("There is no controller: every actuator stays off (a motor coasts).")
+		c.assume(byCrimson, "There is no controller: every actuator stays off (a motor coasts).")
 		o = c.object("control", map[string]any{"type": "none"})
 	}
 	typ := o.need("type")
@@ -1129,17 +1173,19 @@ func (c *compiler) control(o *object) {
 			}
 		}
 	} else if typ != "none" {
-		c.assume("The controller runs at every time step; no rate is given.")
+		c.assume(byCrimson, "The controller runs at every time step; no rate is given.")
 	}
-	for k, v := range o.m {
-		c.names(o.at(k), k, v)
+	if !c.blind {
+		for _, k := range slices.Sorted(maps.Keys(o.m)) {
+			c.names(o.at(k), k, o.m[k])
+		}
 	}
-	c.out.Control, _ = c.plain(o.m, "control").(map[string]any)
+	c.out.Control, _ = c.plain(o.m, "control", typ == "python").(map[string]any)
 	if c.out.Control == nil {
 		c.out.Control = map[string]any{}
 	}
 	if s, ok := o.m["state"].(string); ok && s == "truth" {
-		c.assume("The controller reads the true state instead of the sensors (control.state is truth).")
+		c.assume(byExperiment, "The controller reads the true state instead of the sensors (control.state is truth).")
 	}
 }
 
@@ -1149,7 +1195,7 @@ func (c *compiler) names(where, key string, v any) {
 		switch key {
 		case "joint", "joints":
 			if j, _ := c.robot.Joint(s); j == nil {
-				c.fail(where, "", "the model has no joint %q%s", clip(s, 60), c.near(s, c.jointNames()))
+				c.fail(where, "", "the model has no joint %q%s", clip(s, 60), among(c.jointNames()))
 			}
 		case "actuator", "actuators":
 			if !slices.ContainsFunc(c.out.Actuators, func(a Actuator) bool { return a.Name == s }) {

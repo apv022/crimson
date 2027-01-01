@@ -14,7 +14,10 @@ import (
 // does not say. Unlike the reader of the circuit operations it keeps going
 // past parts it cannot evaluate, so that they can be reported.
 
-const maxParts = 20_000
+const (
+	maxParts = 20_000
+	maxPins  = 500 // of one subcircuit
+)
 
 type part struct {
 	ref, kind string // kind is the SPICE letter
@@ -90,6 +93,7 @@ func readNetlist(text string) (*netlist, error) {
 	type card struct {
 		line int
 		text string
+		more []string // continuation lines
 	}
 	var cards []card
 	for i, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
@@ -110,14 +114,18 @@ func readNetlist(text string) (*netlist, error) {
 			if len(cards) == 0 {
 				return nil, fmt.Errorf("line %d: a continuation line has nothing to continue", i+1)
 			}
-			cards[len(cards)-1].text += " " + s[1:]
+			last := &cards[len(cards)-1]
+			last.more = append(last.more, s[1:])
 			continue
 		}
-		cards = append(cards, card{i + 1, s})
+		cards = append(cards, card{line: i + 1, text: s})
 	}
 	depth, control := 0, false
 	seen := map[string]bool{}
 	for _, k := range cards {
+		if len(k.more) > 0 {
+			k.text += " " + strings.Join(k.more, " ")
+		}
 		f := strings.Fields(strings.NewReplacer("(", " ( ", ")", " ) ", ",", " ", "\t", " ").Replace(k.text))
 		if strings.ContainsAny(k.text, "{'") { // keep expressions whole
 			f = splitKeeping(k.text)
@@ -182,6 +190,9 @@ func readNetlist(text string) (*netlist, error) {
 			}
 			if len(rest) < 2 {
 				return nil, fmt.Errorf("line %d: %s needs nodes and a subcircuit name", k.line, p.ref)
+			}
+			if len(rest) > maxPins {
+				return nil, fmt.Errorf("line %d: %s has more than %d nodes", k.line, p.ref, maxPins)
 			}
 			p.nodes, p.model = nodesOf(rest[:len(rest)-1]), strings.ToLower(rest[len(rest)-1])
 			n.parts = append(n.parts, p)
@@ -274,6 +285,20 @@ func splitKeeping(s string) []string {
 	return out
 }
 
+// dcPins says how many of a part's first nodes direct current connects. The
+// controlling nodes of a source or switch carry none, and neither does the
+// gate of a field-effect transistor, which is counted here to keep a gate that
+// a driver holds from being reported.
+func dcPins(kind string, nodes int) int {
+	switch kind {
+	case "C", "I":
+		return 0
+	case "E", "G", "S":
+		return 2
+	}
+	return nodes
+}
+
 // CircuitReport says what a schematic fixes and what it leaves open.
 type CircuitReport struct {
 	File    string
@@ -282,10 +307,13 @@ type CircuitReport struct {
 	Nodes   int
 	Issues  Issues
 	Fixes   []string // what the netlist determines
-	Missing []string // what it does not
+	Missing []string // what no schematic says
+	Open    []string // what neither it nor the experiment says
 }
 
-func (r *Report) addCircuit(file, motor string, n *netlist) {
+// addCircuit looks at the netlist of a motor. given tells which fields of the
+// motor the experiment declares.
+func (r *Report) addCircuit(file, motor string, n *netlist, given func(field string) bool) {
 	rep := CircuitReport{File: file, Motor: motor, Parts: len(n.parts)}
 	warn := func(line int, where, fix, format string, a ...any) {
 		rep.Issues.add(Issue{Severity: Warning, Where: where, Message: fmt.Sprintf(format, a...), Fix: fix, File: file, Line: line})
@@ -296,10 +324,10 @@ func (r *Report) addCircuit(file, motor string, n *netlist) {
 	for _, p := range n.parts {
 		for i, a := range p.nodes {
 			uses[a] = append(uses[a], p.ref)
-			for _, b := range p.nodes[i+1:] {
-				if p.kind != "C" && p.kind != "I" {
-					links[a], links[b] = append(links[a], b), append(links[b], a)
-				}
+			// Nodes that direct current can pass between, as a chain.
+			if k := dcPins(p.kind, len(p.nodes)); i > 0 && i < k {
+				b := p.nodes[i-1]
+				links[a], links[b] = append(links[a], b), append(links[b], a)
 			}
 		}
 		if p.problem != "" {
@@ -353,13 +381,20 @@ func (r *Report) addCircuit(file, motor string, n *netlist) {
 		warn(0, where, "", "the netlist has no source; the supply voltage comes from the experiment")
 	}
 	rep.Fixes = []string{"how its parts are connected", "the values written on its parts"}
-	rep.Missing = []string{
-		"the torque constant and back-EMF constant of the motor",
-		"rotor inertia, gearing and friction",
-		"how the windings heat and cool (thermal resistance and capacitance)",
-		"the mechanical load and how the motor is mounted",
-		"tolerances, and how values change with temperature or saturation",
-		"delays and resistance of a driver that is drawn as an ideal part",
+	for _, x := range []struct{ what, field string }{
+		{"the torque constant and back-EMF constant", "torque_constant"},
+		{"the gear ratio", "gear"},
+		{"the rotor inertia", "rotor_inertia"},
+		{"the friction of bearings and gears", "viscous_friction"},
+		{"how the windings heat and cool (thermal resistance and capacitance)", "thermal"},
+		{"tolerances, and how values change with temperature or saturation", ""},
+		{"delays and resistance of a driver that is drawn as an ideal part", ""},
+	} {
+		rep.Missing = append(rep.Missing, x.what)
+		if x.field == "" || !given(x.field) && !(x.field == "viscous_friction" && given("coulomb_friction")) {
+			rep.Open = append(rep.Open, x.what+" of motor "+motor)
+		}
 	}
+	rep.Missing = append(rep.Missing, "the mechanical load and how the motor is mounted")
 	r.Circuits = append(r.Circuits, rep)
 }

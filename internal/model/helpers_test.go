@@ -82,11 +82,12 @@ B = {m.body(i).name: {"mass": float(m.body_mass[i]), "pos": L(d.xpos[i]), "mat":
 J = {m.joint(i).name: {"damping": float(m.dof_damping[m.jnt_dofadr[i]]), "friction": float(m.dof_frictionloss[m.jnt_dofadr[i]]),
      "armature": float(m.dof_armature[m.jnt_dofadr[i]]), "range": L(m.jnt_range[i]), "limited": int(m.jnt_limited[i]), "type": int(m.jnt_type[i])} for i in range(m.njnt)}
 pairs = sorted({tuple(sorted((m.body(m.geom_bodyid[c.geom1]).name, m.body(m.geom_bodyid[c.geom2]).name))) for c in d.contact})
+sliding = {"|".join(sorted((m.body(m.geom_bodyid[c.geom1]).name, m.body(m.geom_bodyid[c.geom2]).name))): float(c.friction[0]) for c in d.contact}
 steps = 200
 for _ in range(steps):
     mujoco.mj_step(m, d)
 S = {m.site(i).name: L(m.site_pos[i]) for i in range(m.nsite)}
-print(json.dumps({"bodies": B, "joints": J, "sites": S, "pairs": pairs, "nv": m.nv, "gravity": L(m.opt.gravity), "dt": m.opt.timestep, "nkey": m.nkey, "nu": m.nu,
+print(json.dumps({"bodies": B, "joints": J, "sites": S, "pairs": pairs, "nv": m.nv, "gravity": L(m.opt.gravity), "dt": m.opt.timestep, "nkey": m.nkey, "sliding": sliding, "nu": m.nu,
   "finite": bool(np.isfinite(d.qpos).all()), "friction": {m.geom(i).name: float(m.geom_friction[i][0]) for i in range(m.ngeom)}}))
 `
 
@@ -110,12 +111,14 @@ type mjModel struct {
 	Sites    map[string]Vec
 	Friction map[string]float64
 	Pairs    [][2]string
-	NV       int `json:"nv"`
-	NU       int `json:"nu"`
-	NKey     int `json:"nkey"`
+	Sliding  map[string]float64 // friction of a contact, by its two bodies
+	NV       int                `json:"nv"`
+	NU       int                `json:"nu"`
+	NKey     int                `json:"nkey"`
 	Gravity  Vec
 	Dt       float64
 	Finite   bool
+	Mass     float64
 }
 
 // inMuJoCo loads a compiled model in the real engine from a folder with the
@@ -153,4 +156,12 @@ func inMuJoCo(t *testing.T, f fs, c *Compiled, q map[string]float64) mjModel {
 		t.Fatal(err)
 	}
 	return m
+}
+
+func replaceOnce(t *testing.T, s, old, new string) string {
+	t.Helper()
+	if strings.Count(s, old) != 1 {
+		t.Fatalf("%q is not there once", old)
+	}
+	return strings.Replace(s, old, new, 1)
 }

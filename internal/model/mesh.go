@@ -15,7 +15,13 @@ import (
 // errSeen marks a file whose problem has already been reported.
 var errSeen = errors.New("already reported")
 
-const maxMeshTriangles = 1_000_000
+// errUnreadable marks a file that is not there or not allowed.
+var errUnreadable = errors.New("cannot be read")
+
+const (
+	maxMeshTriangles = 1_000_000
+	maxMeshPoints    = 3 * maxMeshTriangles
+)
 
 // muJoCoFaces is the most faces MuJoCo accepts in an STL file.
 const muJoCoFaces = 200_000
@@ -25,6 +31,14 @@ type Mesh struct {
 	Points []Vec
 	Tris   [][3]int
 	Text   bool // an ASCII STL, which MuJoCo does not read
+	// Closed says that the surface encloses a volume, Flat that it lies in a
+	// plane.
+	Closed, Flat bool
+
+	lo, hi Vec // of the points that triangles use
+	volume float64
+	first  Vec
+	second Mat
 }
 
 // readMesh reads STL and OBJ. Other kinds are named, never half read.
@@ -178,6 +192,9 @@ func readOBJ(data []byte) (*Mesh, error) {
 				}
 				v[k] = x
 			}
+			if len(m.Points) >= maxMeshPoints {
+				return nil, fmt.Errorf("has more than %d vertices", maxMeshPoints)
+			}
 			m.Points = append(m.Points, v)
 		case "f":
 			if len(f) < 4 {
@@ -211,9 +228,25 @@ func readOBJ(data []byte) (*Mesh, error) {
 	return m, m.check()
 }
 
+// check looks at the whole surface once. A file may use one mesh many times,
+// so everything that takes time in proportion to its size is kept.
 func (m *Mesh) check() error {
 	if len(m.Tris) == 0 {
 		return errors.New("has no triangles")
+	}
+	m.lo, m.hi = m.Points[m.Tris[0][0]], m.Points[m.Tris[0][0]]
+	for _, t := range m.Tris {
+		for _, i := range t {
+			for k, v := range m.Points[i] {
+				m.lo[k], m.hi[k] = min(m.lo[k], v), max(m.hi[k], v)
+			}
+		}
+	}
+	if m.Flat = m.flat(); !m.Flat {
+		m.Closed = m.closed()
+	}
+	if m.Closed {
+		m.integrate()
 	}
 	return nil
 }
@@ -240,10 +273,7 @@ func (m *Mesh) closed() bool {
 // flat reports whether all points lie in one plane, which has no convex hull.
 func (m *Mesh) flat() bool {
 	o := m.Points[m.Tris[0][0]]
-	var size float64
-	for _, p := range m.Points {
-		size = max(size, norm(sub(p, o)))
-	}
+	size := norm(sub(m.hi, m.lo))
 	var n Vec
 	for _, t := range m.Tris {
 		c := cross(sub(m.Points[t[1]], m.Points[t[0]]), sub(m.Points[t[2]], m.Points[t[0]]))
@@ -251,10 +281,10 @@ func (m *Mesh) flat() bool {
 			n = c
 		}
 	}
-	n, ok := unit(n)
-	if !ok {
+	if norm(n) == 0 {
 		return true
 	}
+	n = scale(n, 1/norm(n))
 	for _, t := range m.Tris {
 		for _, i := range t {
 			if math.Abs(dot(sub(m.Points[i], o), n)) > 1e-9*size {
@@ -265,52 +295,71 @@ func (m *Mesh) flat() bool {
 	return true
 }
 
-// solid integrates a closed mesh at density 1, scaled.
+// integrate works out the volume and its first and second moments about the
+// first corner, all with the sign of the triangles' direction.
+func (m *Mesh) integrate() {
+	o := m.Points[m.Tris[0][0]]
+	for _, t := range m.Tris {
+		q := [3]Vec{sub(m.Points[t[0]], o), sub(m.Points[t[1]], o), sub(m.Points[t[2]], o)}
+		v := dot(q[0], cross(q[1], q[2])) / 6
+		m.volume += v
+		sum := add(add(q[0], q[1]), q[2])
+		m.first = add(m.first, scale(sum, v/4))
+		for a := range 3 {
+			for b := range 3 {
+				m.second[a][b] += v / 20 * (sum[a]*sum[b] + q[0][a]*q[0][b] + q[1][a]*q[1][b] + q[2][a]*q[2][b])
+			}
+		}
+	}
+}
+
+// reach is the largest distance of the scaled mesh's bounding box from its
+// origin, which no point exceeds.
+func (m *Mesh) reach(s Vec) float64 {
+	var v Vec
+	for k := range v {
+		v[k] = max(math.Abs(m.lo[k]), math.Abs(m.hi[k])) * math.Abs(s[k])
+	}
+	return norm(v)
+}
+
+// solid measures a closed mesh at density 1, scaled.
 func (m *Mesh) solid(s Vec) (solid, error) {
-	if !m.closed() {
+	if !m.Closed {
 		return solid{}, errors.New("its mesh is not closed, so it has no volume")
 	}
-	o := m.Points[m.Tris[0][0]]
-	at := func(i int) Vec {
-		p := sub(m.Points[i], o)
-		return Vec{p[0] * s[0], p[1] * s[1], p[2] * s[2]}
-	}
-	var vol float64
-	var first Vec
-	var second Mat
-	for _, t := range m.Tris {
-		q := [3]Vec{at(t[0]), at(t[1]), at(t[2])}
-		v := dot(q[0], cross(q[1], q[2])) / 6
-		vol += v
-		sum := add(add(q[0], q[1]), q[2])
-		first = add(first, scale(sum, v/4))
-		for a := range 3 {
-			for b := range 3 {
-				second[a][b] += v / 20 * (sum[a]*sum[b] + q[0][a]*q[0][b] + q[1][a]*q[1][b] + q[2][a]*q[2][b])
-			}
-		}
-	}
-	if vol < 0 { // triangles facing inwards, or a mirrored scale
-		vol, first = -vol, scale(first, -1)
-		for a := range 3 {
-			for b := range 3 {
-				second[a][b] = -second[a][b]
-			}
-		}
-	}
+	// Neither triangles that face inwards nor a mirrored scale make the volume
+	// negative.
+	det := math.Abs(s[0]*s[1]*s[2]) * sign(m.volume)
+	vol := m.volume * det
 	if !(vol > 0) {
 		return solid{}, errors.New("its mesh has no volume")
 	}
-	c := scale(first, 1/vol)
+	o := m.Points[m.Tris[0][0]]
+	var c, at Vec
+	for a := range 3 {
+		c[a] = m.first[a] * s[a] * det / vol
+		at[a] = o[a] * s[a]
+	}
 	var i Mat
 	for a := range 3 {
 		for b := range 3 {
-			i[a][b] = -(second[a][b] - vol*c[a]*c[b])
+			i[a][b] = -(m.second[a][b]*s[a]*s[b]*det - vol*c[a]*c[b])
 		}
 	}
 	tr := -(i[0][0] + i[1][1] + i[2][2])
 	for a := range 3 {
 		i[a][a] += tr
 	}
-	return solid{vol, add(c, Vec{o[0] * s[0], o[1] * s[1], o[2] * s[2]}), i}, nil
+	if math.IsNaN(tr+vol) || math.IsInf(tr+vol, 0) {
+		return solid{}, errors.New("its mesh is too large to measure")
+	}
+	return solid{vol, add(c, at), i}, nil
+}
+
+func sign(v float64) float64 {
+	if v < 0 {
+		return -1
+	}
+	return 1
 }

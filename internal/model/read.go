@@ -107,6 +107,11 @@ func (c *compiler) fail(where, fix, format string, a ...any) {
 	c.issues.add(Issue{Severity: Error, Where: where, Message: fmt.Sprintf(format, a...), Fix: fix, File: c.path})
 }
 
+// lacks is fail for a value that is needed and not there.
+func (c *compiler) lacks(where, fix, format string, a ...any) {
+	c.issues.add(Issue{Severity: Error, Where: where, Message: fmt.Sprintf(format, a...), Fix: fix, File: c.path, Missing: true})
+}
+
 func (c *compiler) warn(where, fix, format string, a ...any) {
 	c.issues.add(Issue{Severity: Warning, Where: where, Message: fmt.Sprintf(format, a...), Fix: fix, File: c.path})
 }
@@ -204,7 +209,7 @@ func (o *object) str(name string) string {
 func (o *object) need(name string) string {
 	s := o.str(name)
 	if s == "" && !o.broken(name) {
-		o.c.fail(o.at(name), "", "is required")
+		o.c.lacks(o.at(name), "", "is required")
 	}
 	return s
 }
@@ -277,6 +282,7 @@ func (o *object) qty(name string, accept ...string) *float64 {
 		o.c.fail(o.at(name), "", "%v", err)
 		return nil
 	}
+	o.c.given(o.at(name), accept[0], v, f)
 	return &f
 }
 
@@ -307,7 +313,7 @@ func (o *object) value(name string, sign int, accept ...string) float64 {
 // must is value for a required field.
 func (o *object) must(name, fix string, sign int, accept ...string) float64 {
 	if !o.has(name) {
-		o.c.fail(o.at(name), fix, "is required (%s)", orPlain(accept[0]))
+		o.c.lacks(o.at(name), fix, "is required (%s)", orPlain(accept[0]))
 		return 0
 	}
 	return o.value(name, sign, accept...)
@@ -351,6 +357,7 @@ func (o *object) vec(name string, count int, accept ...string) []float64 {
 		}
 		out[i] = f
 	}
+	o.c.given(o.at(name), accept[0], nil, out...)
 	return out
 }
 

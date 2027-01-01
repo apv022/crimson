@@ -3,21 +3,25 @@ package model
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 )
 
+// maxFrameDepth bounds a chain of frames that are defined by one another.
+const maxFrameDepth = 1000
+
 // sdfUnlimited is where SDF writers put a limit that means none.
 const sdfUnlimited = 1e15
 
 // sdfFrames resolves the named frames of an SDF model.
 type sdfFrames struct {
-	r       *Robot
-	of      map[string]sdfFrame
-	done    map[string]Pose
-	visited map[string]bool
+	r     *Robot
+	of    map[string]sdfFrame
+	done  map[string]Pose
+	depth int
 }
 
 type sdfFrame struct {
@@ -27,11 +31,14 @@ type sdfFrame struct {
 }
 
 func parseSDF(read Reader, file string, root *node) (*Robot, error) {
-	version, err := strconv.ParseFloat(root.attr("version"), 64)
-	if err != nil {
-		return nil, errors.New("the <sdf> element has no version")
+	// 1.10 comes after 1.9, so a version is two whole numbers.
+	major, minor, _ := strings.Cut(strings.TrimSpace(root.attr("version")), ".")
+	a, err := strconv.Atoi(major)
+	b, err2 := strconv.Atoi(minor)
+	if err != nil || err2 != nil {
+		return nil, errors.New("the <sdf> element has no version such as 1.9")
 	}
-	if version < 1.5 || version >= 2 {
+	if a != 1 || b < 5 || b > 12 {
 		return nil, fmt.Errorf("SDF %s is not supported (1.5 to 1.12); older files can be converted with: gz sdf -p file.sdf", clip(root.attr("version"), 20))
 	}
 	models := root.all("model")
@@ -59,11 +66,11 @@ func parseSDF(read Reader, file string, root *node) (*Robot, error) {
 		no := false
 		r.SelfCollide = &no // the default that SDF documents
 	}
-	frames := &sdfFrames{r: r, of: map[string]sdfFrame{}, done: map[string]Pose{}, visited: map[string]bool{}}
+	frames := &sdfFrames{r: r, of: map[string]sdfFrame{}, done: map[string]Pose{}}
 	frames.done["__model__"] = Pose{Quat: identity}
 	frames.done[""] = Pose{Quat: identity}
 	links := map[string]*Body{}
-	nodes := map[string]*node{}
+	left := map[*node]bool{} // left out, with an error
 	for _, n := range mn.Children {
 		name := n.attr("name")
 		switch n.Name {
@@ -72,10 +79,12 @@ func parseSDF(read Reader, file string, root *node) (*Robot, error) {
 				return nil, err
 			}
 			if _, dup := frames.of[name]; dup {
-				return nil, fmt.Errorf("line %d: the name %q is used twice", n.Line, name)
+				r.note(Error, n, n.Name+" "+name, "links, joints and frames of a model share one set of names", "the name %q is used twice; this <%s> was left out", clip(name, 60), n.Name)
+				left[n] = true
+				continue
 			}
 			if name == "world" || strings.HasPrefix(name, "__") {
-				return nil, fmt.Errorf("line %d: the name %q is reserved", n.Line, name)
+				return nil, fmt.Errorf("line %d: the name %q is reserved", n.Line, clip(name, 60))
 			}
 			f := sdfFrame{node: n, name: name}
 			switch n.Name {
@@ -95,41 +104,49 @@ func parseSDF(read Reader, file string, root *node) (*Robot, error) {
 		}
 	}
 	for _, n := range mn.all("link") {
+		if left[n] {
+			continue
+		}
 		if len(r.Bodies) >= maxBodies {
 			return nil, fmt.Errorf("more than %d links", maxBodies)
 		}
-		b := &Body{Name: n.attr("name"), Parent: -1, Line: n.Line}
-		links[b.Name], nodes[b.Name] = b, n
+		b := &Body{Name: n.attr("name"), Parent: -1, node: n}
+		links[b.Name] = b
 		r.Bodies = append(r.Bodies, b)
 		r.sdfLink(read, b, n)
 	}
 	parent := map[string]string{}
-	type hinge struct {
-		n     *node
-		child string
-	}
-	byChild := map[string]hinge{}
+	byChild := map[string]*node{} // the joint above each link
 	for _, n := range mn.all("joint") {
+		if left[n] {
+			continue
+		}
 		name, from, to := n.attr("name"), text(n, "parent"), text(n, "child")
-		if to == "world" {
-			return nil, fmt.Errorf("line %d: joint %q has the world as its child; swap parent and child", n.Line, name)
+		why, fix := "", ""
+		switch old := byChild[to]; {
+		case to == "world":
+			why, fix = "has the world as its child", "swap parent and child"
+		case links[to] == nil || from != "world" && links[from] == nil:
+			why = fmt.Sprintf("connects %q to %q, and both must be links of this model, or the parent the world", clip(from, 60), clip(to, 60))
+		case from == to:
+			why = "connects a link to itself"
+		case old != nil:
+			why = fmt.Sprintf("its child %q already hangs on the joint %q, and closed loops are not supported", to, old.attr("name"))
 		}
-		if links[to] == nil || from != "world" && links[from] == nil {
-			return nil, fmt.Errorf("line %d: joint %q connects %q to %q; both must be links of this model, or the parent the world", n.Line, name, from, to)
+		if why != "" {
+			r.note(Error, n, "joint "+name, fix, "%s; this joint was left out", why)
+			if _, ok := frames.of[to]; !ok { // its frame hangs on nothing
+				delete(frames.of, name)
+			}
+			continue
 		}
-		if old, dup := byChild[to]; dup {
-			return nil, fmt.Errorf("line %d: link %q hangs on two joints, %q and %q; closed loops are not supported", n.Line, to, old.n.attr("name"), name)
-		}
-		if from == to {
-			return nil, fmt.Errorf("line %d: joint %q connects a link to itself", n.Line, name)
-		}
-		byChild[to] = hinge{n, to}
+		byChild[to] = n
 		if from != "world" {
 			parent[to] = from
 		}
 	}
 	poses := map[string]Pose{}
-	for name := range frames.of {
+	for _, name := range slices.Sorted(maps.Keys(frames.of)) {
 		p, err := frames.pose(name)
 		if err != nil {
 			return nil, err
@@ -142,10 +159,10 @@ func parseSDF(read Reader, file string, root *node) (*Robot, error) {
 			b.Pose = poses[p].Inv().Mul(b.Pose)
 		}
 		if h, ok := byChild[b.Name]; ok {
-			j := r.sdfJoint(h.n, frames, poses, b.Name)
+			j := r.sdfJoint(h, frames, poses, b.Name)
 			if j != nil {
 				b.Joints = []*Joint{j}
-			} else if text(h.n, "parent") == "world" {
+			} else if text(h, "parent") == "world" {
 				b.Welded = true
 			}
 		}
@@ -160,7 +177,7 @@ func parseSDF(read Reader, file string, root *node) (*Robot, error) {
 	return r, nil
 }
 
-func truth(s string) bool { s = strings.TrimSpace(s); return s == "true" || s == "1" }
+func truth(s string) bool { s = strings.ToLower(strings.TrimSpace(s)); return s == "true" || s == "1" }
 
 func text(n *node, name string) string {
 	if c := n.child(name); c != nil {
@@ -178,10 +195,10 @@ func (f *sdfFrames) pose(name string) (Pose, error) {
 	if !ok {
 		return Pose{}, fmt.Errorf("there is no frame %q", clip(name, 60))
 	}
-	if f.visited[name] {
-		return Pose{}, fmt.Errorf("the frame %q is defined relative to itself", name)
+	if f.depth++; f.depth > maxFrameDepth {
+		return Pose{}, fmt.Errorf("the frame %q is defined relative to itself, or through more than %d others", clip(name, 60), maxFrameDepth)
 	}
-	f.visited[name] = true
+	defer func() { f.depth-- }()
 	base := x.base
 	pn := x.node.child("pose")
 	if v, ok := pn.get("relative_to"); ok && v != "" {
@@ -200,6 +217,9 @@ func (r *Robot) sdfPose(n *node, where string) Pose {
 	p := Pose{Quat: identity}
 	if n == nil || strings.TrimSpace(n.Text) == "" {
 		return p
+	}
+	if v := n.attr("frame"); v != "" {
+		r.note(Error, n, where, "save the model as SDF 1.7 or newer (gz sdf -p), which writes relative_to", "a pose with the old attribute frame=%q is not supported", clip(v, 60))
 	}
 	quat := n.attr("rotation_format") == "quat_xyzw"
 	count := 6
@@ -222,6 +242,8 @@ func (r *Robot) sdfPose(n *node, where string) Pose {
 	f := 1.0
 	if truth(n.attr("degrees")) {
 		f = math.Pi / 180
+	} else {
+		r.turns(n, where, "<pose>", n.Text)
 	}
 	p.Quat = fromRPY(v[3]*f, v[4]*f, v[5]*f)
 	return p
@@ -340,7 +362,7 @@ func (r *Robot) sdfInertial(b *Body, n, link *node, where string) {
 		return
 	}
 	if b.Mass == nil {
-		r.note(Error, n, where, "add <mass> in kg", "its <inertial> has no mass; SDF would read 1 kg")
+		r.lacks(Error, n, where, "add <mass> in kg", "its <inertial> has no mass; SDF would read 1 kg")
 		return
 	}
 	b.massless = *b.Mass == 0
@@ -359,7 +381,7 @@ func (r *Robot) sdfInertial(b *Body, n, link *node, where string) {
 		}
 	}
 	if len(missing) > 0 {
-		r.note(Error, i, where, "give all of ixx, iyy and izz", "its inertia lacks %s; SDF would read 1 kg*m^2", strings.Join(missing, ", "))
+		r.lacks(Error, i, where, "give all of ixx, iyy and izz", "its inertia lacks %s; SDF would read 1 kg*m^2", strings.Join(missing, ", "))
 		return
 	}
 	m := Mat{{v[0], v[3], v[4]}, {v[3], v[1], v[5]}, {v[4], v[5], v[2]}}
@@ -394,7 +416,7 @@ func (r *Robot) autoInertial(b *Body, n, link *node, where string) {
 		}
 		if d == nil {
 			if total == nil {
-				r.note(Error, n, where, "add <density>, or use a <mass> and <inertia>", "its mass would come from SDF's default density of 1000 kg/m^3")
+				r.lacks(Error, n, where, "add <density>, or use a <mass> and <inertia>", "its mass would come from SDF's default density of 1000 kg/m^3")
 				return
 			}
 			one := 1.0
@@ -504,7 +526,7 @@ func (r *Robot) sdfGeom(read Reader, v *node, where string) *Geom {
 func (r *Robot) sdfJoint(n *node, frames *sdfFrames, poses map[string]Pose, child string) *Joint {
 	name := n.attr("name")
 	where := "joint " + name
-	j := &Joint{Name: name, Line: n.Line, Axis: Vec{0, 0, 1}}
+	j := &Joint{Name: name, node: n, Axis: Vec{0, 0, 1}}
 	for _, c := range n.Children {
 		if !slices.Contains([]string{"parent", "child", "pose", "axis", "physics"}, c.Name) {
 			r.extension(c, where)
@@ -531,12 +553,12 @@ func (r *Robot) sdfJoint(n *node, frames *sdfFrames, poses map[string]Pose, chil
 	}
 	a := n.child("axis")
 	if a == nil {
-		r.note(Error, n, where, "add <axis><xyz>", "has no axis")
+		r.lacks(Error, n, where, "add <axis><xyz>", "has no axis")
 		return j
 	}
 	x := a.child("xyz")
 	if x == nil {
-		r.note(Error, a, where, "add <xyz>", "its axis has no direction; SDF would read z")
+		r.lacks(Error, a, where, "add <xyz>", "its axis has no direction; SDF would read z")
 		return j
 	}
 	v, ok := r.numbers(x, where, "<xyz>", x.Text, true, 3, nil)
@@ -573,6 +595,24 @@ func (r *Robot) sdfJoint(n *node, frames *sdfFrames, poses map[string]Pose, chil
 				*x.dst = v
 			}
 		}
+	}
+	for _, c := range a.Children {
+		if !slices.Contains([]string{"xyz", "use_parent_model_frame", "limit", "dynamics", "mimic"}, c.Name) {
+			r.extension(c, where)
+		}
+	}
+	if m := a.child("mimic"); m != nil {
+		k := &Mimic{Joint: m.attr("joint"), Multiplier: 1}
+		if v := r.value(m, where, "multiplier"); v != nil {
+			k.Multiplier = *v
+		}
+		if v := r.value(m, where, "offset"); v != nil {
+			k.Offset = *v
+		}
+		if v := r.value(m, where, "reference"); v != nil { // q = multiplier (leader - reference) + offset
+			k.Offset -= k.Multiplier * *v
+		}
+		j.Mimic = k
 	}
 	if d := a.child("dynamics"); d != nil {
 		j.Damping, j.Friction = r.value(d, where, "damping"), r.value(d, where, "friction")

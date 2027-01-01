@@ -19,13 +19,14 @@ func (c *compiler) actuators(list []*object) {
 				if j.Effort != nil && *j.Effort > 0 && a.Limit > *j.Effort*(1+1e-9) {
 					c.warn(o.at("limit"), "", "%s is above the joint's effort limit %s", num(a.Limit), num(*j.Effort))
 				}
-				c.assume("Actuator %q is an ideal torque source with a limit.", a.Name)
+				c.assume(byCrimson, "Actuator %q is an ideal torque source with a limit.", a.Name)
 			} else {
 				o.has("limit")
 			}
 		case "rotor":
 			c.rotor(o, &a)
 		case "":
+			continue
 		default:
 			c.fail(o.at("type"), "", "%q is not one of dc-motor, torque, rotor", clip(a.Type, 40))
 			continue
@@ -56,17 +57,17 @@ func (c *compiler) motor(o *object, a *Actuator) {
 	}
 	ideal := func(field, says string) {
 		if !o.has(field) {
-			c.assume("Motor %q: no %s given; %s.", a.Name, field, says)
+			c.assume(byCrimson, "Motor %q: no %s given; %s.", a.Name, field, says)
 		}
 	}
 	a.Gear = o.must("gear", "use 1 for direct drive", positive, gearUnits...)
 	a.Voltage = o.must("voltage", "", positive, "V")
-	a.TorqueConstant = o.must("torque_constant", "it is on the motor's data sheet; no netlist contains it", positive, "N*m/A", "V*s/rad")
+	a.TorqueConstant = o.must("torque_constant", "it is on the motor's data sheet; a schematic never contains it", positive, "N*m/A", "V*s/rad")
 	hasR, hasL := o.has("resistance"), o.has("inductance")
 	a.Resistance = o.value("resistance", positive, "ohm")
 	a.Inductance = o.value("inductance", notNegative, "H")
 	if k := o.sub("circuit"); k != nil {
-		r, l := c.circuit(k, a.Name)
+		r, l := c.circuit(k, o, a.Name)
 		merge := func(field string, given bool, own *float64, from *float64) {
 			if from == nil {
 				return
@@ -79,13 +80,13 @@ func (c *compiler) motor(o *object, a *Actuator) {
 		merge("resistance", hasR, &a.Resistance, r)
 		merge("inductance", hasL, &a.Inductance, l)
 		hasR, hasL = hasR || r != nil || k.has("resistor"), hasL || l != nil || k.has("inductor")
-		c.assume("Motor %q takes only the winding resistance and inductance from its circuit; the rest of that circuit is not part of the motion simulation.", a.Name)
+		c.assume(byCrimson, "Motor %q takes only the winding resistance and inductance from its circuit; the rest of that circuit is not part of the motion simulation.", a.Name)
 	}
 	if !hasR {
-		c.fail(o.at("resistance"), "give it, or name the resistor of a circuit", "is required (ohm)")
+		c.lacks(o.at("resistance"), "give it, or name the resistor of a circuit", "is required (ohm)")
 	}
 	if !hasL {
-		c.assume("Motor %q: no inductance given; the current follows the voltage at once.", a.Name)
+		c.assume(byCrimson, "Motor %q: no inductance given; the current follows the voltage at once.", a.Name)
 	}
 	a.Efficiency = 1
 	if o.has("efficiency") {
@@ -108,7 +109,7 @@ func (c *compiler) motor(o *object, a *Actuator) {
 		h.Capacitance = t.must("capacitance", "", positive, "J/K")
 		h.Ambient = t.must("ambient", "", anySign, "degC")
 		if h.CopperTempco = t.value("copper_tempco", notNegative, "1/K"); !t.has("copper_tempco") {
-			c.assume("Motor %q: the winding resistance does not change with temperature (no copper_tempco).", a.Name)
+			c.assume(byCrimson, "Motor %q: the winding resistance does not change with temperature (no copper_tempco).", a.Name)
 		}
 		if t.has("max") {
 			if h.Max = t.value("max", anySign, "degC"); h.Max <= h.Ambient {
@@ -118,17 +119,18 @@ func (c *compiler) motor(o *object, a *Actuator) {
 		if t.has("reference") {
 			h.ReferenceTemp = t.value("reference", anySign, "degC")
 		} else {
-			c.assume("Motor %q: its resistance is taken as the value at 20 degC.", a.Name)
+			c.assume(byCrimson, "Motor %q: its resistance is taken as the value at 20 degC.", a.Name)
 		}
-		for name, v := range map[string]float64{"ambient": h.Ambient, "reference": h.ReferenceTemp} {
-			if v < -273.15 {
-				c.fail(t.at(name), "", "is below absolute zero")
-			}
+		if h.Ambient < -273.15 {
+			c.fail(t.at("ambient"), "", "is below absolute zero")
+		}
+		if h.ReferenceTemp < -273.15 {
+			c.fail(t.at("reference"), "", "is below absolute zero")
 		}
 		t.done()
 		a.Thermal = h
 	} else {
-		c.assume("Motor %q: heating is not modelled (no thermal data).", a.Name)
+		c.assume(byCrimson, "Motor %q: heating is not modelled (no thermal data).", a.Name)
 	}
 	if j == nil {
 		return
@@ -162,11 +164,11 @@ func (c *compiler) rotor(o *object, a *Actuator) {
 	b := c.bodyRef(o)
 	pos, axis := o.vec("pos", 3, "m"), o.vec("axis", 3, "")
 	if pos == nil && !o.has("pos") {
-		c.fail(o.at("pos"), "", "is required, in the body's frame")
+		c.lacks(o.at("pos"), "", "is required, in the body's frame")
 	}
 	if axis == nil {
 		if !o.has("axis") {
-			c.fail(o.at("axis"), "[0, 0, 1] thrusts along the body's z", "is required")
+			c.lacks(o.at("axis"), "[0, 0, 1] thrusts along the body's z", "is required")
 		}
 		axis = []float64{0, 0, 1}
 	}
@@ -186,9 +188,9 @@ func (c *compiler) rotor(o *object, a *Actuator) {
 	a.MaxSpeed = o.must("max_speed", "", positive, "rad/s")
 	a.TimeConstant = o.value("time_constant", notNegative, "s")
 	if !o.has("time_constant") {
-		c.assume("Rotor %q: no time_constant given; the speed follows the command at once.", a.Name)
+		c.assume(byCrimson, "Rotor %q: no time_constant given; the speed follows the command at once.", a.Name)
 	}
-	c.assume("Rotor thrust and torque go with the square of the speed (static thrust): no effect of the flight speed, the ground or other rotors.")
+	c.assume(byCrimson, "Rotor thrust and torque go with the square of the speed (static thrust): no effect of the flight speed, the ground or other rotors.")
 	if b == nil {
 		return
 	}
@@ -286,7 +288,7 @@ func (c *compiler) sensors(list []*object) {
 		}
 		o.done()
 		if ideal {
-			c.assume("Sensor %q is an ideal sensor: no noise or resolution is given.", s.Name)
+			c.assume(byCrimson, "Sensor %q is an ideal sensor: no noise or resolution is given.", s.Name)
 		}
 		if placed && s.Body != "" {
 			c.sites = append(c.sites, site{"sensor:" + s.Name, s.Body, pose})
@@ -296,7 +298,7 @@ func (c *compiler) sensors(list []*object) {
 }
 
 // circuit reads the winding values from the named parts of a netlist.
-func (c *compiler) circuit(o *object, motor string) (r, l *float64) {
+func (c *compiler) circuit(o, m *object, motor string) (r, l *float64) {
 	file, rn, ln := o.need("file"), o.str("resistor"), o.str("inductor")
 	o.done()
 	if file == "" {
@@ -315,14 +317,14 @@ func (c *compiler) circuit(o *object, motor string) (r, l *float64) {
 		c.fail(o.at("file"), "", "%s: %v", f, err)
 		return nil, nil
 	}
-	c.rep.addCircuit(f, motor, n)
+	c.rep.addCircuit(f, motor, n, func(field string) bool { _, ok := m.m[field]; return ok })
 	pick := func(field, ref, kind, what string) *float64 {
 		if ref == "" {
 			return nil
 		}
 		p := n.part(ref)
 		if p == nil {
-			c.fail(o.at(field), "", "%s has no part %q%s", f, clip(ref, 40), c.near(ref, n.refs(kind)))
+			c.fail(o.at(field), "", "%s has no part %q%s", f, clip(ref, 40), among(n.refs(kind)))
 			return nil
 		}
 		if p.kind != kind {

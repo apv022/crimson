@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"path"
@@ -18,7 +19,19 @@ func Inspect(read Reader, file string) (*Robot, error) {
 	}
 	r.checkInertials()
 	r.checkJoints()
+	r.checkMeshes()
 	return r, nil
+}
+
+// checkMeshes says which meshes cannot give a volume. It matters to whoever
+// wants a mass from them, not to a simulation.
+func (r *Robot) checkMeshes() {
+	for _, file := range r.Files {
+		if m := r.meshes[file]; m != nil && !m.Closed {
+			r.Issues.add(Issue{Severity: Warning, Where: "mesh " + file, File: file, Message: "is not closed (its triangles do not enclose a volume), so no volume, mass or inertia can be worked out from it",
+				Fix: "export the part as one watertight solid"})
+		}
+	}
 }
 
 // load parses by file type without the physical checks.
@@ -41,7 +54,8 @@ func parseModel(read Reader, file string, data []byte) (*Robot, error) {
 	if strings.HasSuffix(strings.ToLower(file), ".xacro") {
 		return nil, errXacro
 	}
-	root, err := parseXML(data)
+	count := 0
+	root, err := parseXML(file, data, &count)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +77,7 @@ func parseModel(read Reader, file string, data []byte) (*Robot, error) {
 	case "sdf":
 		return parseSDF(read, file, root)
 	case "mujoco":
-		return parseMJCF(read, file, root)
+		return parseMJCF(read, file, root, &count)
 	case "mujocoinclude":
 		return nil, fmt.Errorf("this file is a part that another MJCF file includes; open that one")
 	}
@@ -126,16 +140,37 @@ func (r *Robot) origin(parent *node, where string) Pose {
 	if v, ok := r.attrNums(o, where, "rpy", 3, []float64{0, 0, 0}); ok {
 		p.Quat = fromRPY(v[0], v[1], v[2])
 	}
+	if v, ok := o.get("rpy"); ok {
+		r.turns(o, where, "rpy", v)
+	}
 	if _, ok := o.get("quat_xyzw"); ok {
 		r.note(Error, o, where, "use rpy", "the quat_xyzw attribute is not supported")
 	}
 	return p
 }
 
-// unsupported lists children that the reader does not use.
+// turns warns about angles of more than a full turn, which are degrees where
+// the format wants radians.
+func (r *Robot) turns(n *node, where, name, text string) {
+	v, _ := parseFloats(text)
+	for _, a := range v[max(0, len(v)-3):] {
+		if math.Abs(a) > 2*math.Pi+0.01 {
+			r.note(Warning, n, where, "angles are in rad", "the angle %s in %s is more than a full turn; it looks like degrees", num(a), name)
+			return
+		}
+	}
+}
+
+// skip lists children that the reader does not use, and those given twice of
+// which it uses the first.
 func (r *Robot) skip(n *node, where string, known ...string) {
+	seen := map[string]bool{}
 	for _, c := range n.Children {
 		if slices.Contains(known, c.Name) {
+			if seen[c.Name] && c.Name != "visual" && c.Name != "collision" {
+				r.note(Warning, c, where, "keep one", "<%s> is given twice; the first one is used", c.Name)
+			}
+			seen[c.Name] = true
 			continue
 		}
 		r.note(Warning, c, where, "", "<%s> is not supported and was not used", c.Name)
@@ -159,12 +194,13 @@ func parseURDF(read Reader, file string, root *node) (*Robot, error) {
 			return nil, err
 		}
 		if links[name] != nil {
-			return nil, fmt.Errorf("line %d: two links are called %q", n.Line, name)
+			r.note(Error, n, "body "+name, "give every link its own name", "two links are called %q; the second one was left out", name)
+			continue
 		}
 		if len(links) >= maxBodies {
 			return nil, fmt.Errorf("more than %d links", maxBodies)
 		}
-		b := &Body{Name: name, Parent: -1, Pose: Pose{Quat: identity}, Line: n.Line}
+		b := &Body{Name: name, Parent: -1, Pose: Pose{Quat: identity}, node: n}
 		links[name] = b
 		r.Bodies = append(r.Bodies, b)
 		where := "body " + name
@@ -181,7 +217,7 @@ func parseURDF(read Reader, file string, root *node) (*Robot, error) {
 			if g == nil {
 				continue
 			}
-			g.Pose, g.Role = r.origin(v, where), v.Name
+			g.Pose, g.Role, g.Name, g.node = r.origin(v, where), v.Name, v.attr("name"), v
 			if m := v.child("material"); m != nil {
 				if c := m.child("color"); c != nil {
 					if rgba, ok := r.attrNums(c, where, "rgba", 4, nil); ok {
@@ -199,28 +235,36 @@ func parseURDF(read Reader, file string, root *node) (*Robot, error) {
 	}
 	parent := map[string]string{}
 	joints := map[string]bool{}
+	broken := false // a joint was left out, so links may hang loose
 	for _, n := range root.all("joint") {
 		name := n.attr("name")
 		if err := nameOK("joint", name, n); err != nil {
 			return nil, err
 		}
-		if joints[name] {
-			return nil, fmt.Errorf("line %d: two joints are called %q", n.Line, name)
+		where := "joint " + name
+		from, to := n.child("parent").attr("link"), n.child("child").attr("link")
+		p, hangs := parent[to]
+		why, fix := "", ""
+		switch {
+		case joints[name]:
+			why, fix = fmt.Sprintf("two joints are called %q", name), "give every joint its own name"
+		case links[from] == nil || links[to] == nil:
+			why = fmt.Sprintf("connects %q to %q, and both must be links of this file", clip(from, 60), clip(to, 60))
+		case from == to:
+			why = "connects a link to itself"
+		case hangs:
+			why = fmt.Sprintf("its child %q already hangs on %q, and URDF cannot describe closed loops", to, p)
+		case to == worldLink:
+			why, fix = "moves the link called world, which by convention is the world itself", "swap parent and child"
+		}
+		if why != "" {
+			r.note(Error, n, where, fix, "%s; this joint was left out", why)
+			broken = true
+			continue
 		}
 		joints[name] = true
-		from, to := n.child("parent").attr("link"), n.child("child").attr("link")
-		if links[from] == nil || links[to] == nil {
-			return nil, fmt.Errorf("line %d: joint %q connects %q to %q, and both must be links of this file", n.Line, name, from, to)
-		}
-		if p, ok := parent[to]; ok {
-			return nil, fmt.Errorf("line %d: link %q hangs on both %q and %q; closed loops cannot be written in URDF", n.Line, to, p, from)
-		}
-		if from == to {
-			return nil, fmt.Errorf("line %d: joint %q connects a link to itself", n.Line, name)
-		}
 		parent[to] = from
 		b := links[to]
-		where := "joint " + name
 		b.Pose = r.origin(n, where)
 		if j := r.urdfJoint(n, name, where); j != nil {
 			b.Joints = []*Joint{j}
@@ -242,20 +286,18 @@ func parseURDF(read Reader, file string, root *node) (*Robot, error) {
 	if err := r.tree(parent); err != nil {
 		return nil, err
 	}
-	roots := 0
+	var roots []string
 	for _, b := range r.Bodies {
 		if b.Parent < 0 {
-			roots++
+			roots = append(roots, b.Name)
+		}
+		if b.Name == worldLink && b.Parent < 0 {
+			b.Welded = true
+			r.note(Note, b.node, "body "+b.Name, "", "a root link called world is the world itself, so what hangs on it is fixed there")
 		}
 	}
-	if roots != 1 && len(r.Bodies) > 0 {
-		var names []string
-		for _, b := range r.Bodies {
-			if b.Parent < 0 {
-				names = append(names, b.Name)
-			}
-		}
-		return nil, fmt.Errorf("a URDF has one root link, this one has %d: %s", roots, clip(strings.Join(names, ", "), 200))
+	if len(roots) > 1 && !broken {
+		r.note(Error, root, "model", "connect them with joints", "a URDF has one root link, this one has %d: %s", len(roots), clip(strings.Join(roots, ", "), 200))
 	}
 	return r, nil
 }
@@ -277,9 +319,7 @@ func (r *Robot) urdfInertial(b *Body, n *node, where string) {
 		b.Mass = r.scalar(m, where, "value")
 		b.massless = b.Mass != nil && *b.Mass == 0
 	}
-	if b.Mass == nil {
-		r.note(Error, n, where, "add <mass value=\"...\"/> in kg", "its <inertial> has no mass")
-	} else {
+	if b.Mass != nil { // checkInertials reports a missing one
 		b.Info.MassSource = "declared in " + r.File
 	}
 	i := n.child("inertia")
@@ -297,7 +337,7 @@ func (r *Robot) urdfInertial(b *Body, n *node, where string) {
 		v[k] = *x
 	}
 	if slices.ContainsFunc(missing, func(s string) bool { return s[1] == s[2] }) {
-		r.note(Error, i, where, "give all of ixx, iyy and izz", "its inertia lacks %s", strings.Join(missing, ", "))
+		r.lacks(Error, i, where, "give all of ixx, iyy and izz", "its inertia lacks %s", strings.Join(missing, ", "))
 		return
 	}
 	if len(missing) > 0 {
@@ -384,7 +424,7 @@ func (r *Robot) loadMesh(read Reader, g *Geom, n *node, role, where, name string
 		r.note(Error, n, where, "", "the scale of the mesh %s has a zero", clip(name, 120))
 		return false
 	}
-	file, err := r.find(read, name)
+	file, err := r.lookup(read, name)
 	if err != nil {
 		r.note(Error, n, where, "copy the file into the project next to the model", "%s mesh: %v", role, err)
 		return false
@@ -396,11 +436,11 @@ func (r *Robot) loadMesh(read Reader, g *Geom, n *node, role, where, name string
 		sev, fix := Error, "collisions need a closed STL or OBJ, or a box, sphere, cylinder or capsule"
 		if role == "visual" {
 			sev, fix = Warning, "it is only drawn, so the simulation runs without it; export it as STL or OBJ to see it"
-			if !readable(read, file) {
+			if errors.Is(err, errUnreadable) {
 				sev, fix = Error, "copy the file into the project next to the model"
 			}
 		}
-		if err != errSeen {
+		if err != errSeen { // once for each file
 			r.note(sev, n, where, fix, "%v", err)
 		}
 		return false
@@ -410,15 +450,11 @@ func (r *Robot) loadMesh(read Reader, g *Geom, n *node, role, where, name string
 		r.note(Error, n, where, "simplify the mesh", "%s has %d triangles; MuJoCo reads at most %d", file, len(m.Tris), muJoCoFaces)
 		return false
 	}
-	if role == "collision" && m.flat() {
+	if role == "collision" && m.Flat {
 		r.note(Error, n, where, "use a thin box", "the collision mesh %s is flat", file)
 		return false
 	}
-	far := 0.0
-	for _, p := range m.Points {
-		far = max(far, norm(Vec{p[0] * g.Scale[0], p[1] * g.Scale[1], p[2] * g.Scale[2]}))
-	}
-	if far > 50 {
+	if far := m.reach(g.Scale); far > 50 {
 		r.note(Warning, n, where, "STL has no units; for a file in millimetres use scale=\"0.001 0.001 0.001\"", "the mesh %s reaches %.4g m from its origin", file, far)
 	}
 	return true
@@ -427,6 +463,21 @@ func (r *Robot) loadMesh(read Reader, g *Geom, n *node, role, where, name string
 func readable(read Reader, file string) bool {
 	_, err := read(file)
 	return err == nil
+}
+
+// lookup is find, once for each name.
+func (r *Robot) lookup(read Reader, name string) (string, error) {
+	if f, ok := r.found[name]; ok {
+		return f, nil
+	}
+	f, err := r.find(read, name)
+	if err == nil {
+		if r.found == nil {
+			r.found = map[string]string{}
+		}
+		r.found[name] = f
+	}
+	return f, err
 }
 
 // find turns a mesh reference into a project path. package:// and model://
@@ -470,7 +521,7 @@ func (r *Robot) find(read Reader, name string) (string, error) {
 func (r *Robot) urdfJoint(n *node, name, where string) *Joint {
 	r.skip(n, where, "origin", "parent", "child", "axis", "limit", "dynamics", "mimic", "calibration", "safety_controller")
 	typ := n.attr("type")
-	j := &Joint{Name: name, Line: n.Line, Axis: Vec{1, 0, 0}}
+	j := &Joint{Name: name, node: n, Axis: Vec{1, 0, 0}}
 	switch typ {
 	case "fixed":
 		return nil
@@ -498,17 +549,18 @@ func (r *Robot) urdfJoint(n *node, name, where string) *Joint {
 				r.note(Error, l, where, "give lower and upper, or use a continuous joint", "its <limit> has no lower and upper; URDF would read both as 0")
 			} else {
 				var v [2]float64
-				if lo != nil {
-					v[0] = *lo
-				}
-				if hi != nil {
-					v[1] = *hi
+				for k, x := range []*float64{lo, hi} {
+					if x != nil {
+						v[k] = *x
+						continue
+					}
+					r.note(Warning, l, where, "write it", "its <limit> has no %s, which URDF reads as 0", []string{"lower", "upper"}[k])
 				}
 				r.limits(j, l, where, v)
 			}
 		}
 	} else if typ != "continuous" {
-		r.note(Error, n, where, "add <limit lower upper effort velocity>, or use a continuous joint", "a %s joint needs limits", typ)
+		r.lacks(Error, n, where, "add <limit lower upper effort velocity>, or use a continuous joint", "a %s joint needs limits", typ)
 	}
 	if d := n.child("dynamics"); d != nil {
 		j.Damping, j.Friction = r.scalar(d, where, "damping"), r.scalar(d, where, "friction")
@@ -586,38 +638,54 @@ func (r *Robot) extension(c *node, where string) {
 // checkJoints flags missing joint properties. It runs after the experiment
 // has filled in what it declares.
 func (r *Robot) checkJoints() {
-	names := map[string]bool{}
+	lead := map[string]*Joint{}
 	for _, j := range r.Movable() {
-		names[j.Name] = true
+		lead[j.Name] = j
 	}
 	for _, j := range r.Movable() {
 		where := "joint " + j.Name
-		at := func(sev, fix, format string, a ...any) {
-			r.Issues.add(Issue{Severity: sev, Where: where, Message: fmt.Sprintf(format, a...), Fix: fix, File: r.File, Line: j.Line})
-		}
+		at := func(sev, fix, format string, a ...any) { r.note(sev, j.node, where, fix, format, a...) }
+		lacks := func(fix, format string, a ...any) { r.lacks(Warning, j.node, where, fix, format, a...) }
 		unit := map[string][2]string{"hinge": {"N*m", "rad/s"}, "slide": {"N", "m/s"}}[j.Type]
 		if r.Format != "mjcf" {
 			if j.Effort == nil || *j.Effort <= 0 {
-				at(Warning, "give <limit effort> in "+unit[0], "has no effort limit")
+				lacks("give <limit effort> in "+unit[0], "has no effort limit")
 			}
 			if j.Velocity == nil || *j.Velocity <= 0 {
-				at(Warning, "give <limit velocity> in "+unit[1], "has no velocity limit")
+				lacks("give <limit velocity> in "+unit[1], "has no velocity limit")
 			}
 		}
 		if j.Range == nil {
 			at(Note, "", "has no position limits")
 		}
 		if j.Damping == nil {
-			at(Warning, "give it in the model, as the actuator's viscous_friction, or under \"assume\"", "has no damping; the simulation uses 0")
+			lacks("give it in the model, as the actuator's viscous_friction, or under \"assume\"", "has no damping; the simulation uses 0")
 		}
 		if j.Friction == nil {
-			at(Warning, "give it in the model, as the actuator's coulomb_friction, or under \"assume\"", "has no friction; the simulation uses 0")
+			lacks("give it in the model, as the actuator's coulomb_friction, or under \"assume\"", "has no friction; the simulation uses 0")
 		}
-		if j.Mimic != nil && (!names[j.Mimic.Joint] || j.Mimic.Joint == j.Name) {
-			at(Error, "", "follows the joint %q, which is not a movable joint of the model", j.Mimic.Joint)
+		if j.Mimic != nil {
+			if l := lead[j.Mimic.Joint]; l == nil {
+				at(Error, "", "follows the joint %q, which is not a movable joint of the model", clip(j.Mimic.Joint, 60))
+			} else {
+				for n := 0; l != nil && l.Mimic != nil; n++ {
+					if l == j || n > len(lead) {
+						at(Error, "let one of them move freely", "follows itself, through %q", clip(j.Mimic.Joint, 60))
+						break
+					}
+					l = lead[l.Mimic.Joint]
+				}
+			}
 		}
-		if j.Range != nil && (math.Abs(j.Range[0]) > 20*math.Pi || math.Abs(j.Range[1]) > 20*math.Pi) && j.Type == "hinge" {
-			at(Warning, "limits are in rad", "its limits reach %.4g rad; they look like degrees", max(math.Abs(j.Range[0]), math.Abs(j.Range[1])))
+		if j.Range == nil || j.Type != "hinge" {
+			continue
+		}
+		far := max(math.Abs(j.Range[0]), math.Abs(j.Range[1]))
+		if far > 20*math.Pi {
+			at(Warning, "limits are in rad", "its limits reach %.4g rad; they look like degrees", far)
+		}
+		if r.mjcf != nil && !r.mjcf.radian && far < 2*math.Pi*math.Pi/180 {
+			at(Warning, `write the limits in degrees, or add <compiler angle="radian"/>`, "its limits reach only %.3g degrees; they look like rad, but MJCF reads degrees unless the compiler setting angle says otherwise", far*180/math.Pi)
 		}
 	}
 }

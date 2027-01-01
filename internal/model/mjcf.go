@@ -21,13 +21,30 @@ type mjcfModel struct {
 	inertia string
 	groups  [2]float64
 	// classes holds the resolved defaults: class, element, attribute.
-	classes map[string]map[string]map[string]string
+	classes map[string]*mjcfClass
 	meshes  map[string]*node
 	rgba    map[string][]float64
 	parts   map[*Body][]massPart
 	names   map[string]bool
 	assumed map[string]bool // bodies whose mass the experiment gives
 	added   map[*node]string
+	counter map[string]int // of generated names
+}
+
+// mjcfClass is one <default>. It starts from the values its parent had when
+// it was defined; a lookup goes up the chain.
+type mjcfClass struct {
+	parent *mjcfClass
+	attrs  map[string]map[string]string // element, attribute
+}
+
+func (c *mjcfClass) get(element, name string) (string, bool) {
+	for ; c != nil; c = c.parent {
+		if v, ok := c.attrs[element][name]; ok {
+			return v, true
+		}
+	}
+	return "", false
 }
 
 // massPart is what a geom adds to its body's mass.
@@ -39,7 +56,10 @@ type massPart struct {
 	excluded bool
 }
 
-const maxIncludes = 100
+const (
+	maxIncludes = 100
+	maxDefaults = 100 // times that a default class is reopened
+)
 
 // unsupportedMJCF are elements that make bodies or run code, so leaving them
 // to MuJoCo would hide them from every check.
@@ -52,14 +72,14 @@ var unsupportedMJCF = map[string]string{
 	"deformable": "soft bodies are not supported",
 }
 
-func parseMJCF(read Reader, file string, root *node) (*Robot, error) {
+func parseMJCF(read Reader, file string, root *node, count *int) (*Robot, error) {
 	r := &Robot{Name: root.attr("model"), Format: "mjcf", File: file}
 	m := &mjcfModel{r: r, root: root, dir: path.Dir(file), eulers: "xyz", auto: true, inertia: "auto", groups: [2]float64{0, 5},
-		classes: map[string]map[string]map[string]string{}, meshes: map[string]*node{}, rgba: map[string][]float64{},
-		parts: map[*Body][]massPart{}, names: map[string]bool{}, assumed: map[string]bool{}, added: map[*node]string{}}
+		classes: map[string]*mjcfClass{}, counter: map[string]int{}, meshes: map[string]*node{}, rgba: map[string][]float64{},
+		parts: map[*Body][]massPart{}, names: map[string]bool{"body world": true}, assumed: map[string]bool{}, added: map[*node]string{}}
 	r.mjcf = m
 	budget := maxXMLBytes
-	if err := m.include(read, root, map[string]bool{file: true}, &budget); err != nil {
+	if err := m.include(read, root, map[string]bool{file: true}, &budget, count); err != nil {
 		return nil, err
 	}
 	root.walk(func(n *node) {
@@ -77,7 +97,7 @@ func parseMJCF(read Reader, file string, root *node) (*Robot, error) {
 	m.assets(read)
 	m.sections()
 	for _, w := range root.all("worldbody") {
-		if err := m.children(read, w, nil, Pose{Quat: identity}, "main", 0); err != nil {
+		if err := m.children(read, w, nil, -1, Pose{Quat: identity}, "main"); err != nil {
 			return nil, err
 		}
 	}
@@ -86,12 +106,13 @@ func parseMJCF(read Reader, file string, root *node) (*Robot, error) {
 }
 
 // include replaces <include> by the content of the file it names. As in
-// MuJoCo the path is relative to the main file and a file is included once.
-func (m *mjcfModel) include(read Reader, n *node, seen map[string]bool, budget *int) error {
+// MuJoCo the path is relative to the main file, or else to the file that
+// includes it, and a file is included once.
+func (m *mjcfModel) include(read Reader, n *node, seen map[string]bool, budget, count *int) error {
 	var out []*node
 	for _, c := range n.Children {
 		if c.Name != "include" {
-			if err := m.include(read, c, seen, budget); err != nil {
+			if err := m.include(read, c, seen, budget, count); err != nil {
 				return err
 			}
 			out = append(out, c)
@@ -101,6 +122,9 @@ func (m *mjcfModel) include(read Reader, n *node, seen map[string]bool, budget *
 			return fmt.Errorf("line %d: an <include> must be empty", c.Line)
 		}
 		f, err := within(m.dir, c.attr("file"))
+		if err == nil && path.Dir(c.File) != m.dir && !readable(read, f) {
+			f, err = within(path.Dir(c.File), c.attr("file"))
+		}
 		if err != nil {
 			return fmt.Errorf("line %d: include: %w", c.Line, err)
 		}
@@ -117,7 +141,7 @@ func (m *mjcfModel) include(read Reader, n *node, seen map[string]bool, budget *
 		if *budget -= len(data); *budget < 0 {
 			return fmt.Errorf("the included files are larger than %d MB together", maxXMLBytes>>20)
 		}
-		sub, err := parseXML(data)
+		sub, err := parseXML(f, data, count)
 		if err != nil {
 			return fmt.Errorf("%s: %w", f, err)
 		}
@@ -125,7 +149,7 @@ func (m *mjcfModel) include(read Reader, n *node, seen map[string]bool, budget *
 			return fmt.Errorf("%s: an included file starts with <mujocoinclude>, not <%s>", f, clip(sub.Name, 40))
 		}
 		m.r.link(f)
-		if err := m.include(read, sub, seen, budget); err != nil {
+		if err := m.include(read, sub, seen, budget, count); err != nil {
 			return err
 		}
 		out = append(out, sub.Children...)
@@ -214,48 +238,53 @@ func (m *mjcfModel) compiler() error {
 	return bad
 }
 
-// defaults resolves the default classes. A class starts from its parent's
-// values; the outermost is called main.
+// defaults reads the default classes. The outermost is called main.
 func (m *mjcfModel) defaults() {
-	var read func(n *node, parent string, top bool)
-	read = func(n *node, parent string, top bool) {
+	reopened := 0
+	var read func(n *node, parent *mjcfClass, top bool)
+	read = func(n *node, parent *mjcfClass, top bool) {
 		name := n.attr("class")
-		if top && name == "" {
+		if top {
+			if name != "" && name != "main" {
+				m.r.note(Error, n, "default", "put it inside <default>", "the outermost default class cannot be called %q; MuJoCo refuses the file", clip(name, 60))
+			}
 			name = "main"
 		}
 		if name == "" {
 			m.r.note(Error, n, "default", "", "a nested default class has no name")
 			return
 		}
-		class := m.classes[name]
-		if class == nil {
-			class = map[string]map[string]string{}
-			for el, attrs := range m.classes[parent] {
-				class[el] = map[string]string{}
-				for k, v := range attrs {
-					class[el][k] = v
+		if old := m.classes[name]; old != nil {
+			if reopened++; reopened > maxDefaults {
+				if reopened == maxDefaults+1 {
+					m.r.note(Error, n, "default", "", "default classes are opened again more than %d times", maxDefaults)
 				}
+				return
 			}
-			m.classes[name] = class
+			parent = old
 		}
+		class := &mjcfClass{parent: parent, attrs: map[string]map[string]string{}}
+		m.classes[name] = class
 		for _, c := range n.Children {
 			if c.Name == "default" {
 				continue
 			}
-			if class[c.Name] == nil {
-				class[c.Name] = map[string]string{}
+			if class.attrs[c.Name] == nil {
+				class.attrs[c.Name] = map[string]string{}
 			}
 			for _, a := range c.Attrs {
-				class[c.Name][a.Name] = a.Value
+				class.attrs[c.Name][a.Name] = a.Value
 			}
 		}
 		for _, c := range n.all("default") {
-			read(c, name, false)
+			read(c, class, false)
 		}
 	}
-	m.classes["main"] = map[string]map[string]string{}
 	for _, n := range m.root.all("default") {
-		read(n, "main", true)
+		read(n, nil, true)
+	}
+	if m.classes["main"] == nil {
+		m.classes["main"] = &mjcfClass{}
 	}
 }
 
@@ -274,8 +303,7 @@ func (m *mjcfModel) get(n *node, class, name string) (string, bool) {
 		}
 		return "", false
 	}
-	v, ok := m.classes[class][n.Name][name]
-	return v, ok
+	return m.classes[class].get(n.Name, name)
 }
 
 // floats reads up to max numbers, nil when absent.
@@ -427,25 +455,28 @@ func (m *mjcfModel) sections() {
 	})
 }
 
+// fresh returns the name of an element and gives it one when it has none.
 func (m *mjcfModel) fresh(kind string, n *node) string {
 	name := n.attr("name")
-	if name != "" {
-		m.names[kind+name] = true
+	if name != "" && !m.names[kind+" "+name] {
+		m.names[kind+" "+name] = true
 		return name
 	}
-	for i := 1; ; i++ {
-		name = fmt.Sprintf("unnamed_%s_%d", kind, i)
-		if !m.names[kind+name] {
-			m.names[kind+name] = true
-			n.set("name", name)
-			return name
-		}
+	if name != "" {
+		m.r.note(Error, n, kind+" "+name, "give every "+kind+" its own name", "the name %q is used twice", clip(name, 60))
 	}
+	for name = ""; name == "" || m.names[kind+" "+name]; {
+		m.counter[kind]++
+		name = fmt.Sprintf("unnamed_%s_%d", kind, m.counter[kind])
+	}
+	m.names[kind+" "+name] = true
+	n.set("name", name)
+	return name
 }
 
-// children reads the content of a body, or of the world when b is nil. at is
-// the pose of the enclosing frames in the body.
-func (m *mjcfModel) children(read Reader, n *node, b *Body, at Pose, class string, depth int) error {
+// children reads the content of a body, or of the world when b is nil. parent
+// is its index, and at the pose of the enclosing frames in the body.
+func (m *mjcfModel) children(read Reader, n *node, b *Body, parent int, at Pose, class string) error {
 	r := m.r
 	where := "world"
 	if b != nil {
@@ -458,13 +489,7 @@ func (m *mjcfModel) children(read Reader, n *node, b *Body, at Pose, class strin
 				return fmt.Errorf("more than %d bodies", maxBodies)
 			}
 			name := m.fresh("body", c)
-			if name == "world" || r.Body(name) != nil {
-				return fmt.Errorf("line %d: the body name %q is taken", c.Line, name)
-			}
-			x := &Body{Name: name, Parent: -1, Line: c.Line, node: c}
-			if b != nil {
-				x.Parent = slices.Index(r.Bodies, b)
-			}
+			x := &Body{Name: name, Parent: parent, node: c}
 			x.Pose = at.Mul(m.place(c, class, "body "+name))
 			if v := m.one(c, class, "body "+name, "gravcomp"); v != nil && *v != 0 {
 				x.NoGravity = *v == 1
@@ -478,7 +503,7 @@ func (m *mjcfModel) children(read Reader, n *node, b *Body, at Pose, class strin
 			if in := c.child("inertial"); in != nil {
 				m.inertial(x, in, inner)
 			}
-			if err := m.children(read, c, x, Pose{Quat: identity}, inner, depth+1); err != nil {
+			if err := m.children(read, c, x, len(r.Bodies)-1, Pose{Quat: identity}, inner); err != nil {
 				return err
 			}
 		case "frame":
@@ -486,7 +511,7 @@ func (m *mjcfModel) children(read Reader, n *node, b *Body, at Pose, class strin
 			if v, ok := c.get("childclass"); ok {
 				inner = v
 			}
-			if err := m.children(read, c, b, at.Mul(m.place(c, class, where)), inner, depth+1); err != nil {
+			if err := m.children(read, c, b, parent, at.Mul(m.place(c, class, where)), inner); err != nil {
 				return err
 			}
 		case "joint", "freejoint":
@@ -544,7 +569,7 @@ func (m *mjcfModel) inertial(b *Body, n *node, class string) {
 }
 
 func (m *mjcfModel) joint(n *node, class string, at Pose) *Joint {
-	j := &Joint{Name: m.fresh("joint", n), Type: "free", Axis: Vec{0, 0, 1}, Line: n.Line, node: n}
+	j := &Joint{Name: m.fresh("joint", n), Type: "free", Axis: Vec{0, 0, 1}, node: n}
 	where := "joint " + j.Name
 	if n.Name == "freejoint" {
 		return j
@@ -868,7 +893,7 @@ func (c *compiler) adaptMJCF() {
 		}
 		if v, ok := n.get("timestep"); ok {
 			if x, err := parseFloats(v); err == nil && len(x) == 1 && math.Abs(x[0]-c.out.Simulation.Timestep) > 1e-12 {
-				c.assume("The experiment's time step %s s replaces the model's %s s.", num(c.out.Simulation.Timestep), clip(v, 20))
+				c.assume(byExperiment, "The experiment's time step %s s replaces the model's %s s.", num(c.out.Simulation.Timestep), clip(v, 20))
 			}
 		}
 		n.del("timestep", "gravity", "integrator")
@@ -881,10 +906,10 @@ func (c *compiler) adaptMJCF() {
 			c.gravity = &Vec{fileGravity[0], fileGravity[1], fileGravity[2]}
 		} else {
 			c.gravity = &Vec{0, 0, -standardGravity}
-			c.assume("Gravity is the standard 9.80665 m/s^2 along -z; neither the experiment nor the model says.")
+			c.assume(byCrimson, "Gravity is the standard 9.80665 m/s^2 along -z; neither the experiment nor the model says.")
 		}
 	} else if fileGravity != nil && (Vec{fileGravity[0], fileGravity[1], fileGravity[2]}) != *c.gravity {
-		c.assume("The experiment's gravity %s m/s^2 replaces the model's %s.", pos(*c.gravity), nums(fileGravity...))
+		c.assume(byExperiment, "The experiment's gravity %s m/s^2 replaces the model's %s.", pos(*c.gravity), nums(fileGravity...))
 	}
 	var bare []string
 	collides, mesh := len(c.objects) > 0, false
@@ -912,17 +937,17 @@ func (c *compiler) adaptMJCF() {
 			more = fmt.Sprintf(" and %d more", len(bare)-8)
 			bare = bare[:8]
 		}
-		c.assume("The model gives no friction for geoms of %s%s, so MuJoCo's default sliding friction of 1 applies there.", strings.Join(bare, ", "), more)
+		c.assume(byMuJoCo, "The model gives no friction for geoms of %s%s, so MuJoCo's default sliding friction of 1 applies there.", strings.Join(bare, ", "), more)
 	}
 	if collides {
-		c.assume("Contacts and joint limits are soft constraints with the stiffness that the model sets, or MuJoCo's default (solref 0.02 1).")
+		c.assume(byMuJoCo, "Contacts and joint limits are soft constraints with the stiffness that the model sets, or MuJoCo's default (solref 0.02 1).")
 	}
 	if mesh {
-		c.assume("Collision meshes are replaced by their convex hulls.")
+		c.assume(byMuJoCo, "Collision meshes are replaced by their convex hulls.")
 	}
 	for _, o := range c.objects {
 		if o.friction == nil {
-			c.assume("No friction is given for the object %q, so a contact uses the friction of the other surface.", o.body.Name)
+			c.assume(byCrimson, "No friction is given for the object %q, so a contact uses the friction of the other surface.", o.body.Name)
 		}
 	}
 	geoms := map[string]bool{}
