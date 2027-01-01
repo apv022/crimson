@@ -9,6 +9,8 @@ import (
 
 func procAttr() *syscall.SysProcAttr { return &syscall.SysProcAttr{Setpgid: true} }
 
+func preferAsVictim(int) {}
+
 func signalTree(pid int, sig syscall.Signal) error { return syscall.Kill(-pid, sig) }
 
 func maxRSS(*os.ProcessState) int64 { return 0 }

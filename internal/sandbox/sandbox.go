@@ -58,6 +58,7 @@ type Cmd struct {
 	Stdin    io.Reader
 	ReadOnly []string // extra paths the process may read (tool prefixes)
 	Writable []string // extra writable paths
+	Protect  []string // paths inside Writable that stay read-only
 	Devices  []Device // device nodes the process may use (hardware operations only)
 	Network  bool     // allow network access
 	Stdout   io.Writer
@@ -92,11 +93,15 @@ type Result struct {
 // Runner executes commands under a mode.
 type Runner struct {
 	Mode string
+	// Hide lists folders no program ever sees, even when a folder around them
+	// is visible: Crimson's own state, which holds the owner's key.
+	Hide []string
 
 	once     sync.Once
 	bwrap    string
 	bwrapErr error
 	prlimit  string
+	system   []string // arguments that cover private files in /etc
 }
 
 // New returns a runner; mode "" means auto.
@@ -129,6 +134,13 @@ func (r *Runner) probe() {
 			return
 		}
 		r.bwrap = p
+		files, dirs := privateSystemFiles()
+		for _, f := range files {
+			r.system = append(r.system, "--ro-bind", "/dev/null", f)
+		}
+		for _, d := range dirs {
+			r.system = append(r.system, "--tmpfs", d)
+		}
 	})
 }
 
@@ -188,6 +200,13 @@ func (r *Runner) Start(ctx context.Context, c Cmd, lim Limits, onLine func(strea
 	if c.Dir == "" || !filepath.IsAbs(c.Dir) {
 		return nil, errors.New("sandbox: an absolute working folder is required")
 	}
+	// An earlier step could have put a link here, and its target would be
+	// mounted writable.
+	if st, err := os.Lstat(c.Dir); err != nil {
+		return nil, err
+	} else if !st.IsDir() {
+		return nil, fmt.Errorf("sandbox: %s is not a folder", filepath.Base(c.Dir))
+	}
 	if lim.Timeout <= 0 {
 		lim.Timeout = DefaultTimeout
 	}
@@ -230,11 +249,18 @@ func (r *Runner) Start(ctx context.Context, c Cmd, lim Limits, onLine func(strea
 			isolation = "bubblewrap"
 			args := []string{r.bwrap}
 			args = append(args, baseBwrapArgs(c.Network)...)
-			for _, p := range roots(append([]string{path}, c.ReadOnly...)) {
+			args = append(args, r.system...)
+			bound := roots(append([]string{path}, c.ReadOnly...), c.Dir)
+			for _, p := range bound {
 				args = append(args, "--ro-bind-try", p, p)
 			}
+			args = append(args, r.hideArgs(bound)...)
 			for _, p := range c.Writable {
 				args = append(args, "--bind", p, p)
+				args = append(args, r.hideArgs([]string{p})...)
+			}
+			for _, p := range c.Protect {
+				args = append(args, "--ro-bind-try", p, p)
 			}
 			for _, d := range c.Devices {
 				args = append(args, "--dev-bind", d.Path, d.As)
@@ -290,6 +316,7 @@ func (r *Runner) Start(ctx context.Context, c Cmd, lim Limits, onLine func(strea
 			return
 		}
 		startErr <- nil
+		preferAsVictim(cmd.Process.Pid)
 		exited := make(chan struct{})
 		go func() {
 			select {
@@ -383,17 +410,19 @@ func (w *lineWriter) flush() {
 }
 
 // roots turns executables and prefixes into the directories to bind, adding
-// the install prefix of tools that live outside /usr.
-func roots(paths []string) []string {
+// the install prefix of tools that live outside /usr. Names inside dir, the
+// working folder, need no binding, and following a link that the job itself
+// put there would open the link's target to it.
+func roots(paths []string, dir string) []string {
 	var out []string
 	for _, p := range paths {
-		if p == "" || !filepath.IsAbs(p) {
+		if p == "" || !filepath.IsAbs(p) || dir != "" && p != dir && within(p, dir) {
 			continue
 		}
 		if real, err := filepath.EvalSymlinks(p); err == nil && real != p {
-			out = append(out, prefixOf(real))
+			out = append(out, homeParts(prefixOf(real), real)...)
 		}
-		out = append(out, prefixOf(p))
+		out = append(out, homeParts(prefixOf(p), p)...)
 	}
 	slices.Sort(out)
 	out = slices.Compact(out)

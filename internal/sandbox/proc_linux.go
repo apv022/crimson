@@ -13,6 +13,12 @@ func procAttr() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
 }
 
+// preferAsVictim makes the kernel end a solver rather than Crimson or the
+// desktop when memory runs out. Everything the solver starts inherits it.
+func preferAsVictim(pid int) {
+	_ = os.WriteFile("/proc/"+strconv.Itoa(pid)+"/oom_score_adj", []byte("800"), 0o644)
+}
+
 // descendants lists pid and every process below it, children first.
 func descendants(pid int) []int {
 	entries, err := os.ReadDir("/proc")
