@@ -202,7 +202,9 @@ export function actor(a) {
   if (!a?.kind) return h("span.actor", "–");
   const person = a.kind === "person";
   const via = a.via && !["web", "api", "ui"].includes(a.via) ? ` via ${a.via}` : "";
-  return h("span.actor", { data: { kind: a.kind }, title: `${a.kind} ${a.id || ""}${via}` }, icon(person ? "user" : "agent"), h("span", person ? "You" : a.id || a.kind));
+  // Sol names an agent by a long key id; show enough of it to tell them apart.
+  const id = a.id || a.kind, name = person ? "You" : id.length > 24 ? `Agent ${id.slice(0, 8)}` : id;
+  return h("span.actor", { data: { kind: a.kind }, title: `${a.kind} ${a.id || ""}${via}` }, icon(person ? "user" : "agent"), h("span", name));
 }
 
 export function empty(ic, title, text, ...actions) {

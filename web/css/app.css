@@ -173,7 +173,8 @@ input[type="checkbox"]:not(.ui-switch) { width: 15px; height: 15px; margin: 0; a
 .status[data-tone="bad"] { color: var(--bad); }
 .status[data-tone="warn"] { color: var(--warn); }
 .status[data-tone="live"] { color: var(--live); }
-.actor { display: inline-flex; align-items: center; gap: 4px; }
+.actor { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.actor span { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actor .ui-icon { width: 14px; height: 14px; }
 .actor[data-kind="agent"] { color: light-dark(#5b3fc4, #b3a5f7); }
 .tag { padding: 1px 6px; border-radius: 4px; background: var(--ui-surface-2); color: var(--ui-muted); font-size: 11px; font-weight: 550; white-space: nowrap; }
