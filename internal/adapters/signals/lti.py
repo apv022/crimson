@@ -225,6 +225,30 @@ def crossings(f, w):
 def margins(L):
     """Every gain and phase crossover of a loop gain L (negative feedback)."""
     w = L.grid()
+    # Beyond the poles and zeros the gain is a straight line in the Bode plot.
+    # Follow it until it crosses 1: a weak integrator crosses far below every
+    # pole, a high gain far above.
+    low, high = [], []
+    x, g = w[0], abs(L.jw(w[0])[0])
+    while g < 1 and len(low) < 60:
+        x, before = x / 10, g
+        g = abs(L.jw(x)[0])
+        if not g > 1.5 * before:
+            break
+        low.append(x)
+    x, g = w[-1], abs(L.jw(w[-1])[0])
+    while not L.dt and g > 1 and len(high) < 60:
+        x, before = x * 10, g
+        g = abs(L.jw(x)[0])
+        if not g < before / 1.5:
+            break
+        high.append(x)
+    if low or high:
+        ends = [np.geomspace(low[-1], w[0], 200 * len(low))[:-1]] if low else []
+        ends.append(w)
+        if high:
+            ends.append(np.geomspace(w[-1], high[-1], 200 * len(high))[1:])
+        w = np.concatenate(ends)
     scale = np.abs(L.jw(w))
     gains, phases = [], []
     d = L.dc()

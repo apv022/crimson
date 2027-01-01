@@ -25,6 +25,11 @@ a test report.
   WebKitGTK 4.1 window, plus a static headless build.
 - Core packages with tests: units, schema, sandbox, tools, op, project,
   study, checks, events, jobs, workspace, actions, report.
+- Independent numerical check of every example and adapter (units, sweeps,
+  searches, numerics, signals, physics, circuits, FEM, CFD, Modelica), with the
+  quiet errors it found fixed and tested. CalculiX must stay on one thread: of
+  40 runs of the bracket with three threads, one returned 169 N for a 200 N
+  load and exited 0; 40 of 40 agreed on one thread.
 
 ## Next
 

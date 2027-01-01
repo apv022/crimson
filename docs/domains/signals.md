@@ -50,3 +50,8 @@ Install: `sudo apt install python3-numpy python3-scipy` or
 `sudo pacman -S python-numpy python-scipy` (Arch not run). Licence of both:
 BSD-3-Clause. Upstream:
 [scipy.signal](https://docs.scipy.org/doc/scipy/reference/signal.html).
+
+Crossovers are followed beyond the plotted range, down to weak integrators and
+up to high gains. The delay margin is the smallest over all gain crossovers,
+which need not be the one with the smallest phase margin. Spectrum peaks between
+two lines are read with the shape of the chosen window.

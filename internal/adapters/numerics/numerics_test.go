@@ -315,3 +315,39 @@ func TestQuantityDefaultsResolve(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Each of these used to succeed with a wrong number and no warning.
+func TestNothingIsMissedQuietly(t *testing.T) {
+	b := New(t)
+	// A pulse of area 1 after a long quiet stretch.
+	r := b.Run("math.ode", P{"equations": "x' = where(t > 500, where(t < 501, 1, 0), 0)", "initial": P{"x": 0.0}, "end": 1000.0})
+	b.Near(r, "x_end", 1, 1e-4, "")
+	// The stop expression is zero at the start; the throw lands at 2 v/g.
+	r = b.Run("math.ode", P{"equations": "y'' = -9.81", "initial": P{"y": 0.0, "y'": 10.0}, "end": 5.0, "stop": "y"})
+	b.Near(r, "stop_time", 20/9.81, 1e-9, "s")
+	// Narrow peaks far from the first samples: w sqrt(pi) and sqrt(pi).
+	r = b.Run("math.integrate", P{"integrand": "exp(-((x-500)/0.1)^2)", "limits": "x = 0 .. 1000"})
+	b.Near(r, "value", 0.1*math.Sqrt(math.Pi), 1e-10, "")
+	r = b.Run("math.integrate", P{"integrand": "exp(-(x-1000)^2)", "limits": "x = -inf .. inf"})
+	b.Near(r, "value", math.Sqrt(math.Pi), 1e-9, "")
+	r = b.Run("math.integrate", P{"integrand": "1/x", "limits": "x = 1 .. inf"})
+	if len(r.Warnings) == 0 {
+		t.Error("a divergent integral passed without a warning")
+	}
+}
+
+func TestFalseRootsAreRefused(t *testing.T) {
+	b := New(t)
+	b.Fail("math.roots", P{"equations": "sign(x-0.3)", "from": -1.0, "to": 1.0}, "no root")
+	// No real root, in units where any residual looks small, or after a start where it was huge.
+	b.Fail("math.roots", P{"equations": "1e-12*x^2 = -4e-12", "guess": P{"x": 1.0}}, "no root")
+	b.Fail("math.roots", P{"equations": "exp(x) = -1", "guess": P{"x": 20.0}}, "no root")
+	b.Fail("math.roots", P{"equations": "x^2 + 1e-7 = 0", "guess": P{"x": 1.0}}, "no root")
+	r := b.Run("math.roots", P{"equations": "(x-3)^2 = 0", "guess": P{"x": 1.0}})
+	b.Near(r, "x", 3, 1e-6, "")
+	r = b.Run("math.roots", P{"equations": "1e9*c - 1e18*c^2 = 0.2\nd = 2*c", "guess": P{"c": 1e-10, "d": 1e-10}})
+	b.Near(r, "c", (1-math.Sqrt(0.2))/2*1e-9, 1e-20, "")
+	if len(r.Warnings) != 0 {
+		t.Errorf("warnings on a simple root: %q", r.Warnings)
+	}
+}

@@ -47,8 +47,12 @@ diameter 2H.
 ## Tolerances
 
 - u against Ghia: 0.01, which is 1 % of the lid speed.
-- v against Ghia: 0.015. Ghia's own extremes of v differ from Marchi's by up
-  to 0.0116, so a tighter limit would test the 1982 grid, not this solver.
+- v against Ghia: 0.015 at Re 100 and 400, 0.02 at Re 1000. Ghia's table has
+  its own grid error: an independent streamfunction-vorticity solution (96 and
+  192 cells, extrapolated) differs from it by up to 0.009, 0.006 and 0.018 at
+  Re 100, 400 and 1000. At Re 1000 a finer grid therefore moves away from Ghia
+  (0.0134 with 128 cells, 0.0169 with 256) while it moves towards Marchi. A
+  limit of 0.015 there would reject the better answer.
 - Extremes and vortex strength against Marchi: 2 % on these grids, and 0.5 %
   for the extrapolated value of the grid study.
 

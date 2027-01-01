@@ -527,7 +527,7 @@ func TestMigrators(t *testing.T) {
 			t.Errorf("%s: %+v %v", other, s, err)
 		}
 	}
-	legacy, err := os.ReadFile("../../../examples/rc-and-spring/circuits/legacy-rlc.cir")
+	legacy, err := os.ReadFile("../../../internal/actions/testdata/prototype-project/circuits/legacy-rlc.cir")
 	if err != nil {
 		t.Fatal(err)
 	}

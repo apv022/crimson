@@ -49,10 +49,18 @@ def run(p, out):
     if best is None:
         raise ex.ExprError("no root found from these starting values")
     x, r, method, nfev = best
-    scale = max(1.0, np.abs(f0).max())
-    if r > 1e-6 * scale:
+    # Differences on the scale of each unknown, which may be 1e-9 or 1e9.
+    size = np.maximum(np.abs(x), np.abs(x0))
+    size[size == 0] = 1.0
+    J = np.empty((len(x), len(x)))
+    for i in range(len(x)):
+        h = np.zeros(len(x))
+        h[i] = 1e-6 * size[i]
+        J[:, i] = (f(x + h) - f(x - h)) / (2 * h[i])
+    if not np.isfinite(J).all():
+        raise ex.ExprError("no root found from these starting values (the equations are not finite around the best point)")
+    if not at_root(J * size, f(x)):
         raise ex.ExprError(f"no root found from these starting values (the smallest residual reached was {r:.3g})")
-    J = optimize.approx_fprime(x, f, 1e-7 * np.maximum(1, np.abs(x))) if len(x) > 1 else np.atleast_2d(optimize.approx_fprime(x, f, 1e-7 * max(1, abs(x[0]))))
     s = np.linalg.svd(J, compute_uv=False)
     for u, v in zip(unknown, x):
         out.metric(u, v, "", f"solution for {u}")
@@ -61,9 +69,27 @@ def run(p, out):
     out.metric("evaluations", nfev, "", "evaluations of the equations")
     out.table("Solution", ["unknown", "starting value", "value"], [[u, a, b] for u, a, b in zip(unknown, x0, x)])
     out.table("Residuals", ["equation", "residual"], [[e, v] for e, v in zip(eqs, f(x))])
-    if s[-1] < 1e-8 * s[0]:
+    # Judge a repeated root with every equation and unknown on its own scale.
+    rows = np.abs(J * size).max(axis=1)
+    even = np.linalg.svd(J * size / np.where(rows > 0, rows, 1)[:, None], compute_uv=False)
+    if even[-1] < 1e-8 * even[0] or not rows.all():
         out.warn("the Jacobian is nearly singular at the solution: it may be a repeated root and less accurate")
     out.assume("This is the root reached from the starting values; other roots may exist.")
+
+
+def at_root(J, r):
+    """Whether a linear step shorter than a millionth of the unknowns would
+    remove the residual r. The size of r alone says nothing: it depends on the
+    units of the equations. J is per unit of each unknown's own size."""
+    if not r.any():
+        return True
+    rows = np.abs(J).max(axis=1)
+    if ((rows == 0) & (r != 0)).any():
+        return False
+    rows[rows == 0] = 1.0
+    A, b = J / rows[:, None], r / rows
+    step = np.linalg.lstsq(A, b, rcond=1e-12)[0]
+    return np.linalg.norm(A @ step - b) <= 0.1 * np.linalg.norm(b) + 1e-12 and np.abs(step).max() <= 1e-6
 
 
 def interval(p, out, fn, name, consts, a, b):
@@ -81,7 +107,7 @@ def interval(p, out, fn, name, consts, a, b):
     if not ok.any():
         raise ex.ExprError("the function is not finite anywhere in the interval")
     scale = np.abs(ys[ok]).max() or 1.0
-    roots, poles = [], []
+    roots, poles, jumps = [], [], []
     for i in range(len(xs) - 1):
         if not (ok[i] and ok[i + 1]):
             continue
@@ -89,9 +115,15 @@ def interval(p, out, fn, name, consts, a, b):
             roots.append(xs[i])
         elif ys[i] * ys[i + 1] < 0:
             r = optimize.brentq(lambda x: float(f(np.float64(x))), xs[i], xs[i + 1], xtol=4e-16 * max(abs(xs[i]), abs(xs[i + 1]), 1e-300) + 1e-300, rtol=8.9e-16, maxiter=300)
-            # A sign change through infinity is a pole, not a root.
-            if abs(float(f(np.float64(r)))) > max(abs(ys[i]), abs(ys[i + 1])):
+            # A sign change through infinity is a pole and one through a step is
+            # a jump; only a continuous one is a root.
+            d = 1e-11 * (xs[i + 1] - xs[i])
+            d = max(d, 4 * np.spacing(abs(r)))
+            leap = abs(float(f(np.float64(r + d))) - float(f(np.float64(r - d))))
+            if not abs(float(f(np.float64(r)))) <= max(abs(ys[i]), abs(ys[i + 1])):
                 poles.append(r)
+            elif leap > 1e-3 * abs(ys[i + 1] - ys[i]):
+                jumps.append(r)
             else:
                 roots.append(r)
     if ok[-1] and ys[-1] == 0:
@@ -116,6 +148,8 @@ def interval(p, out, fn, name, consts, a, b):
     out.table("Roots", [name, "residual"], [[r, e] for r, e in zip(roots, res)])
     shown = np.where(np.abs(ys) > 50 * np.median(np.abs(ys[ok])) + 1e-300, np.nan, ys) if poles else ys
     out.plot("Left side minus right side", axis(name), axis("f"), [line("f", xs, shown), line("roots", roots, np.zeros(len(roots)), "points")])
+    if jumps:
+        out.warn(f"{len(jumps)} sign change(s) across a jump were ignored, the first at {jumps[0]:.6g}")
     if poles:
         out.warn(f"{len(poles)} sign change(s) through infinity were ignored")
     out.assume("The interval is searched on 4001 points: two roots closer than one step apart can be missed.")

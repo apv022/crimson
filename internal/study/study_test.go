@@ -39,3 +39,31 @@ func TestSetPath(t *testing.T) {
 		t.Fatal("missing item accepted")
 	}
 }
+
+// A bare number is in the parameter's own unit, which a neighbour's unit must
+// not silently change.
+func TestSweepRefusesHalfUnits(t *testing.T) {
+	for _, w := range []Sweep{
+		{From: 1.0, To: "5 mm", Steps: 3}, {From: "1 mm", To: 5.0, Steps: 3}, {From: 0.0, To: "50 degC", Steps: 3},
+		{Values: []any{"10 mm", 5.0}},
+	} {
+		w.Param = "x"
+		if got, err := w.Expand(); err == nil {
+			t.Errorf("%+v became %v", w, got)
+		}
+	}
+	for _, c := range []struct {
+		w    Sweep
+		want []any
+	}{
+		{Sweep{From: 0.0, To: "5 mm", Steps: 2}, []any{"0 mm", "5 mm"}},
+		{Sweep{From: "0 degC", To: "300 K", Steps: 2}, []any{"0 degC", "26.85 degC"}},
+		{Sweep{Values: []any{"1 cm", "5 mm"}}, []any{"1 cm", "5 mm"}},
+		{Sweep{Values: []any{"upwind", "linear"}}, []any{"upwind", "linear"}},
+	} {
+		c.w.Param = "x"
+		if got, err := c.w.Expand(); err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%+v: %v, %v", c.w, got, err)
+		}
+	}
+}

@@ -366,10 +366,15 @@ func (s *Static) Run(ctx context.Context, env *op.Env) (*op.Result, error) {
 			pts[i] = m.Nodes[n]
 		}
 		near := newGrid(pts, s.Exclusion)
+		left := 0
 		for i := range vm {
-			if vm[i] > design && !near.within(m.Nodes[i]) {
-				design = vm[i]
+			if !near.within(m.Nodes[i]) {
+				left++
+				design = max(design, vm[i])
 			}
+		}
+		if left == 0 {
+			return res, fmt.Errorf("stress_exclusion of %g mm leaves out the whole part, so there is no stress to judge; use a smaller distance", s.Exclusion)
 		}
 		res.Set("max_von_mises_away", op.M(design, "MPa", fmt.Sprintf("largest von Mises stress more than %g mm from supports and point loads", s.Exclusion)))
 	}

@@ -1,5 +1,5 @@
 import numpy as np
-from scipy import signal
+from scipy import optimize, signal
 
 import sampled
 from crimson_out import axis, line, main, write_csv
@@ -27,17 +27,26 @@ def run(p, out):
     out.plot("Amplitude spectrum", axis("frequency", "Hz"), axis("amplitude", unit, log=p["log"]), [line("amplitude", f[shown], np.maximum(amp[shown], 1e-300) if p["log"] else amp[shown])])
     write_csv("spectrum.csv", ["frequency [Hz]", "amplitude" + (f" [{unit}]" if unit else "")], [f, amp])
 
+    index = np.arange(n) - (n - 1) / 2
+
+    def shape(x):
+        """Size of the window's spectrum x lines from its centre."""
+        return abs(np.sum(win * np.cos(2 * np.pi * x * index / n)))
+
     def refine(k):
-        """Frequency and amplitude between lines, from a parabola through the
-        log magnitudes; rectangular windows keep the line itself."""
+        """Frequency and amplitude between lines: the offset at which the
+        window's own spectrum has the ratio of the two neighbours; rectangular
+        windows keep the line itself."""
         if not 0 < k < len(amp) - 1 or min(amp[k - 1:k + 2]) <= 1e-9 * amp[k] or p["window"] == "rectangular":
             return f[k], amp[k]
-        a, b, c = np.log(amp[k - 1:k + 2])
-        q = a - 2 * b + c
-        if q >= 0:
+        want = np.log(amp[k + 1] / amp[k - 1])
+
+        def off(d):
+            return np.log(shape(1 - d) / shape(-1 - d)) - want
+        if off(-0.6) * off(0.6) >= 0:
             return f[k], amp[k]
-        d = 0.5 * (a - c) / q
-        return f[k] + d * fs / n, float(np.exp(b - 0.25 * (a - c) * d))
+        d = optimize.brentq(off, -0.6, 0.6)
+        return f[k] + d * fs / n, float(amp[k] * shape(0) / shape(d))
 
     lines, _ = signal.find_peaks(np.concatenate([[0], amp[1:], [0]]))
     lines = [k for k in lines if 0 < k < len(amp) and f[k] <= top]
@@ -67,7 +76,7 @@ def run(p, out):
     unit2 = f"({unit})^2/Hz" if unit else "1/Hz"
     ok = (fw > 0) & (fw <= top)
     out.plot("Power spectral density (Welch)", axis("frequency", "Hz", log=True), axis("density", unit2, log=True), [line("density", fw[ok], np.maximum(S[ok], 1e-300))])
-    out.metric("rms_from_density", np.sqrt(np.trapz(S, fw)), unit, "root mean square recovered from the density; close to the RMS without the mean when the density is resolved")
+    out.metric("rms_from_density", np.sqrt(np.sum((S[1:] + S[:-1]) * np.diff(fw)) / 2), unit, "root mean square recovered from the density; close to the RMS without the mean when the density is resolved")
     out.plot("Signal", axis("time", "s"), axis(name, unit), [line(name, t, y)])
     if 0.5 * fs < 5 * (lines and f[lines[0]] or 0):
         out.warn("the largest line is close to half the sampling rate; it may be an alias of a higher frequency")

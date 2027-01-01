@@ -256,28 +256,17 @@ func (w *Sweep) Expand() ([]any, error) {
 		if len(w.Values) > MaxRuns {
 			return nil, fmt.Errorf("sweep: at most %d values", MaxRuns)
 		}
+		if err := sameUnits(w.Values); err != nil {
+			return nil, fmt.Errorf("sweep: %w", err)
+		}
 		return w.Values, nil
 	}
 	if w.From == nil || w.To == nil || w.Steps < 2 || w.Steps > MaxRuns {
 		return nil, fmt.Errorf("sweep needs values, or from, to and 2 to %d steps", MaxRuns)
 	}
-	from, unit, err := number(w.From)
+	from, to, unit, err := Bounds(w.From, w.To)
 	if err != nil {
-		return nil, fmt.Errorf("sweep from: %w", err)
-	}
-	to, unit2, err := number(w.To)
-	if err != nil {
-		return nil, fmt.Errorf("sweep to: %w", err)
-	}
-	if unit == "" {
-		unit = unit2
-	}
-	if unit2 != "" && unit2 != unit {
-		v, err := units.Convert(w.To, unit)
-		if err != nil {
-			return nil, fmt.Errorf("sweep to: %w", err)
-		}
-		to = v
+		return nil, fmt.Errorf("sweep: %w", err)
 	}
 	if w.Log && (from <= 0 || to <= 0) {
 		return nil, errors.New("a logarithmic sweep needs positive bounds")
@@ -291,7 +280,7 @@ func (w *Sweep) Expand() ([]any, error) {
 		} else {
 			v = from + (to-from)*t
 		}
-		v = tidy(v)
+		v = Tidy(v)
 		if unit == "" {
 			out[i] = v
 		} else {
@@ -301,8 +290,65 @@ func (w *Sweep) Expand() ([]any, error) {
 	return out, nil
 }
 
-// tidy removes floating point noise such as 0.30000000000000004.
-func tidy(v float64) float64 {
+// Bounds reads two limits in the unit of the first one that has a unit.
+func Bounds(from, to any) (a, b float64, unit string, err error) {
+	a, unit, err = number(from)
+	if err != nil {
+		return 0, 0, "", fmt.Errorf("from: %w", err)
+	}
+	b, unit2, err := number(to)
+	if err != nil {
+		return 0, 0, "", fmt.Errorf("to: %w", err)
+	}
+	if err := sameUnits([]any{from, to}); err != nil {
+		return 0, 0, "", err
+	}
+	if unit == "" {
+		unit = unit2
+	} else if unit2 != "" && unit2 != unit {
+		if b, err = units.Convert(to, unit); err != nil {
+			return 0, 0, "", fmt.Errorf("to: %w", err)
+		}
+	}
+	return a, b, unit, nil
+}
+
+// sameUnits refuses a mix of bare numbers and quantities. A bare number is in
+// the parameter's own unit, so 1 next to "5 mm" may mean 1 m. Zero is the same
+// in every unit except those with an offset.
+func sameUnits(values []any) error {
+	var bare any
+	unit := ""
+	offset := false
+	for _, v := range values {
+		f, u, err := number(v)
+		if err != nil {
+			return nil // names, files: nothing to compare
+		}
+		if u == "" && (f != 0 || bare == nil) {
+			bare = v
+		}
+		if u != "" {
+			unit = u
+			p, err := units.ParseUnit(u)
+			if err != nil {
+				return err
+			}
+			offset = offset || p.Offset != 0
+		}
+	}
+	if bare == nil || unit == "" {
+		return nil
+	}
+	if f, _, _ := number(bare); f == 0 && !offset {
+		return nil
+	}
+	return fmt.Errorf("%v has no unit but another value is in %s; give every value a unit", bare, unit)
+}
+
+// Tidy rounds to 12 significant digits, which removes floating
+// point noise such as 0.30000000000000004.
+func Tidy(v float64) float64 {
 	f, err := strconv.ParseFloat(strconv.FormatFloat(v, 'g', 12, 64), 64)
 	if err != nil {
 		return v

@@ -59,3 +59,9 @@ the conda package brings one.
 - https://www.openmodelica.org/doc/OpenModelicaUsersGuide/latest/scripting_api.html
 - https://fmi-standard.org/docs/3.0
 - https://pypi.org/project/FMPy/
+
+## Short pulses
+
+`dassl` (the default for `systems.modelica`) and model-exchange FMUs are held to
+steps of a thousandth of the time span, so that they do not pass over a short
+pulse. OpenModelica 1.28 ignores that limit for `ida` and `cvode`.

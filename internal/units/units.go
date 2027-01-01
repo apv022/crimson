@@ -165,95 +165,150 @@ func ParseUnit(expr string) (Unit, error) {
 		u.Dim, u.Factor, u.Offset = d.dim, d.factor, d.offset
 		return u, nil
 	}
-	sign := 1
-	group := 0 // non-zero while inside a divided parenthesis
-	i := 0
-	n := len([]rune(s))
-	r := []rune(s)
-	terms := 0
-	for i < n {
-		c := r[i]
-		switch {
-		case c == ' ' || c == '*':
-			i++
-			if group == 0 {
-				sign = 1
-			}
-			continue
-		case c == '/':
-			i++
-			sign = -1
-			continue
-		case c == '(':
-			if sign < 0 {
-				group = -1
-			} else {
-				group = 1
-			}
-			i++
-			continue
-		case c == ')':
-			group, sign = 0, 1
-			i++
-			continue
-		}
-		j := i
-		for j < n && (unicode.IsLetter(r[j]) || r[j] == '%' || (r[j] == '1' && j == i)) {
-			j++
-		}
-		if j == i {
-			return Unit{}, fmt.Errorf("unit %q: unexpected %q", expr, string(c))
-		}
-		name := string(r[i:j])
-		exp := 1
-		if j < n && r[j] == '^' {
-			j++
-		}
-		k := j
-		if k < n && r[k] == '-' {
-			k++
-		}
-		for k < n && unicode.IsDigit(r[k]) {
-			k++
-		}
-		if k > j {
-			v, err := strconv.Atoi(string(r[j:k]))
-			if err != nil || v > 12 || v < -12 {
-				return Unit{}, fmt.Errorf("unit %q: bad exponent", expr)
-			}
-			exp = v
-		}
-		d, pf, ok := lookup(name)
-		if !ok {
-			return Unit{}, fmt.Errorf("unknown unit %q", name)
-		}
-		if d.offset != 0 {
-			// Inside a compound, degC/degF act as temperature differences.
-			d.offset = 0
-		}
-		s := sign
-		if group != 0 {
-			s = group
-		}
-		e := exp * s
-		for b := range u.Dim {
-			u.Dim[b] += d.dim[b] * int8(e)
-		}
-		u.Factor *= math.Pow(d.factor*pf, float64(e))
-		terms++
-		if group == 0 {
-			sign = 1
-		}
-		i = k
+	p := parser{r: []rune(s)}
+	if err := p.expression(&u, 1, 0); err != nil {
+		return Unit{}, fmt.Errorf("unit %q: %w", expr, err)
 	}
-	if terms == 0 {
-		return Unit{}, fmt.Errorf("unit %q is empty", expr)
+	if p.i < len(p.r) {
+		return Unit{}, fmt.Errorf("unit %q: unexpected %q", expr, string(p.r[p.i]))
 	}
-	if terms == 1 {
-		// A single prefixed symbol with an offset base (none today) keeps offset 0.
-		u.Offset = 0
+	for _, e := range p.dim {
+		if e > 127 || e < -128 {
+			return Unit{}, fmt.Errorf("unit %q: bad exponent", expr)
+		}
+	}
+	for b, e := range p.dim {
+		u.Dim[b] = int8(e)
+	}
+	if u.Factor == 0 || math.IsInf(u.Factor, 0) {
+		return Unit{}, fmt.Errorf("unit %q is out of range", expr)
 	}
 	return u, nil
+}
+
+// parser reads products, quotients and powers of unit symbols. Exponents are
+// summed in int so that a long product cannot wrap around into another
+// dimension.
+type parser struct {
+	r   []rune
+	i   int
+	dim [len(Dim{})]int
+}
+
+// expression reads terms up to the end or a closing parenthesis. scale is the
+// power the whole expression is raised to.
+func (p *parser) expression(u *Unit, scale, depth int) error {
+	if depth > 8 {
+		return errors.New("too many parentheses")
+	}
+	sign, terms, pending := 1, 0, false
+	for p.i < len(p.r) {
+		switch c := p.r[p.i]; {
+		case c == ' ':
+			p.i++
+			continue
+		case c == '*' || c == '/':
+			if terms == 0 || pending {
+				return fmt.Errorf("unexpected %q", string(c))
+			}
+			p.i++
+			sign, pending = 1, true
+			if c == '/' {
+				sign = -1
+			}
+			continue
+		case c == ')':
+			if terms == 0 || pending {
+				return errors.New(`unexpected ")"`)
+			}
+			return nil
+		case c == '(':
+			// The power comes after the group, so find it first.
+			end, level := p.i, 0
+			for ; end < len(p.r); end++ {
+				if p.r[end] == '(' {
+					level++
+				} else if p.r[end] == ')' {
+					if level--; level == 0 {
+						break
+					}
+				}
+			}
+			if end == len(p.r) {
+				return errors.New(`missing ")"`)
+			}
+			start := p.i + 1
+			p.i = end + 1
+			exp, err := p.exponent()
+			if err != nil {
+				return err
+			}
+			after := p.i
+			p.i = start
+			if err := p.expression(u, scale*sign*exp, depth+1); err != nil {
+				return err
+			}
+			p.i = after
+		default:
+			j := p.i
+			for j < len(p.r) && (unicode.IsLetter(p.r[j]) || p.r[j] == '%' || (p.r[j] == '1' && j == p.i)) {
+				j++
+			}
+			if j == p.i {
+				return fmt.Errorf("unexpected %q", string(c))
+			}
+			name := string(p.r[p.i:j])
+			p.i = j
+			exp, err := p.exponent()
+			if err != nil {
+				return err
+			}
+			// Inside a compound, degC/degF act as temperature differences.
+			d, pf, ok := lookup(name)
+			if !ok {
+				return fmt.Errorf("unknown unit %q", name)
+			}
+			e := scale * sign * exp
+			for b := range d.dim {
+				p.dim[b] += int(d.dim[b]) * e
+			}
+			u.Factor *= math.Pow(d.factor*pf, float64(e))
+		}
+		sign, pending = 1, false
+		terms++
+	}
+	if terms == 0 {
+		return errors.New("is empty")
+	}
+	if pending {
+		return errors.New("ends with an operator")
+	}
+	return nil
+}
+
+// exponent reads an optional power such as "^2", "^-1" or "2".
+func (p *parser) exponent() (int, error) {
+	caret := p.i < len(p.r) && p.r[p.i] == '^'
+	if caret {
+		p.i++
+	}
+	k := p.i
+	if k < len(p.r) && p.r[k] == '-' {
+		k++
+	}
+	for k < len(p.r) && p.r[k] >= '0' && p.r[k] <= '9' {
+		k++
+	}
+	text := string(p.r[p.i:k])
+	if text == "" && !caret {
+		return 1, nil
+	}
+	v, err := strconv.Atoi(text)
+	if err != nil || v > 12 || v < -12 {
+		return 0, errors.New("bad exponent")
+	}
+	p.i = k
+	return v, nil
 }
 
 // MustUnit is ParseUnit for constants in code; it panics on a bad unit.

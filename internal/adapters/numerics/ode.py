@@ -91,13 +91,25 @@ def run(p, out):
             env = dict(zip(states, y))
             env.update(consts)
             env["t"] = t
-            return float(g(env))
+            # Zero at the start is where the motion begins, not where it ends.
+            return float(g(env)) if t > t0 else away
+        # The sign just after the start, seen along the first tiny step.
+        away = reached(np.nextafter(t0, t1), y0)
+        if away == 0:
+            h = 1e-9 * (t1 - t0)
+            away = reached(t0 + h, y0 + h * np.array(f(t0, y0), dtype=float))
+        if away == 0:
+            h = 1e-6 * (t1 - t0)
+            away = reached(t0 + h, y0 + h * np.array(f(t0 + h, y0 + h * np.array(f(t0, y0), dtype=float)), dtype=float))
         reached.terminal = True
         events = reached
     grid = np.linspace(t0, t1, p["points"])
+    # Without a limit the solver takes huge steps through a quiet stretch and
+    # never sees a short pulse in it.
+    longest = (t1 - t0) / 1000
 
     def solve(rtol, atol):
-        s = solve_ivp(f, (t0, t1), y0, method=p["method"], rtol=rtol, atol=atol, t_eval=grid, events=events)
+        s = solve_ivp(f, (t0, t1), y0, method=p["method"], rtol=rtol, atol=atol, t_eval=grid, events=events, max_step=longest)
         if s.status < 0 or not np.isfinite(s.y).all():
             where = s.t[-1] if len(s.t) else t0
             raise ex.ExprError(f"the solver stopped near t = {where:g}: {s.message} The solution may blow up there, or the problem is stiff (try Radau).")
@@ -158,6 +170,7 @@ def run(p, out):
         out.plot(f"Phase plane: {b[1]} against {a[1]}", axis(a[1], ua), axis(b[1], ub), [line("trajectory", columns[1], columns[2])])
     out.metric("evaluations", nfev, "", "right-hand side evaluations")
     out.metric("tolerance_change", err, "", "largest relative change of any state when the tolerances are tightened 100 times")
+    out.assume(f"Changes shorter than {longest:g} s (a thousandth of the time span) can be missed; simulate a shorter span to resolve them.")
     out.assume("Constants and initial values are converted to SI; the equations must be consistent in SI units.")
     if err > 1e-2:
         out.warn(f"the solution changed by {err:.2g} (relative) with tighter tolerances: do not trust it (the system may be chaotic or the tolerance too loose)")
