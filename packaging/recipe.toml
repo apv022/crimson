@@ -20,6 +20,20 @@ file = "cp314-cp314-manylinux.*x86_64"
 wheels = ["mujoco", "mujoco-core"]
 libdirs = ["lib/python3.14/site-packages/mujoco"]  # its plugins count on Python having loaded the library
 
+# Changes to upstream files. docs/PACKS.md lists them too.
+[[patch]]
+tree = "solvers"
+file = "share/maxima/5.50.0/share/lisp-utils/defsystem.lisp"
+why = "Maxima compiles some add-ons (draw, distrib, graphs) with a C compiler when they are first used. The pack has none, so it loads their source."
+old = """  (declare #-(or :cltl2 :ansi-cl) (ignore override-compilation-unit))
+  (unwind-protect
+"""
+new = """  (declare #-(or :cltl2 :ansi-cl) (ignore override-compilation-unit))
+  ;; Crimson's pack has no C compiler, which ECL compiles with: load the source.
+  (setq operation :load load-source-instead-of-binary t bother-user-if-no-binary nil)
+  (unwind-protect
+"""
+
 # --- packs ---------------------------------------------------------------------
 
 [[pack]]
@@ -32,7 +46,7 @@ packages = [
   "python-dateutil", "six", "munkres", "pytest", "iniconfig", "pluggy", "pygments", "fmpy-base", "attrs", "lark", "lxml", "msgpack-python", "jinja2", "markupsafe", "nbformat", "python-fastjsonschema",
   "jsonschema", "jsonschema-specifications", "referencing", "rpds-py", "traitlets", "jupyter_core", "platformdirs", "typing_extensions", "mujoco", "mujoco-core",
   "octave", "octave-control", "octave-signal", "gnuplot", "fontconfig", "font-ttf-dejavu-sans-mono", "font-ttf-ubuntu",
-  "ngspice-exe", "gmsh", "calculix", "maxima", "ecl", "bubblewrap",
+  "ngspice-exe", "gmsh", "calculix", "maxima", "ecl", "bubblewrap", "ghostscript",
 ]
 files = ["bin/git", "share/git-core/templates/*", "share/terminfo/78/xterm*", "share/terminfo/6c/linux", "share/terminfo/64/dumb"]
 drop = [
@@ -48,11 +62,12 @@ drop = [
   "lib/ecl-*/ecl", "lib/ecl-*/maxima.fas", "share/maxima/*.pdf", "share/maxima/*.ps", "share/octave/*/doc/*", "compiler_compat/*", "share/python_compiler_compat/*", "*-tst", "bin/ecl-config", "bin/rmaxima", "bin/f2py", "bin/numpy-config", "bin/fonttools", "bin/pyft*", "bin/ttx", "bin/onelab*", "*.orig", "share/gmsh/*", "share/ecl/*.lsp",
   "*/fmpy/remoting/win*", "*/fmpy/remoting/linux64/server*", "*/conda-site.pth", "lib/gmsh.jl", "lib/liboctgui*", "lib/libgmsh.so*", "bin/onelab.py", "bin/fc-*",
 ]
+keep = ["share/info/maxima*", "lib/ecl-*/ecl", "include/ecl/*"]  # Maxima's help, and what its Lisp wants to see when it loads add-ons
 modules = ["numpy", "scipy", "sympy", "mpmath", "matplotlib", "pytest", "fmpy", "mujoco"]
 
 [pack.tools]
 python = { path = "bin/python3", package = "python", check = ["-I", "-c", "import numpy, scipy.linalg, sympy, mujoco"] }
-octave = { path = "bin/octave-cli", package = "octave", check = ["--version"] }
+octave = { path = "bin/octave-cli", package = "octave", env = ["OCTAVE_HOME={pack}", "OCTAVE_EXEC_HOME={pack}", "XDG_RUNTIME_DIR=/tmp"], check = ["--norc", "--eval", "pkg load control signal; assert (mean ([1 2 3]), 2)"] }
 gnuplot = { path = "bin/gnuplot", package = "gnuplot", check = ["--version"] }
 ngspice = { path = "bin/ngspice", package = "ngspice-exe", check = ["-v"] }
 gmsh = { path = "bin/gmsh", package = "gmsh", check = ["--version"] }

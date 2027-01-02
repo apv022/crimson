@@ -421,7 +421,7 @@ def select(tree, pack, libdirs, host_ok):
     """The files of a pack: packages kept whole, chosen files, and what they load."""
     drop, whole = pack.get("drop", []), set(pack.get("packages", []))
     for n in whole - set(tree.parts): sys.exit(f"{pack['name']}: no package {n} in the tree {tree.name}")
-    start = {r for r, o in tree.owner.items() if (o in whole or match(r, pack.get("files", []))) and not match(r, drop)}
+    start = {r for r, o in tree.owner.items() if (o in whole or match(r, pack.get("files", []))) and not match(r, drop) or match(r, pack.get("keep", []))}
     for g in pack.get("files", []):
         if not any(fnmatch.fnmatchcase(r, g) for r in start): sys.exit(f"{pack['name']}: nothing matches {g}")
     keep, missing = closure(tree, start, libdirs, host_ok)
@@ -460,6 +460,12 @@ def prepare(r, l, name):
     link_conda(tree, l["conda"][name])
     py = next((p["version"].rsplit(".", 1)[0] for p in l["conda"][name] if p["name"] == "python"), None)
     for w in r.get("extra", {}).get(name, {}).get("wheels", []): link_wheel(tree, l["wheels"][w], py)
+    for c in r.get("patch", []):
+        if c["tree"] != name: continue
+        f = tree.root / c["file"]
+        text = f.read_text()
+        if text.count(c["old"]) != 1: sys.exit(f"{c['file']}: the text to patch is there {text.count(c['old'])} times")
+        tree.write(c["file"], text.replace(c["old"], c["new"]).encode(), tree.owner[c["file"]], f.stat().st_mode & 0o777)
     return tree, ["lib", *r.get("extra", {}).get(name, {}).get("libdirs", [])], True
 
 
