@@ -55,6 +55,9 @@ func init() {
 			return nil
 		}})
 
+	tools.Define(tools.Def{ID: "avr-board", Name: "Simulated board (ready-made, or built with gcc)", Binaries: []string{"gcc"}, VersionArgs: []string{"-dumpfullversion"}, VersionRe: `(\d[\d.]*)`,
+		License: "AGPL-3.0", Domain: domain, Install: map[string]string{"apt": "build-essential", "pacman": "base-devel"}})
+
 	op.Register(op.Func{S: op.Spec{ID: "avr.build", Domain: domain, Title: "Compile AVR firmware", Risk: op.Code, Needs: []string{"avr-gcc"},
 		Summary: "Compiles the C and C++ files of a folder with avr-gcc into firmware (ELF and Intel HEX), and reports how much flash and RAM it needs.",
 		Params:  schema.Obj(append([]schema.Field{schema.R("dir", sourceDir())}, buildFields()...)...), Metrics: sizeMetrics,

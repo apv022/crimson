@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"github.com/apv022/crimson/internal/safepath"
 	"github.com/apv022/crimson/internal/sandbox"
 	"github.com/apv022/crimson/internal/schema"
+	"github.com/apv022/crimson/internal/tools"
 )
 
 //go:embed sim/board.c
@@ -39,7 +41,7 @@ func init() {
 			Items: schema.Obj(schema.R("channel", schema.Int("Channel").Range(0, 7)), schema.R("offset", schema.Qty("Offset", "V")),
 				schema.F("amplitude", schema.Qty("Amplitude", "V").With(0.0)), schema.F("frequency", schema.Qty("Frequency", "Hz").With(0.0).AtLeast(0)))}),
 		schema.F("pins", (&schema.Schema{Type: schema.Array, Title: "Watch pins", MaxItems: 8, Items: schema.Str("")}).Doc("Port and bit, such as B5 (the LED of an Arduino Uno).")))
-	op.Register(op.Func{S: op.Spec{ID: "avr.simulate", Domain: domain, Title: "Run firmware on a simulated board", Risk: op.Code, Needs: []string{"avr-gcc", "simavr", "gcc"},
+	op.Register(op.Func{S: op.Spec{ID: "avr.simulate", Domain: domain, Title: "Run firmware on a simulated board", Risk: op.Code, Needs: []string{"avr-gcc", "simavr", "avr-board"},
 		Summary: "Runs AVR firmware in simavr for a given simulated time, with voltages on its analog pins and text on its serial port. What the firmware prints is recorded with exact simulated times and plotted; name=value pairs become signals and metrics.",
 		Params:  schema.Obj(fields...),
 		Metrics: append(append([]op.MetricDoc{
@@ -53,6 +55,39 @@ func init() {
 			"The serial line is ideal: a wrong baud rate, noise and clock error do not garble it.",
 			"The converter is ideal, with 10 bits and no noise, and samples voltages rounded to 1 mV."}},
 		F: simulate})
+}
+
+// boardProgram returns the program that runs simavr with voltages and a serial
+// line. The embedded pack has it ready; with the system's simavr it is built.
+func boardProgram(ctx context.Context, env *op.Env, sim *tools.Tool) (string, error) {
+	cc, err := env.Tool("avr-board")
+	if err != nil {
+		return "", err
+	}
+	if cc.Extra["pack"] != "" {
+		if _, err := env.Mkdir(".crimson"); err != nil {
+			return "", err
+		}
+		if sum := sha256.Sum256(boardSource); hex.EncodeToString(sum[:6]) == cc.Version && sim.Extra["pack"] != "" {
+			return cc.Path, nil
+		}
+		if cc, err = env.Tool("gcc"); err != nil {
+			return "", fmt.Errorf("the embedded pack belongs to another version of Crimson; install the pack of this one (pack_install): %w", err)
+		}
+	}
+	if _, err := env.Write(".crimson/board.c", boardSource); err != nil {
+		return "", err
+	}
+	env.Report(0.15, "preparing the board")
+	exit, err := programming.Run(ctx, env, cc, sandbox.Cmd{ReadOnly: sim.ReadOnly,
+		Args: []string{"-O2", "-o", ".crimson/board", ".crimson/board.c", "-isystem", sim.Extra["include"], "-L" + sim.Extra["lib"], "-Wl,-rpath," + sim.Extra["lib"], "-lsimavr", "-lm"}}, nil)
+	if err != nil {
+		return "", err
+	}
+	if exit != nil {
+		return "", fmt.Errorf("the simulated board could not be built against this simavr: %w", exit)
+	}
+	return filepath.Join(env.Work, ".crimson", "board"), nil
 }
 
 var pinRe = regexp.MustCompile(`^P?([A-L])([0-7])$`)
@@ -93,21 +128,9 @@ func simulate(ctx context.Context, env *op.Env) (*op.Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	cc, err := env.Tool("gcc")
-	if err != nil {
+	board := *sim
+	if board.Path, err = boardProgram(ctx, env, sim); err != nil {
 		return nil, err
-	}
-	if _, err := env.Write(".crimson/board.c", boardSource); err != nil {
-		return nil, err
-	}
-	env.Report(0.15, "preparing the board")
-	exit, err := programming.Run(ctx, env, cc, sandbox.Cmd{ReadOnly: sim.ReadOnly,
-		Args: []string{"-O2", "-o", ".crimson/board", ".crimson/board.c", "-isystem", sim.Extra["include"], "-L" + sim.Extra["lib"], "-Wl,-rpath," + sim.Extra["lib"], "-lsimavr", "-lm"}}, nil)
-	if err != nil {
-		return nil, err
-	}
-	if exit != nil {
-		return nil, fmt.Errorf("the simulated board could not be built against this simavr: %w", exit)
 	}
 
 	clock := env.Float("clock")
@@ -135,9 +158,7 @@ func simulate(ctx context.Context, env *op.Env) (*op.Result, error) {
 		fmt.Fprintf(&cfg, "input %s %s\n", num(env.Float("input_at")), hex.EncodeToString([]byte(in)))
 	}
 	env.Report(0.2, "simulating")
-	board := *sim
-	board.Path = filepath.Join(env.Work, ".crimson", "board")
-	exit, err = programming.Run(ctx, env, &board, sandbox.Cmd{Args: []string{elf, ".crimson/record.txt"}, Stdin: strings.NewReader(cfg.String())}, nil)
+	exit, err := programming.Run(ctx, env, &board, sandbox.Cmd{Args: []string{elf, ".crimson/record.txt"}, Stdin: strings.NewReader(cfg.String())}, nil)
 	if err != nil {
 		return r, err
 	}

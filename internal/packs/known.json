@@ -57,6 +57,25 @@
   "unpacked": 906216183,
   "version": "2027.1"
  },
+ "embedded": {
+  "components": 20,
+  "file": "embedded-2027.1.pack",
+  "files": 3677,
+  "id": "83926700473a72cfbf1054748432a405f9b869158a546822441f2efb007857eb",
+  "packed": 62859032,
+  "requires": [],
+  "sha256": "a73a6d2be76fd064cf48d3b8f52a62c916f685e98a251155386714384c664776",
+  "summary": "avr-gcc and avr-libc for AVR boards such as the Arduino Uno, the simavr simulator and AVRDUDE.",
+  "title": "Microcontrollers",
+  "tools": [
+   "avr-board",
+   "avr-gcc",
+   "avrdude",
+   "simavr"
+  ],
+  "unpacked": 354259844,
+  "version": "2027.1"
+ },
  "modelica": {
   "components": 65,
   "file": "modelica-2027.1.pack",

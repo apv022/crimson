@@ -354,9 +354,9 @@ def link_debs(tree, packages):
         for f in sorted(d.rglob("*")):
             if f.is_dir() and not f.is_symlink(): continue
             rel = str(f.relative_to(d))
-            rel = re.sub(r"^(bin|sbin|lib|lib64)/", r"usr/\1/", rel)
+            rel = re.sub(r"^(bin|sbin|lib|lib64|etc)/", r"usr/\1/", rel)
             if f.is_symlink() and os.readlink(f).startswith("/"):
-                target = re.sub(r"^/(bin|sbin|lib|lib64)/", r"/usr/\1/", os.readlink(f))
+                target = re.sub(r"^/(bin|sbin|lib|lib64|etc)/", r"/usr/\1/", os.readlink(f))
                 dst = tree.root / rel; dst.parent.mkdir(parents=True, exist_ok=True)
                 if os.path.lexists(dst): dst.unlink()
                 os.symlink(os.path.relpath(target, "/" + os.path.dirname(rel)), dst); tree.owner[rel] = p["name"]
@@ -464,7 +464,7 @@ def select(tree, pack, libdirs, host_ok):
     """The files of a pack: packages kept whole, chosen files, and what they load."""
     drop, whole = pack.get("drop", []), set(pack.get("packages", []))
     for n in whole - set(tree.parts): sys.exit(f"{pack['name']}: no package {n} in the tree {tree.name}")
-    start = {r for r, o in tree.owner.items() if (o in whole or match(r, [*pack.get("files", []), *pack.get("links", {})])) and not match(r, drop) or match(r, pack.get("keep", []))}
+    start = {r for r, o in tree.owner.items() if (o in whole or match(r, [*pack.get("files", []), *pack.get("links", {}), *(c["path"] for c in pack.get("program", []))])) and not match(r, drop) or match(r, pack.get("keep", []))}
     for g in pack.get("files", []):
         if not any(fnmatch.fnmatchcase(r, g) for r in start): sys.exit(f"{pack['name']}: nothing matches {g}")
     keep, missing = closure(tree, start, libdirs, host_ok)
@@ -481,25 +481,45 @@ def select(tree, pack, libdirs, host_ok):
     return {r for r in keep if not (tree.root / r).is_symlink() or resolves(r)}
 
 
+LIB = "usr/lib/x86_64-linux-gnu"
+
+
+def own_libc(tree, rel, conf):
+    """Makes a program use the C library and the other libraries of its tree."""
+    p = tree.root / rel
+    info = elf(p)
+    data = p.read_bytes(); mode = p.stat().st_mode & 0o777; p.unlink(); p.write_bytes(data); p.chmod(mode | 0o200)  # not the cached copy
+    sub = [os.path.normpath(d.lstrip("/")) for d in info[1] if d.startswith("/usr")]
+    dirs = [d for d in info[1] if d.startswith("$ORIGIN")] + ["$ORIGIN/" + os.path.relpath(d, os.path.dirname(rel)) for d in [LIB, *sub, *conf.get("libdirs", [])]]
+    a = ["--force-rpath", "--set-rpath", ":".join(dict.fromkeys(dirs))]
+    if info[2]: a += ["--set-interpreter", PREFIX + "/usr/lib64/ld-linux-x86-64.so.2"]
+    run(tool("patchelf"), *a, p)
+
+
+def compiled(r, l, trees, tree, c):
+    """A small program of Crimson's own, built with the compiler of a pack."""
+    if c["compiler"] not in trees: trees[c["compiler"]] = prepare(r, l, c["compiler"])
+    cc = trees[c["compiler"]][0].root / "bin/x86_64-conda-linux-gnu-gcc"
+    out = tree.root / c["path"]; out.parent.mkdir(parents=True, exist_ok=True); out.unlink(missing_ok=True)
+    shutil.copy(HERE / c["source"], WORK / "program.c")
+    run(cc, "-O2", "-o", out, "program.c", *[a.replace("{tree}", str(tree.root)) for a in c["args"]], "-Wl,--build-id=none,--allow-shlib-undefined", "-s", cwd=WORK, env={"PATH": "/usr/bin:/bin", "SOURCE_DATE_EPOCH": str(EPOCH), "LC_ALL": "C"})
+    tree.owner[c["path"]] = "crimson"
+    if tree.name in l["debs"]: own_libc(tree, c["path"], r["debs"][tree.name])
+
+
 def prepare(r, l, name):
     """Builds the tree a pack is cut from."""
     tree = Tree(name)
     if name in l["debs"]:
         link_debs(tree, l["debs"][name])
-        lib = "usr/lib/x86_64-linux-gnu"
         for rel in sorted(tree.owner):
             p = tree.root / rel
             if p.is_symlink() or not p.is_file(): continue
             info = elf(p)
             if not info or rel.startswith("usr/lib/debug") or "ld-linux" in rel or re.search(r"/(libc|libpthread|libdl)\.so\.\d$", rel): continue
             if info[2] is None and not info[0]: continue
-            data = p.read_bytes(); mode = p.stat().st_mode & 0o777; p.unlink(); p.write_bytes(data); p.chmod(mode | 0o200)  # not the cached copy
-            sub = [os.path.normpath(d.lstrip("/")) for d in info[1] if d.startswith("/usr")]
-            dirs = [d for d in info[1] if d.startswith("$ORIGIN")] + ["$ORIGIN/" + os.path.relpath(d, os.path.dirname(rel)) for d in [lib, *sub, *r["debs"][name].get("libdirs", [])]]
-            a = ["--force-rpath", "--set-rpath", ":".join(dict.fromkeys(dirs))]
-            if info[2]: a += ["--set-interpreter", PREFIX + "/usr/lib64/ld-linux-x86-64.so.2"]
-            run(tool("patchelf"), *a, p)
-        return tree, [lib, *r["debs"][name].get("libdirs", [])], False
+            own_libc(tree, rel, r["debs"][name])
+        return tree, [LIB, *r["debs"][name].get("libdirs", [])], False
     link_conda(tree, l["conda"][name])
     py = next((p["version"].rsplit(".", 1)[0] for p in l["conda"][name] if p["name"] == "python"), None)
     for w in r.get("extra", {}).get(name, {}).get("wheels", []): link_wheel(tree, l["wheels"][w], py)
@@ -579,8 +599,7 @@ def cmd_build(args):
             tree.write(dst, (HERE / src).read_bytes(), "crimson", 0o755 if dst.startswith("bin/") else 0o644)
         for rel, target in pack.get("links", {}).items():
             (tree.root / rel).unlink(missing_ok=True); os.symlink(target, tree.root / rel); tree.owner[rel] = tree.owner[os.path.normpath(os.path.join(os.path.dirname(rel), target))]
-        for rel, cmd in pack.get("make", {}).items():
-            run(HERE / cmd, tree.root, tree.root / rel, tool("patchelf"), PREFIX); tree.owner[rel] = "crimson"
+        for c in pack.get("program", []): compiled(r, l, trees, tree, c)
         keep = select(tree, pack, libdirs, host_ok)
         keep |= bytecode(tree, keep)
         keep.discard("")
@@ -624,8 +643,8 @@ def write(out, r, pack, tree, keep, have, shared):
     tools = {}
     for id, t in pack.get("tools", {}).items():
         if t["path"] not in keep: sys.exit(f"{name}: the program {t['path']} of {id} is not in the pack")
-        v = t.get("version") or versions[t["package"]]
-        tools[id] = {"path": t["path"], "version": re.sub(r"^\d+:|[+-].*$", "", v) if "version" not in t else v, **{k: t[k] for k in ("env", "check", "says") if k in t}}
+        v = sha(HERE / t["version_of"])[:12] if "version_of" in t else t.get("version") or versions[t["package"]]
+        tools[id] = {"path": t["path"], "version": re.sub(r"^\d+:|[+-].*$", "", v) if "package" in t else v, **{k: t[k] for k in ("env", "check", "says") if k in t}}
     manifest = {"format": "crimson-pack/1", "name": name, "version": version, "title": pack["title"], "summary": pack["summary"], "arch": "linux-amd64", "glibc": "" if pack.get("own_libc") else "%d.%d" % glibc,
                 "requires": pack.get("requires", []), "prefix": PREFIX, "size": size, "tools": tools, "modules": pack.get("modules", []),
                 "components": [{k: v for k, v in tree.parts[o].items() if k != "licenses"} for o in owners], "files": files}

@@ -157,3 +157,25 @@ drop = [
 
 [pack.tools]
 omc = { path = "bin/omc", package = "openmodelica-omc", env = ["OPENMODELICAHOME={pack}", "OPENMODELICALIBRARY={pack}/lib/omlibrary"], check = ["--version"] }
+
+[[pack]]
+name = "embedded"
+tree = "embedded"
+title = "Microcontrollers"
+summary = "avr-gcc and avr-libc for AVR boards such as the Arduino Uno, the simavr simulator and AVRDUDE."
+own_libc = true
+packages = ["gcc-avr", "avr-libc", "binutils-avr", "avrdude", "libsimavr2"]
+files = ["usr/lib64/ld-linux-x86-64.so.2", "usr/include/simavr/*", "usr/bin/simavr", "usr/lib/x86_64-linux-gnu/libsimavr.so*"]
+drop = ["usr/share/man/*", "usr/share/doc/*", "usr/share/locale/*", "usr/share/info/*", "usr/share/doc-base/*", "*/lto1", "*/cc1obj*", "*/plugin/*", "*/install-tools/*", "usr/lib/udev/*"]
+
+[[pack.program]]
+path = "usr/bin/crimson-avr-board"
+source = "../internal/adapters/embedded/sim/board.c"
+compiler = "omc"
+args = ["-isystem", "{tree}/usr/include", "-L{tree}/usr/lib/x86_64-linux-gnu", "-lsimavr", "-lm"]
+
+[pack.tools]
+avr-gcc = { path = "usr/bin/avr-gcc", package = "gcc-avr", check = ["-dumpversion"] }
+simavr = { path = "usr/bin/simavr", package = "simavr", check = ["--list-cores"], says = "atmega328p" }
+avr-board = { path = "usr/bin/crimson-avr-board", version_of = "../internal/adapters/embedded/sim/board.c" }
+avrdude = { path = "usr/bin/avrdude", package = "avrdude", check = ["-c", "?"], says = "arduino" }
