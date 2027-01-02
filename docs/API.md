@@ -1,4 +1,53 @@
-# HTTP API
+# How to reach Crimson
+
+Everything Crimson does is an action with a typed JSON input. Agents use them
+through Sol: `sol do crimson.ACTION --json --args JSON`. The same actions, with the
+same checks and approvals, are the tools `crimson_ACTION` over MCP (`crimson mcp`),
+`crimson do ACTION --json JSON` in a shell without Sol, and
+`POST api/v1/actions/ACTION` over HTTP, which the web page uses.
+
+## For agents
+
+```sh
+sol do --help                                                            # which apps there are
+sol do crimson.skills --json                                             # instructions by area
+sol do crimson.skill --json --args '{"name": "robotics-simulation"}'
+sol do crimson.capabilities --json --args '{"query": "robot arm motor"}' # find an operation
+sol do crimson.capability --json --args '{"operation": "robot.simulate"}' # its input schema and metrics
+sol do crimson.file_format --json --args '{"format": "experiment"}'      # the schema of a file you write
+sol do crimson.actions --json --args '{"name": "run"}'                   # the exact schema of an action
+```
+
+All schemas are plain JSON Schema. `params` of `run` is the `input` that
+`capability` returns. Three calls lead from nothing to a call that runs.
+
+- **Help in Sol.** `sol do --help crimson` lists the actions with what each returns.
+  `sol do crimson.run --help` writes out the nested parts, with `*` for what is
+  required. Sol's own schema has types, required fields, lists and choices, but no
+  texts, units, limits or "number or text", so the exact schema is in `actions`.
+- **Nested values** go in one `--args` object. Sol splits a flag such as
+  `--checks` at commas. `--args -` reads standard input.
+- **Experiment files.** `file_format` without `part` gives an outline that names the
+  parts. `"part": "actuators.dc-motor,sensors.encoder,control.joint-trajectory"`
+  gives those, and `"part": "all"` everything (31 KB). The table behind it is
+  compared with the compiler field by field in `internal/model/format_test.go`, and a
+  controller's fields come from the top of its own source.
+- **Short answers.** Everything that comes through `sol do` is short, also for the
+  owner in a shell, and so is every answer to an agent. `"full": true` gives the
+  complete record.
+- **Errors** have a code and a message that names the place, what is allowed
+  there and which action has the schema:
+  `bad_request: run: sweep.param: is required; the actions action with name "run" has the input schema`.
+- **What is the owner's alone** is not offered to agents or other apps, and is
+  refused if they try: `settings`, `save_settings`, `project_open`,
+  `project_forget`, `project_trust`, `approve` and `deny`.
+- **Approval.** Code, hardware and deletion answer
+  `{"approval": "ap-...", "status": "pending"}`. Poll `approval` with that id.
+
+There are no short commands for single actions, on purpose: one interface, and
+it describes itself.
+
+## HTTP
 
 Everything the UI does goes through these endpoints. All paths are relative to
 the page (the Sol proxy may serve Crimson under a prefix).
@@ -24,7 +73,8 @@ also when they come from a study or an earlier run (shown as the preview
 included. If anything changed, approving answers with an error and nothing runs.
 An approval given in Sol's inbox covers deletions only; code is asked about here.
 
-The list of actions with their input schemas is the `actions` action.
+The list of actions with their input schemas is the `actions` action (agents
+get the schemas with `name`, or with `full`).
 Result types: see `internal/op/result.go` (views), `internal/jobs/record.go`
 (runs) and `internal/actions`.
 

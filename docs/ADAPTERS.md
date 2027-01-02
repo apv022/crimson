@@ -93,7 +93,7 @@ or a citation). Never tune a tolerance to hide a wrong answer.
 `skills/<name>/SKILL.md`, following the Agent Skills format: front matter
 `name` (same as the folder, lower-case and hyphens) and `description` (at most
 1024 characters, saying when to use it). Cover: what it is for, commands
-(`crimson do ...` and the matching action JSON), inputs and outputs,
+(`sol do crimson.ACTION --json --args JSON`; `cmd/crimson/skill_test.go` checks each one), inputs and outputs,
 invariants, test cases with expected numbers, valid assumptions, limits and
 how to recover from errors. Write only what you ran.
 

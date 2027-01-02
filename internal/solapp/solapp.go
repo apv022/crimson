@@ -26,7 +26,9 @@ const ID = "crimson"
 // required, properties, items and enum. Values Sol cannot describe, such as a
 // number or a string with a unit, are left unconstrained; Crimson checks them
 // itself. What is lost is said in the action's description (describe).
-func solSchema(s *schema.Schema) *sol.Schema {
+func solSchema(s *schema.Schema) *sol.Schema { return reduce(s, 0) }
+
+func reduce(s *schema.Schema, depth int) *sol.Schema {
 	if s == nil {
 		return nil
 	}
@@ -38,7 +40,13 @@ func solSchema(s *schema.Schema) *sol.Schema {
 	if s.See != "" {
 		return out
 	}
+	// Sol refuses a wrong choice without saying which there are, and its help
+	// shows only those of the top level. Deeper ones are in the description,
+	// and Crimson refuses them in full.
 	for _, e := range s.Enum {
+		if depth > 1 {
+			break
+		}
 		if b, err := json.Marshal(e); err == nil {
 			out.Enum = append(out.Enum, b)
 		}
@@ -52,11 +60,11 @@ func solSchema(s *schema.Schema) *sol.Schema {
 			if out.Properties == nil {
 				out.Properties = map[string]*sol.Schema{}
 			}
-			out.Properties[name] = solSchema(p)
+			out.Properties[name] = reduce(p, depth+1)
 		}
 	}
 	if s.Items != nil {
-		out.Items = solSchema(s.Items)
+		out.Items = reduce(s.Items, depth+1)
 	}
 	return out
 }
@@ -95,10 +103,32 @@ func describe(a *actions.Action) string {
 				parts = append(parts, k)
 			}
 			text += fmt.Sprintf(" %s%s: {%s}.", name, list, strings.Join(parts, ", "))
+			for _, k := range group.Names() {
+				text += choices(k, group.Properties[k])
+			}
 		}
 	}
 	if nested {
 		text += " Exact types: crimson.actions with name " + a.Name + "."
+	}
+	return text
+}
+
+// choices lists the enumerations inside a group of a group.
+func choices(path string, s *schema.Schema) string {
+	text := ""
+	if s.See != "" {
+		return ""
+	}
+	if s.Items != nil {
+		s = s.Items
+	}
+	for _, k := range s.Names() {
+		p := s.Properties[k]
+		if len(p.Enum) > 1 {
+			text += fmt.Sprintf(" %s.%s: %s.", path, k, strings.Join(p.Enum, "|"))
+		}
+		text += choices(path+"."+k, p)
 	}
 	return text
 }

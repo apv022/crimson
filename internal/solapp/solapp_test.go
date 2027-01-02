@@ -107,6 +107,7 @@ func TestActionCallers(t *testing.T) {
 // Nothing that Crimson's schemas say is lost on the way to Sol: it is in Sol's
 // schema, or in the action's description, which Sol shows.
 func TestSolSchemaKeepsWhatItCan(t *testing.T) {
+	described := ""
 	var same func(where string, in *schema.Schema, out *sol.Schema)
 	same = func(where string, in *schema.Schema, out *sol.Schema) {
 		if out == nil {
@@ -123,8 +124,16 @@ func TestSolSchemaKeepsWhatItCan(t *testing.T) {
 		if in.See != "" {
 			return
 		}
-		if len(out.Enum) != len(in.Enum) || len(out.Properties) != len(in.Properties) || (out.Items == nil) != (in.Items == nil) {
-			t.Errorf("%s: choices, properties or items are lost", where)
+		// A choice below the top level is in the description (see reduce).
+		at := strings.Count(where, ".") + strings.Count(where, "[]")
+		if at < 2 && len(out.Enum) != len(in.Enum) {
+			t.Errorf("%s: choices are lost", where)
+		}
+		if at >= 2 && len(in.Enum) > 1 && (out.Enum != nil || !strings.Contains(described, strings.Join(in.Enum, "|"))) {
+			t.Errorf("%s: %v is not in the description", where, in.Enum)
+		}
+		if len(out.Properties) != len(in.Properties) || (out.Items == nil) != (in.Items == nil) {
+			t.Errorf("%s: properties or items are lost", where)
 		}
 		if !in.Opt && strings.Join(out.Required, " ") != strings.Join(in.Required, " ") {
 			t.Errorf("%s: required %v, want %v", where, out.Required, in.Required)
@@ -143,6 +152,7 @@ func TestSolSchemaKeepsWhatItCan(t *testing.T) {
 			t.Errorf("%s must not be offered", s.Name)
 			continue
 		}
+		described = s.Description
 		same(a.Name, a.Params, s.Input)
 		if a.Returns == "" || !strings.Contains(s.Description, "Returns "+a.Returns) {
 			t.Errorf("%s does not say what it returns", a.Name)
@@ -168,7 +178,7 @@ func TestSolSchemaKeepsWhatItCan(t *testing.T) {
 		`{"project":"p","operation":"x","timeout":30,"sweep":{"param":"a","values":["1 m",2],"from":"1 mm"}}`: true,
 		`{"project":"p","operation":"x","sweep":{},"optimize":{},"convergence":{}}`:                           true,
 		`{"project":"p","checks":[{"metric":"m","op":"between","value":[1,"2 m"]}]}`:                          true,
-		`{"project":"p","checks":[{"metric":"m","op":"=<","value":1}]}`:                                       false,
+		`{"project":"p","checks":[{"metric":"m","op":"=<","value":1}]}`:                                       true, // Crimson names the choices
 		`{"project":"p","checks":[{"metric":"m","op":"<"}]}`:                                                  false,
 		`{"operation":"x"}`: false,
 	} {
