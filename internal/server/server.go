@@ -260,7 +260,18 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Accel-Buffering", "no")
 	_ = rc.SetWriteDeadline(time.Time{})
+	// An agent's token can be revoked while its stream is open.
+	known := func() bool {
+		if actor.IsPerson() {
+			return true
+		}
+		a, err := s.o.Auth.Actor(r)
+		return err == nil && a == actor
+	}
 	send := func(e events.Event) bool {
+		if !known() {
+			return false
+		}
 		e, ok := s.o.Core.EventFor(actor, e)
 		if !ok {
 			return true
@@ -300,6 +311,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		case <-ping.C:
+			if !known() {
+				return
+			}
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
 				return
 			}
