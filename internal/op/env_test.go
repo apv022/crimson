@@ -2,6 +2,7 @@ package op
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -59,11 +60,11 @@ func TestScriptsHaveAMemoryLimit(t *testing.T) {
 // A run that is stopped for its memory says so.
 func TestMemoryLimitIsNamed(t *testing.T) {
 	e := &Env{Work: t.TempDir(), Tools: tools.NewRegistry(), Sandbox: sandbox.New(sandbox.ModeAuto), Limits: sandbox.Limits{MaxMemoryMB: 300}}
-	py, err := e.Tools.Find("python")
+	bin, err := exec.LookPath("python3")
 	if err != nil {
 		t.Skip(err)
 	}
-	_, err = e.Exec(t.Context(), py, sandbox.Cmd{Args: []string{"-c", "import time\nb = bytearray(600 << 20)\ntime.sleep(20)"}})
+	_, err = e.Exec(t.Context(), &tools.Tool{Name: "Python", Path: bin}, sandbox.Cmd{Args: []string{"-c", "import time\nb = bytearray(600 << 20)\ntime.sleep(20)"}})
 	if err == nil || !strings.Contains(err.Error(), "of memory in") || !strings.Contains(err.Error(), "over the limit of 0.3 GB") {
 		t.Fatal(err)
 	}
