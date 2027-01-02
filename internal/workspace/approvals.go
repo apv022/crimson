@@ -65,7 +65,11 @@ type Approval struct {
 	Secret string `json:"secret,omitempty"`
 }
 
-const maxApprovals = 200
+const (
+	maxApprovals   = 200
+	maxPending     = 50
+	maxPendingEach = 20
+)
 
 func (w *Workspace) approvalsFile() string { return filepath.Join(w.Dir, "approvals.json") }
 
@@ -114,13 +118,20 @@ func (w *Workspace) AddApproval(a Approval) (*Approval, error) {
 		return nil, err
 	}
 	w.expireLocked()
-	pending := 0
+	pending, own := 0, 0
 	for _, x := range w.approvals {
 		if x.Status == Pending {
 			pending++
+			if x.Kind == a.Kind && x.ActorID == a.ActorID {
+				own++
+			}
 		}
 	}
-	if pending >= 50 {
+	// One agent in a loop must not shut out the others.
+	if own >= maxPendingEach {
+		return nil, fmt.Errorf("%d requests of yours are waiting for the owner already; approval_withdraw takes one back", own)
+	}
+	if pending >= maxPending {
 		return nil, errors.New("too many requests are already waiting for approval")
 	}
 	w.approvals = append(w.approvals, &a)

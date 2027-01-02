@@ -11,11 +11,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/apv022/crimson/internal/events"
 	"github.com/apv022/crimson/internal/jobs"
 	"github.com/apv022/crimson/internal/op"
 	"github.com/apv022/crimson/internal/project"
+	"github.com/apv022/crimson/internal/study"
 	"github.com/apv022/crimson/internal/workspace"
 )
 
@@ -286,4 +288,54 @@ func runChange(verb string) func(*Call) ([]string, error) {
 		}
 		return lines, nil
 	}
+}
+
+// planAnswer is a plan with what the owner should look at before running it.
+type planAnswer struct {
+	*jobs.Plan
+	// AgentWrote are the files, of those that decide what code runs, that an
+	// agent was the last to write.
+	AgentWrote []string `json:"agentWrote,omitempty"`
+}
+
+// unread lists the study and input files of a run of code whose present content
+// comes from an agent: the owner who starts the run approves them unseen.
+func (c *Core) unread(p *project.Project, req *jobs.Request, plan *jobs.Plan) []string {
+	risky := false
+	for _, id := range append([]string{req.Operation}, stageOperations(req)...) {
+		o, ok := op.Get(id)
+		risky = risky || ok && o.Spec().Risk != op.Safe
+	}
+	if !risky {
+		return nil
+	}
+	written := c.Workspace.WrittenByAgents(p.ID)
+	var out []string
+	if rel, err := study.PathFor(req.Study); req.Study != "" && err == nil && written[rel] != "" {
+		if b, err := p.ReadBytes(rel, 1<<20); err == nil && sha(b) == written[rel] {
+			out = append(out, rel)
+		}
+	}
+	for path, sum := range plan.Inputs {
+		if written[path] == sum {
+			out = append(out, path)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// changes is the action's Change with every line on one line: a file, project or
+// agent name must not be able to add a line of its own, or reverse the text.
+func (c *Call) changes() ([]string, error) {
+	lines, err := c.Action.Change(c)
+	for i, l := range lines {
+		lines[i] = strings.Map(func(r rune) rune {
+			if !unicode.IsPrint(r) {
+				return '\uFFFD'
+			}
+			return r
+		}, l)
+	}
+	return lines, err
 }

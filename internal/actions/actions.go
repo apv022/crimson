@@ -269,7 +269,7 @@ func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw 
 		}
 	}
 	if h.reviewed != nil && a.Change != nil {
-		if lines, err := a.Change(call); err != nil {
+		if lines, err := call.changes(); err != nil {
 			return nil, err
 		} else if changePrint(lines) != h.reviewed.Request {
 			return nil, Errorf("conflict", "what this request would change is not what was reviewed any more; ask again")
@@ -331,7 +331,7 @@ func (c *Core) gate(call *Call, raw map[string]any) (any, error) {
 	}
 	var change []string
 	if a.Change != nil {
-		lines, err := a.Change(call)
+		lines, err := call.changes()
 		if err != nil {
 			return nil, err
 		}

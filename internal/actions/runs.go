@@ -340,7 +340,7 @@ func init() {
 			if !wantsFull(c) {
 				return briefPlan(plan), nil
 			}
-			return plan, nil
+			return planAnswer{plan, c.Core.unread(p, req, plan)}, nil
 		}})
 
 	register(&Action{Name: "run", Effect: Write, Level: workspace.LevelRun, Summary: "Run a study or an operation as a job, and wait for it up to wait seconds. capability has the schema of params.",

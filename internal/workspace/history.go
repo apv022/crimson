@@ -142,6 +142,19 @@ func (w *Workspace) AgentWrote(project, path, sha256 string) error {
 	})
 }
 
+// WrittenByAgents tells for each path the hash of what an agent last wrote there.
+func (w *Workspace) WrittenByAgents(project string) map[string]string {
+	dir, err := w.historyDir(project)
+	if err != nil {
+		return nil
+	}
+	h, _ := readHistory(dir)
+	if h == nil {
+		return nil
+	}
+	return h.Written
+}
+
 // Versions lists what is kept of a project, newest first, of one file or all.
 func (w *Workspace) Versions(project, path string) ([]Version, error) {
 	dir, err := w.historyDir(project)

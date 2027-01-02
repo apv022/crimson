@@ -107,6 +107,7 @@ export default async function studyPage(ctx) {
       const inputs = Object.keys(plan.inputs || {}).length;
       fill(status, plan.missing?.length ? [icon("warning"), h("span", `Needs ${toolNames(plan.missing)}. `, h("a", { href: "#/tools" }, "How to install it"))] : [icon("check"), h("span.muted", `Ready: ${plural(plan.runs, "run")}${inputs ? `, ${plural(inputs, "input file")}` : ""}`)]);
       status.dataset.tone = plan.missing?.length ? "warn" : "ok";
+      if (plan.agentWrote?.length) { status.dataset.tone = "warn"; status.append(h("span", "This runs code. An agent was the last to write ", plan.agentWrote.slice(0, 4).map((f, i) => [i > 0 && ", ", h("a", { href: `#/p/${project}/file/${f}` }, f)]), plan.agentWrote.length > 4 && ` and ${plan.agentWrote.length - 4} more`, ". Read it before you run it.")); }
       if (plan.missing?.length) okay = false;
     } catch (e) {
       if (e.name === "AbortError") return;

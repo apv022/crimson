@@ -78,6 +78,9 @@ func init() {
 			list, err := Skills()
 			return map[string]any{"skills": list, "also": "agents: what you may do here. capabilities with a query: the operation for a task. actions: every action, and which ask the owner. file_history and file_restore: what you replaced or deleted."}, err
 		}})
+	register(&Action{Name: "licenses", Summary: "The licenses of Crimson and of what is built into it, as text. tools names the licenses of the solvers.",
+		Returns: "{text}", Quiet: true,
+		Run: func(c *Call) (any, error) { return map[string]any{"text": crimson.Licenses()}, nil }})
 	register(&Action{Name: "skill", Summary: "Read one skill: the commands, expected numbers, limits and what to do about errors.",
 		Returns: "{name, text}", Quiet: true,
 		Params: schema.Obj(schema.R("name", schema.Str("Skill").Doc("A name from the skills action"))),

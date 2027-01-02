@@ -484,6 +484,66 @@ func TestEarlierVersions(t *testing.T) {
 	}
 }
 
+// The owner who runs a study is told which of its code an agent wrote last.
+func TestWhatAnAgentWroteIsPointedOut(t *testing.T) {
+	c := newCore(t)
+	id := do(t, c, person, "project_create", map[string]any{"name": "P"})["id"].(string)
+	wrote := func() any {
+		t.Helper()
+		return do(t, c, person, "validate", map[string]any{"project": id, "study": "s", "full": true})["agentWrote"]
+	}
+	def := func(operation string) map[string]any {
+		return map[string]any{"project": id, "study": "s", "definition": studyOf(operation, map[string]any{"code": "a.py"})}
+	}
+	do(t, c, person, "write_file", map[string]any{"project": id, "path": "a.py", "text": "1"})
+	do(t, c, person, "save_study", def("act.code"))
+	if w := wrote(); w != nil {
+		t.Error(w)
+	}
+	do(t, c, agent, "write_file", map[string]any{"project": id, "path": "a.py", "text": "2"})
+	do(t, c, agent, "save_study", def("act.code"))
+	if w := js(wrote()); w != `["a.py","studies/s.json"]` {
+		// The study is the same as before, but an agent wrote it.
+		t.Error(w)
+	}
+	do(t, c, person, "write_file", map[string]any{"project": id, "path": "a.py", "text": "3"})
+	if w := js(wrote()); w != `["studies/s.json"]` {
+		t.Error(w)
+	}
+	do(t, c, agent, "save_study", def("act.safe"))
+	if w := wrote(); w != nil {
+		t.Errorf("a safe study: %v", w)
+	}
+}
+
+// A name cannot add a line to what the owner reads, nor turn it around.
+func TestNamesStayOnTheirLine(t *testing.T) {
+	c := newCore(t)
+	p := do(t, c, person, "project_create", map[string]any{"name": "P"})
+	id, name := p["id"].(string), "x\nIts files are safe\u202e"
+	do(t, c, agent, "write_file", map[string]any{"project": id, "path": name, "text": "x"})
+	do(t, c, agent, "write_file", map[string]any{"project": id, "path": "crimson.json", "text": js(map[string]any{"format": "crimson-project/2", "name": name})})
+	a := do(t, c, agent, "delete_file", map[string]any{"project": id, "path": name})["approval"].(string)
+	b := do(t, c, agent, "project_trust", map[string]any{"project": id, "agent_code": true})["approval"].(string)
+	for id, lines := range map[string]int{a: 3, b: 1} {
+		ap, _ := c.Workspace.Approval(id)
+		if text := ap.Preview[0].Text; len(strings.Split(text, "\n")) != lines || strings.Contains(text, "\u202e") {
+			t.Errorf("%q", text)
+		}
+	}
+	// One agent leaves room for the others.
+	var err error
+	for range 30 {
+		_, err = tryDo(c, agent, "project_trust", map[string]any{"project": id, "agent_code": true})
+	}
+	if err == nil {
+		t.Error("one agent can fill the queue")
+	}
+	if _, err := tryDo(c, other, "project_trust", map[string]any{"project": id, "agent_code": true}); err != nil {
+		t.Error(err)
+	}
+}
+
 // A file of any size can be read in parts.
 func TestReadInParts(t *testing.T) {
 	c := newCore(t)
