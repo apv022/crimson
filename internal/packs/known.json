@@ -58,19 +58,19 @@
   "version": "2027.1"
  },
  "desktop": {
-  "components": 84,
+  "components": 93,
   "file": "desktop-2027.1.pack",
-  "files": 1399,
-  "id": "e0e80d9aab7fb445c41c3d09c4f76ae3f895f250fb063f3fd3c44b3839756ae4",
-  "packed": 132958084,
+  "files": 1469,
+  "id": "8d8315d61c195972b8866f1fe38a495810ea53a49a471b9fb9ea5c1c13448421",
+  "packed": 208700660,
   "requires": [],
-  "sha256": "03446abdfd51d277bb2b771e7e0d015182eb381a4082495b3583816270c82249",
+  "sha256": "a3ceaf9bc0c5c9ef08c445ad5b30ce965364a77d2f8c1178e3a1aa01f0b3bce2",
   "summary": "WebKitGTK and GTK, for Crimson's own window. Without it Crimson opens in your browser.",
   "title": "Window",
   "tools": [
    "window"
   ],
-  "unpacked": 407558371,
+  "unpacked": 657026531,
   "version": "2027.1"
  },
  "embedded": {

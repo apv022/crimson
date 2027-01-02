@@ -8,7 +8,7 @@ version = "2027.1"
 tools = ["patchelf", "zstd"]
 openfoam = ["openfoam"]
 omc = ["openmodelica-omc"]
-desktop = ["webkit2gtk4.1", "gtk3", "adwaita-icon-theme", "glib-networking", "gst-plugins-base"]
+desktop = ["webkit2gtk4.1", "gtk3", "adwaita-icon-theme", "glib-networking", "gst-plugins-base", "mesa-llvmpipe"]
 solvers = ["python=3.14", "numpy", "scipy", "sympy", "matplotlib-base", "fmpy", "pytest", "octave", "octave-control", "octave-signal", "gnuplot", "ngspice", "gmsh", "calculix", "freecad", "maxima", "bubblewrap", "git"]
 
 [wheels.mujoco]
@@ -210,7 +210,7 @@ name = "desktop"
 tree = "desktop"
 title = "Window"
 summary = "WebKitGTK and GTK, for Crimson's own window. Without it Crimson opens in your browser."
-packages = ["webkit2gtk4.1", "glib-networking", "fontconfig"]
+packages = ["webkit2gtk4.1", "glib-networking", "fontconfig", "mesa-libgallium", "mesa-llvmpipe", "libegl", "libgl", "font-ttf-ubuntu", "font-ttf-dejavu-sans-mono"]
 files = ["lib/libgtk-3.so*", "lib/gtk-3.0/3.0.0/immodules/*", "lib/gtk-3.0/3.0.0/immodules.cache", "lib/gdk-pixbuf-2.0/*/loaders/*svg*", "lib/gdk-pixbuf-2.0/*/loaders.cache", "share/glib-2.0/schemas/*", "share/icons/Adwaita/*", "share/icons/hicolor/index.theme", "share/X11/locale/*", "share/themes/Default/*", "lib/gstreamer-1.0/libgstcoreelements.so", "lib/gstreamer-1.0/libgstapp.so"]
 drop = ["include/*", "*.a", "*.la", "*/pkgconfig/*", "share/gir-1.0/*", "lib/girepository-1.0/*", "share/gtk-doc/*", "share/man/*", "share/doc/*", "share/locale/*", "etc/conda/*", "bin/*", "libexec/installed-tests/*", "share/installed-tests/*", "share/icons/Adwaita/cursors/*", "share/gettext/*"]
 keep = ["bin/bwrap", "bin/xdg-dbus-proxy"]
