@@ -8,7 +8,7 @@ folders changes.
 <!-- packs -->
 <!-- /packs -->
 
-The component lists, licences and sources are in [SBOM.md](SBOM.md).
+The component lists, licences and sources are in [PACKS-SBOM.md](PACKS-SBOM.md).
 
 ## Using them
 
@@ -88,7 +88,7 @@ hidden folders, deleted next time, or a folder that is tried again.
 
 ```sh
 export CRIMSON_PACKS_WORK=/big/disk       # 12 GB of downloads and trees
-make packs                                # dist/packs and docs/SBOM.md
+make packs                                # dist/packs and docs/PACKS-SBOM.md
 make dist                                 # the folder, the .tar and its hash
 ```
 
@@ -105,7 +105,7 @@ Crimson, because Crimson embeds their ids.
   (`CRIMSON_PACKS_LEVEL=3` for quick builds).
 - To update: change the recipe if needed, run
   `MICROMAMBA=/path/to/micromamba python3 -I packaging/packs.py lock [NAME]`, build, run the tests below,
-  commit lock.json, known.json and SBOM.md together. Raise `version` in the recipe.
+  commit lock.json, known.json and PACKS-SBOM.md together. Raise `version` in the recipe.
 - A pack is cut from a tree of linked upstream packages: whole packages, chosen
   files, and every library that their programs name (from the ELF headers).
   Libraries that are only opened at run time must be listed; the build

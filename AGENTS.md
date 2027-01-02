@@ -32,6 +32,8 @@ and an MCP bridge. Read HANDOFF.md for where the work stands.
 | internal/adapters/DOMAIN | The adapters, with their tests |
 | internal/jobs | Durable runs, provenance, sweeps, chained stages, telemetry, cancel, recovery |
 | internal/sandbox | bubblewrap and prlimit process isolation |
+| internal/packs | Solver packs: unpack, check, find (docs/PACKS.md) |
+| packaging | The recipe, lock and builder of the packs, and the installer |
 | internal/tools, proc, safepath | Solver discovery, process checks, safe paths |
 | internal/workspace | Projects, agent tokens, approval queue, activity |
 | internal/project, study, checks, units, schema | The project format |

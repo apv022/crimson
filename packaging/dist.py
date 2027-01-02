@@ -32,7 +32,7 @@ def main(version, programs, packs, out):
         try: os.link(src, d / "packs" / k["file"])
         except OSError: shutil.copy(src, d / "packs")
     for f in ("LICENSE", "THIRD-PARTY-NOTICES.md"): shutil.copy(ROOT / f, d)
-    shutil.copy(ROOT / "docs/SBOM.md", d / "PROVENANCE.md")
+    shutil.copy(ROOT / "docs/PACKS-SBOM.md", d / "PROVENANCE.md")
     for f in ("install.sh", "uninstall.sh"): shutil.copy(ROOT / "packaging/dist" / f, d)
     size = sum(k["unpacked"] for k in known.values())
     order = sorted(known, key=lambda n: (n != "core", n))

@@ -22,7 +22,7 @@ sol-app: headless
 # 2.5 GB the first time; give CRIMSON_PACKS_WORK to keep that elsewhere.
 packs:
 	python3 -I packaging/packs.py build $(PACKS)
-	python3 -I packaging/packs.py notices $(PACKS) docs/SBOM.md
+	python3 -I packaging/packs.py notices $(PACKS) docs/PACKS-SBOM.md
 
 # The complete package: both programs, the packs and the installer.
 dist: headless desktop
