@@ -192,7 +192,7 @@ noise and Monte Carlo analysis, and editing KiCad files. Details:
 | `arduino.build` | Compile an Arduino sketch. Compiles a sketch with Arduino CLI, offline, using a core that is already installed. Crimson never downloads cores or libraries. | code | arduino-cli |
 | `avr.build` | Compile AVR firmware. Compiles the C and C++ files of a folder with avr-gcc into firmware (ELF and Intel HEX), and reports how much flash and RAM it needs. | code | avr-gcc |
 | `avr.flash` | Write firmware to a board. Replaces the program on a real board through its serial bootloader with AVRDUDE, then reads it back to verify. The program that was there is lost. Fuses, lock bits and the bootloader are never touched. | hardware | avrdude |
-| `avr.simulate` | Run firmware on a simulated board. Runs AVR firmware in simavr for a given simulated time, with voltages on its analog pins and text on its serial port. What the firmware prints is recorded with exact simulated times and plotted; name=value pairs become signals and metrics. | code | avr-gcc, simavr, gcc |
+| `avr.simulate` | Run firmware on a simulated board. Runs AVR firmware in simavr for a given simulated time, with voltages on its analog pins and text on its serial port. What the firmware prints is recorded with exact simulated times and plotted; name=value pairs become signals and metrics. | code | avr-gcc, simavr, avr-board |
 | `serial.monitor` | Record a serial port. Listens to a real device on a serial port for a given time and plots the numbers it prints. It can send one line first. Opening the port restarts many Arduino boards. | hardware | none |
 <!-- /ops -->
 

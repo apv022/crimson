@@ -20,6 +20,7 @@ import argparse, json, os, shutil, signal, subprocess, sys, tempfile, time, urll
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--sol", required=True)
 ap.add_argument("--crimson", required=True)
+ap.add_argument("--app", help="a built distribution to install as it is, with its solver packs")
 ap.add_argument("--browser")
 ap.add_argument("--shots")
 ap.add_argument("--keep", action="store_true", help="keep the folder and print where it is")
@@ -140,12 +141,21 @@ def main():
         device = json.loads(a.sol("status", "--json"))["me"]["device"]["id"]
         up = until(lambda: "session  self" in b.sol("status"))
         ok("phone and anchor are paired", up, next((l for l in b.sol("status").splitlines() if l.startswith("transport direct")), ""))
-        subprocess.run([opt.crimson, "sol-install", f"{top}/app"], check=True, capture_output=True)
-        a.sol("app", "install", f"{top}/app")
+        if not opt.app:
+            subprocess.run([opt.crimson, "sol-install", f"{top}/app"], check=True, capture_output=True)
+        a.sol("app", "install", opt.app or f"{top}/app")
         page = Page(b, device)
         ok("the phone finds Crimson on the anchor, with nothing installed itself", until(page.find) and "crimson" not in b.sol("apps"))
         who = page.get("/api/v1/session")
         ok("it is the owner there", who.get("actor", {}).get("kind") == "person" and who.get("mode") == "sol", json.dumps(who.get("actor")))
+
+        if opt.app:
+            first = until(lambda: [p["state"] for p in page.do("packs")["packs"]])
+            ok("the app says that it unpacks its solvers", "installing" in first, ", ".join(first))
+            t = time.time()
+            ready = until(lambda: all(p["state"] == "installed" for p in page.do("packs")["packs"]), 600, 1)
+            ok("every solver pack is ready without a restart", ready, f"{time.time() - t:.0f} s")
+            ok("the sandbox is the bundled one", page.do("tools")["sandbox"] == "bubblewrap")
 
         # A job started from the phone.
         project = page.do("project_create", name="Arm", example="robot-arm")["id"]
