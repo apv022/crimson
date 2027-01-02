@@ -60,11 +60,11 @@
  "embedded": {
   "components": 20,
   "file": "embedded-2027.1.pack",
-  "files": 3677,
-  "id": "83926700473a72cfbf1054748432a405f9b869158a546822441f2efb007857eb",
-  "packed": 62859032,
+  "files": 3674,
+  "id": "c124636323525f3ef3dda6a8f1731cb6443190b12b0d5ab972895c70f241517f",
+  "packed": 38207074,
   "requires": [],
-  "sha256": "a73a6d2be76fd064cf48d3b8f52a62c916f685e98a251155386714384c664776",
+  "sha256": "cb6c4bc29c9d39f73a2ff39afe3cc3386058f67b8979779a1c9df3865b2b7ddc",
   "summary": "avr-gcc and avr-libc for AVR boards such as the Arduino Uno, the simavr simulator and AVRDUDE.",
   "title": "Microcontrollers",
   "tools": [
@@ -73,7 +73,23 @@
    "avrdude",
    "simavr"
   ],
-  "unpacked": 354259844,
+  "unpacked": 288384530,
+  "version": "2027.1"
+ },
+ "kicad": {
+  "components": 146,
+  "file": "kicad-2027.1.pack",
+  "files": 617,
+  "id": "ea83c3be0416b67c4a2497e09ec00520442832aa90f98dbdf7003fa00dd89184",
+  "packed": 99865080,
+  "requires": [],
+  "sha256": "b5ac4e6573427a6ab0e34d9a6ac143ca68900d33b6c64a200577e3320855a77c",
+  "summary": "kicad-cli: rule checks of schematics and boards, netlists, Gerber files and drawings.",
+  "title": "KiCad",
+  "tools": [
+   "kicad-cli"
+  ],
+  "unpacked": 269062890,
   "version": "2027.1"
  },
  "modelica": {
@@ -90,6 +106,22 @@
    "omc"
   ],
   "unpacked": 553261924,
+  "version": "2027.1"
+ },
+ "openscad": {
+  "components": 81,
+  "file": "openscad-2027.1.pack",
+  "files": 363,
+  "id": "4543cd0978bcebfe10e25fcc137cf96fdb4a4106c49080cb3402d6c783c8d499",
+  "packed": 49213153,
+  "requires": [],
+  "sha256": "3e745e937c739c4531592a2124b4846fcfd4fcdd7a0858776f895f6e26d1b1f8",
+  "summary": "Solid models written as OpenSCAD programs.",
+  "title": "OpenSCAD",
+  "tools": [
+   "openscad"
+  ],
+  "unpacked": 128916629,
   "version": "2027.1"
  }
 }

@@ -46,6 +46,7 @@ packages = ["gcc-avr", "avr-libc", "binutils-avr", "simavr", "libsimavr-dev", "a
 [debs.openscad]
 suite = "resolute"
 packages = ["openscad"]
+libdirs = ["usr/lib"]
 
 [debs.kicad]
 suite = "resolute"
@@ -166,7 +167,7 @@ summary = "avr-gcc and avr-libc for AVR boards such as the Arduino Uno, the sima
 own_libc = true
 packages = ["gcc-avr", "avr-libc", "binutils-avr", "avrdude", "libsimavr2"]
 files = ["usr/lib64/ld-linux-x86-64.so.2", "usr/include/simavr/*", "usr/bin/simavr", "usr/lib/x86_64-linux-gnu/libsimavr.so*"]
-drop = ["usr/share/man/*", "usr/share/doc/*", "usr/share/locale/*", "usr/share/info/*", "usr/share/doc-base/*", "*/lto1", "*/cc1obj*", "*/plugin/*", "*/install-tools/*", "usr/lib/udev/*"]
+drop = ["usr/share/man/*", "usr/share/doc/*", "usr/share/locale/*", "usr/share/info/*", "usr/share/doc-base/*", "*/lto1", "*/cc1obj*", "*/crab1", "usr/bin/avr-lto-dump", "usr/bin/avr-gccrs*", "*/plugin/*", "*/install-tools/*", "usr/lib/udev/*"]
 
 [[pack.program]]
 path = "usr/bin/crimson-avr-board"
@@ -179,3 +180,27 @@ avr-gcc = { path = "usr/bin/avr-gcc", package = "gcc-avr", check = ["-dumpversio
 simavr = { path = "usr/bin/simavr", package = "simavr", check = ["--list-cores"], says = "atmega328p" }
 avr-board = { path = "usr/bin/crimson-avr-board", version_of = "../internal/adapters/embedded/sim/board.c" }
 avrdude = { path = "usr/bin/avrdude", package = "avrdude", check = ["-c", "?"], says = "arduino" }
+
+[[pack]]
+name = "openscad"
+tree = "openscad"
+title = "OpenSCAD"
+summary = "Solid models written as OpenSCAD programs."
+own_libc = true
+packages = ["openscad"]
+files = ["usr/lib64/ld-linux-x86-64.so.2", "usr/etc/fonts/*", "usr/share/fontconfig/*", "usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "usr/lib/x86_64-linux-gnu/qt5/plugins/platforms/libqoffscreen.so"]
+drop = ["usr/share/man/*", "usr/share/doc/*", "usr/share/locale/*", "usr/share/openscad/examples/*", "usr/share/openscad/locale/*", "usr/share/applications/*", "usr/share/icons/*", "usr/share/mime/*", "usr/share/metainfo/*", "usr/share/pixmaps/*"]
+
+[pack.tools]
+openscad = { path = "usr/bin/openscad", package = "openscad", env = ["FONTCONFIG_PATH={pack}/usr/etc/fonts", "QT_QPA_PLATFORM=offscreen", "QT_PLUGIN_PATH={pack}/usr/lib/x86_64-linux-gnu/qt5/plugins"], check = ["--version"], says = "version" }
+
+[[pack]]
+name = "kicad"
+tree = "kicad"
+title = "KiCad"
+summary = "kicad-cli: rule checks of schematics and boards, netlists, Gerber files and drawings."
+own_libc = true
+files = ["usr/lib64/ld-linux-x86-64.so.2", "usr/bin/kicad-cli", "usr/bin/_eeschema.kiface", "usr/bin/_pcbnew.kiface", "usr/bin/_cvpcb.kiface", "usr/bin/_gerbview.kiface", "usr/lib/x86_64-linux-gnu/libki*", "usr/share/kicad/schemas/*", "usr/share/kicad/resources/*", "usr/share/kicad/template/*", "usr/etc/fonts/*", "usr/share/fontconfig/*", "usr/share/fonts/truetype/dejavu/*"]
+
+[pack.tools]
+kicad-cli = { path = "usr/bin/kicad-cli", package = "kicad", env = ["KICAD_STOCK_DATA_HOME={pack}/usr/share/kicad", "FONTCONFIG_PATH={pack}/usr/etc/fonts"], check = ["version"] }
