@@ -258,6 +258,7 @@ func TestAgentsNeedIsolation(t *testing.T) {
 	if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("CRIMSON_PACKS", t.TempDir())           // no bundled bubblewrap
 	t.Setenv("PATH", bin)                            // no bubblewrap here
 	t.Setenv("CRIMSON_TEST_ISOLATION", "bubblewrap") // and no Landlock
 	c := newCore(t)

@@ -12,6 +12,7 @@ import (
 	"github.com/apv022/crimson/internal/events"
 	"github.com/apv022/crimson/internal/packs"
 	"github.com/apv022/crimson/internal/schema"
+	"github.com/apv022/crimson/internal/workspace"
 )
 
 // packJobs are the installations that go on when the call that started them
@@ -122,7 +123,7 @@ func init() {
 			return out, nil
 		}})
 
-	register(&Action{Name: "pack_install", Effect: Write, Summary: "Unpack solver packs from the files that came with Crimson. Only the packs this Crimson was built with are accepted, and nothing is downloaded.",
+	register(&Action{Name: "pack_install", Effect: Write, Level: workspace.LevelRun, Summary: "Unpack solver packs from the files that came with Crimson. Only the packs this Crimson was built with are accepted, and nothing is downloaded.",
 		Returns: "{installed, unchanged}, or {status: installing} when wait ends first: then follow it with packs",
 		Params: schema.Obj(
 			schema.F("names", schema.ArrayOf("Packs", pack()).Doc("Without it, every pack whose file is here")),

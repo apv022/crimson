@@ -34,6 +34,7 @@ refused, Sol offer every action.
 | `cancel` | Stop a queued or running job. An agent asks before it stops one that the owner started. | write | run | the owner's own run | yes | yes |
 | `capabilities` | Find an operation to run: a simulation, analysis, compiler or measurement. query takes everyday words, domain one area; without them an index of all. | read | read |  | yes | yes |
 | `capability` | One operation: the JSON Schema of its input (params of run), its metrics and what it needs. | read | read |  | yes | yes |
+| `check_isolation` | Test the isolation of solvers from the inside: a program tries to read and change files outside, use the network and reach other processes. Takes a few seconds. | read | read |  |  |  |
 | `compare` | Compare runs: metrics side by side and, when full, matching plots overlaid. | read | read |  | yes |  |
 | `delete_file` | Delete a project file or empty folder. | destructive | edit | always | yes |  |
 | `delete_run` | Delete a finished run and its files. | destructive | edit | always | yes |  |
@@ -55,6 +56,10 @@ refused, Sol offer every action.
 | `kernel_run` | Run code in the project's persistent kernel. Variables stay between calls. | write | run | code | yes |  |
 | `licenses` | The licenses of Crimson and of what is built into it, as text. tools names the licenses of the solvers. | read | read |  |  | yes |
 | `migrate` | Adopt an old or plain folder: add crimson.json and studies for old circuits and scenes. Existing files are never changed. | write | edit |  | yes |  |
+| `pack_install` | Unpack solver packs from the files that came with Crimson. Only the packs this Crimson was built with are accepted, and nothing is downloaded. | write | run |  | yes |  |
+| `pack_remove` | Delete an unpacked solver pack. Studies that need its programs stop working until it is installed again; projects are not touched. | destructive | edit | always | yes |  |
+| `pack_verify` | Compare every file of an unpacked pack with its hash and start its programs. Takes some seconds. | read | read |  | yes |  |
+| `packs` | The solver packs of this Crimson: what each holds, whether it is unpacked, and the progress of an installation. | read | read |  | yes |  |
 | `pause` | Suspend a running solver. | write | run |  | yes |  |
 | `project` | One project: files, studies, recent runs, requirement status and open kernels. | read | read |  | yes |  |
 | `project_create` | Create a new project (optionally from an example) in the projects folder. | write | edit |  | yes | yes |

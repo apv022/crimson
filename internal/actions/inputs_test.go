@@ -215,7 +215,7 @@ func TestDiscovery(t *testing.T) {
 	}
 	list := do(t, c, agent, "actions", map[string]any{})
 	run := do(t, c, agent, "actions", map[string]any{"name": "crimson.run"})
-	if size(list) > 10_000 || list["list"].([]any)[0].(map[string]any)["input"] != nil || run["input"].(map[string]any)["properties"].(map[string]any)["sweep"] == nil {
+	if size(list) > 13_000 || list["list"].([]any)[0].(map[string]any)["input"] != nil || run["input"].(map[string]any)["properties"].(map[string]any)["sweep"] == nil {
 		t.Errorf("actions: %d bytes", size(list))
 	}
 	for format, want := range map[string]string{"experiment": "timestep", "study": "convergence", "requirements": "tolerance"} {
