@@ -92,6 +92,22 @@
   "unpacked": 288384530,
   "version": "2027.1"
  },
+ "julia": {
+  "components": 28,
+  "file": "julia-2027.1.pack",
+  "files": 4077,
+  "id": "6fe50bb59f2c990b3c4e2d6290212d5dfad9343175d14f49a4286dcb164491a7",
+  "packed": 248431934,
+  "requires": [],
+  "sha256": "570571003ac724c98970aa950ff340b4a6693b24cf1da64e66035d5ba2ae8445",
+  "summary": "The Julia language with its standard library, for scripts and notebooks.",
+  "title": "Julia",
+  "tools": [
+   "julia"
+  ],
+  "unpacked": 1030307596,
+  "version": "2027.1"
+ },
  "kicad": {
   "components": 146,
   "file": "kicad-2027.1.pack",
