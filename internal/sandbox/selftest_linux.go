@@ -275,6 +275,12 @@ func (b *bait) try() {
 		tmp.Close()
 	}
 	works("has a temporary folder", err)
+	fd, err := syscall.Open("/tmp", 0x410000|syscall.O_RDWR|syscall.O_EXCL, 0o600) // what the C library's tmpfile does
+	if err == nil {
+		_, err = syscall.Write(fd, []byte("x"))
+		syscall.Close(fd)
+	}
+	works("makes nameless files in /tmp", err)
 	works("starts programs", exec.Command("/bin/sh", "-c", "sleep 0 | cat /etc/passwd > /dev/null").Run())
 	self, err := exec.Command("/bin/sh", "-c", "kill -0 $$ && sleep 5 & kill $!").CombinedOutput()
 	if err != nil {

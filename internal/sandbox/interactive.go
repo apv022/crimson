@@ -90,6 +90,7 @@ func (r *Runner) Interactive(i Interactive) (*exec.Cmd, error) {
 		args = append(append(args, "--bind", i.Home, i.Home, "--chdir", i.Dir), setenv(env)...)
 		pol.Argv = append(append(args, "--"), pol.Argv...)
 	case landlock:
+		pol.Tmp = tmp
 		pol.ABI, pol.Filter = r.abi, r.landlockRules(false, false)
 		hide := append(r.hidden(append(bound, i.Dir)), i.Hide...)
 		pol.Grants = systemGrants(hide)

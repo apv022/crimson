@@ -31,6 +31,7 @@ type policy struct {
 	Grants               []grant
 	ABI                  int
 	Filter               rules
+	Tmp                  string
 	Writable, Changes    []string
 	Protect              []string
 }

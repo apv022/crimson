@@ -280,7 +280,7 @@ func TestScripts(t *testing.T) {
 				t.Errorf("diagnostics %+v", f.Diagnostics)
 			}
 			// No network inside the sandbox, and only the run folder is writable.
-			if f.Sandbox != "bubblewrap" {
+			if !strings.HasPrefix(f.Sandbox, "bubblewrap") && !strings.HasPrefix(f.Sandbox, "landlock") {
 				t.Skipf("isolation is %q", f.Sandbox)
 			}
 		})

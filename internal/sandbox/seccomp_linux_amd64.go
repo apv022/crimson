@@ -77,8 +77,9 @@ const (
 )
 
 const (
-	cloneNew   = 0x7e020000 // every CLONE_NEW* flag that fits in clone's argument
-	writeFlags = syscall.O_WRONLY | syscall.O_RDWR | syscall.O_CREAT | syscall.O_TRUNC
+	cloneNew    = 0x7e020000 // every CLONE_NEW* flag that fits in clone's argument
+	tmpfileFlag = 0x400000   // O_TMPFILE: a file without a name
+	writeFlags  = syscall.O_WRONLY | syscall.O_RDWR | syscall.O_CREAT | syscall.O_TRUNC
 )
 
 // Refused under both kinds of isolation: a way out of it, a way into other
@@ -252,9 +253,13 @@ func buildFilter(r rules) []insn {
 			other(nr, arg)
 		}
 	}
+	opens := uint32(tmpfileFlag)
 	if r.Changes {
-		flags(nrOpen, 1, writeFlags, retNotify)
-		flags(nrOpenat, 2, writeFlags, retNotify)
+		opens |= writeFlags
+	}
+	flags(nrOpen, 1, opens, retNotify)
+	flags(nrOpenat, 2, opens, retNotify)
+	if r.Changes {
 		always(errno(syscall.ENOSYS), nrOpenat2)
 		always(retNotify, nrCreat, nrTruncate, nrRename, nrRenameat, nrRenameat2, nrLink, nrLinkat, nrSymlink, nrSymlinkat,
 			nrUnlink, nrUnlinkat, nrMkdir, nrMkdirat, nrRmdir, nrMknod, nrMknodat)

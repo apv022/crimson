@@ -62,6 +62,7 @@ type policy struct {
 	Grants   []grant
 	ABI      int
 	Filter   rules
+	Tmp      string   // where nameless files for /tmp go
 	Writable []string // what the solver may change
 	Changes  []string // folders in which the monitor carries out the changes
 	Protect  []string // parts of them that stay as they are

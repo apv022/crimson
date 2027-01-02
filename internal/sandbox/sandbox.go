@@ -453,6 +453,7 @@ func (r *Runner) Start(ctx context.Context, c Cmd, lim Limits, onLine func(strea
 		if err := pol.allowChanges(c.Writable, c.Protect, r.Hide); err != nil {
 			return nil, err
 		}
+		pol.Tmp = tmp
 		if err := pol.allowChanges([]string{c.Dir}, nil, nil); err != nil {
 			return nil, err
 		}

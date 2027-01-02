@@ -60,7 +60,6 @@ const (
 	emptyPath  = 0x1000
 	removeDir  = 0x200
 	oPath      = 0x200000
-	oTmpfile   = 0x400000
 	maxPath    = 4096
 	maxLinks   = 40
 	openParent = oPath | syscall.O_DIRECTORY | syscall.O_CLOEXEC
@@ -553,6 +552,11 @@ func (s *supervisor) open(n *notification, dirfd int64, ptr, flags, mode uint64)
 	if fl&oPath != 0 {
 		return passOn
 	}
+	if fl&tmpfileFlag != 0 {
+		if e := s.nameless(n, dirfd, ptr, fl, mode); e != passOn {
+			return e
+		}
+	}
 	return s.change(n, dirfd, ptr, follow, func(t target) syscall.Errno {
 		if fd, e := t.file(oPath); e == 0 {
 			var st syscall.Stat_t
@@ -567,12 +571,40 @@ func (s *supervisor) open(n *notification, dirfd int64, ptr, flags, mode uint64)
 			return errnoOf(err)
 		}
 		defer syscall.Close(fd)
-		a := addFD{ID: n.ID, Flags: 2, Src: uint32(fd), NewFlags: uint32(fl & syscall.O_CLOEXEC)} // 2: and answer with its number
-		if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(s.fd), ioctlAddFD, uintptr(unsafe.Pointer(&a))); e != 0 {
-			return e
-		}
-		return errAnswered
+		return s.give(n, fd, fl)
 	})
+}
+
+// give answers a call with a descriptor of the monitor's.
+func (s *supervisor) give(n *notification, fd, flags int) syscall.Errno {
+	a := addFD{ID: n.ID, Flags: 2, Src: uint32(fd), NewFlags: uint32(flags & syscall.O_CLOEXEC)} // 2: and answer with its number
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(s.fd), ioctlAddFD, uintptr(unsafe.Pointer(&a))); e != 0 {
+		return e
+	}
+	return errAnswered
+}
+
+// nameless puts the files that the C library's tmpfile makes in /tmp, whatever
+// TMPDIR says, into the program's own temporary folder.
+func (s *supervisor) nameless(n *notification, dirfd int64, ptr uint64, flags int, mode uint64) syscall.Errno {
+	t, e := s.resolve(n, dirfd, ptr, true)
+	if e != 0 {
+		return e
+	}
+	syscall.Close(t.dir)
+	if t.real != "/tmp" && t.real != "/var/tmp" {
+		return passOn
+	}
+	fd, err := syscall.Open(s.Tmp, flags|syscall.O_CLOEXEC, uint32(mode)&0o7777&^s.umask(n))
+	if err != nil { // not every file system can
+		name := filepath.Join(s.Tmp, ".nameless-"+strconv.Itoa(s.me))
+		if fd, err = syscall.Open(name, flags&^(tmpfileFlag|syscall.O_DIRECTORY)|syscall.O_CREAT|syscall.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600); err != nil {
+			return errnoOf(err)
+		}
+		_ = syscall.Unlink(name)
+	}
+	defer syscall.Close(fd)
+	return s.give(n, fd, flags)
 }
 
 func (s *supervisor) mkdir(n *notification, dirfd int64, ptr, mode uint64) syscall.Errno {
