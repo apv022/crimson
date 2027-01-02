@@ -8,6 +8,7 @@ version = "2027.1"
 tools = ["patchelf", "zstd"]
 openfoam = ["openfoam"]
 omc = ["openmodelica-omc"]
+desktop = ["webkit2gtk4.1", "gtk3", "adwaita-icon-theme", "glib-networking", "gst-plugins-base"]
 solvers = ["python=3.14", "numpy", "scipy", "sympy", "matplotlib-base", "fmpy", "pytest", "octave", "octave-control", "octave-signal", "gnuplot", "ngspice", "gmsh", "calculix", "freecad", "maxima", "bubblewrap", "git"]
 
 [wheels.mujoco]
@@ -17,6 +18,10 @@ file = "py3-none-any"
 [wheels.mujoco-core]
 version = "4.2.0"
 file = "cp314-cp314-manylinux.*x86_64"
+
+# The oldest glibc that a tree may want, 2.28 unless named here.
+[glibc]
+desktop = "2.34"
 
 [archives.modelica-standard-library]
 version = "4.1.0"
@@ -33,6 +38,18 @@ drop = ["*/Resources/helpOM/*", "*/Resources/Documentation/*", "*/Resources/Imag
 [extra.solvers]
 wheels = ["mujoco", "mujoco-core"]
 libdirs = ["lib/python3.14/site-packages/mujoco"]  # its plugins count on Python having loaded the library
+
+[debs.embedded]
+suite = "resolute"
+packages = ["gcc-avr", "avr-libc", "binutils-avr", "simavr", "libsimavr-dev", "avrdude"]
+
+[debs.openscad]
+suite = "resolute"
+packages = ["openscad"]
+
+[debs.kicad]
+suite = "resolute"
+packages = ["kicad"]
 
 # Changes to upstream files. docs/PACKS.md lists them too.
 [[patch]]
@@ -129,7 +146,7 @@ tree = "omc"
 title = "Modelica"
 summary = "OpenModelica's compiler and simulation libraries, with the C compiler, linker and make that it builds models with."
 packages = ["openmodelica-omc", "gcc_impl_linux-64", "libgcc-devel_linux-64", "binutils_impl_linux-64", "ld_impl_linux-64", "sysroot_linux-64", "kernel-headers_linux-64", "make", "zip", "cmake", "modelica-standard-library"]
-files = ["lib/libgcc_s.so*", "lib/libgomp*", "lib/libstdc++.so*", "lib/libz.so*", "lib/libcurl.so*", "lib/liblapack.so*", "lib/libblas.so*"]  # what models are linked with
+files = ["lib/libgcc_s.so*", "lib/libgomp*", "lib/libstdc++.so*", "lib/libz.so*", "lib/libcurl.so*", "lib/liblapack.so*", "lib/libblas.so*", "lib/libopenblas*.so*"]  # what models are linked with
 absent = ["libfreebl3.so"]  # of a file that programs are only linked against
 links = { "bin/gcc" = "x86_64-conda-linux-gnu-gcc", "bin/cc" = "x86_64-conda-linux-gnu-gcc", "bin/ar" = "x86_64-conda-linux-gnu-ar", "bin/ld" = "x86_64-conda-linux-gnu-ld" }
 drop = [

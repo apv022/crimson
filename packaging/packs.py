@@ -33,10 +33,10 @@ def lock(): return json.loads((HERE / "lock.json").read_text())
 
 # --- lock -------------------------------------------------------------------
 
-def solve(name, specs):
+def solve(name, specs, glibc="2.28"):
     """Asks micromamba which conda-forge packages meet specs."""
     mm = os.environ.get("MICROMAMBA") or shutil.which("micromamba") or sys.exit("set MICROMAMBA to a micromamba program")
-    env = {**os.environ, "MAMBA_ROOT_PREFIX": str(WORK / "mamba"), "CONDA_OVERRIDE_GLIBC": "2.28", "CONDA_OVERRIDE_CUDA": "", "CONDA_OVERRIDE_ARCHSPEC": "x86_64"}
+    env = {**os.environ, "MAMBA_ROOT_PREFIX": str(WORK / "mamba"), "CONDA_OVERRIDE_GLIBC": glibc, "CONDA_OVERRIDE_CUDA": "", "CONDA_OVERRIDE_ARCHSPEC": "x86_64"}
     r = subprocess.run([mm, "create", "--dry-run", "-y", "--json", "--override-channels", "-c", "conda-forge", "-p", str(WORK / "nowhere"), *specs], env=env, capture_output=True, text=True)
     try: links = json.loads(r.stdout)["actions"]["LINK"]
     except (ValueError, KeyError): sys.exit(f"{name}: no solution\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}")
@@ -104,7 +104,7 @@ def cmd_lock(only):
     r, old = recipe(), lock() if (HERE / "lock.json").exists() else {}
     out = {k: dict(old.get(k, {})) for k in ("conda", "wheels", "archives", "debs")}
     for name, specs in r["conda"].items():
-        if not only or name in only: out["conda"][name] = solve(name, specs)
+        if not only or name in only: out["conda"][name] = solve(name, specs, r.get("glibc", {}).get(name, "2.28"))
     for name, w in r.get("wheels", {}).items():
         if not only or name in only: out["wheels"][name] = wheel(name, w["version"], w["file"])
     for name, a in r.get("archives", {}).items():
