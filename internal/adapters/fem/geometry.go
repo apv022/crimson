@@ -246,7 +246,8 @@ func (g *Geometry) Generate(ctx context.Context, env *op.Env, o MeshOptions) (*M
 		}
 		volume /= map[string]float64{"full": 1, "half": 2, "quarter": 4}[g.Sector]
 	case "step":
-		probe := g.script() + "v() = Volume{:};\nn = #v();\nPrintf(\"@@volumes %g\", n);\nFor i In {0:n-1}\nm() = Mass Volume{v(i)};\nPrintf(\"@@volume %.17g\", m(0));\nEndFor\n"
+		// The empty line ends a progress bar that newer versions of Gmsh leave open.
+		probe := g.script() + "v() = Volume{:};\nn = #v();\nPrintf(\"\");\nPrintf(\"@@volumes %g\", n);\nFor i In {0:n-1}\nm() = Mass Volume{v(i)};\nPrintf(\"@@volume %.17g\", m(0));\nEndFor\n"
 		if _, err := env.Write("probe.geo", []byte(probe)); err != nil {
 			return nil, nil, err
 		}
