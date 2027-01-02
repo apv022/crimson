@@ -8,6 +8,9 @@ import { on } from "./store.js";
 import { plotView } from "./views/plot.js";
 
 const KEEP = 6000;
+// What the simulator's groups of live values are (docs/LAB.md). Its samples carry no units.
+const SAID = { joint: "joint position [rad, sliding: m]", current: "motor current [A]", temperature: "winding temperature [°C]", speed: "rotor speed [rad/s]", torque: "torque [N·m, sliding: N]" };
+const said = (name, keys) => SAID[name] || (keys.every(k => "xyz".includes(k)) ? `${name.replace(/_/g, " ")} position [m]` : name.replace(/_/g, " "));
 
 /** opts: {signal, onfirst: the first sample arrived} */
 export function livePane(project, run, { signal, onfirst } = {}) {
@@ -31,7 +34,7 @@ export function livePane(project, run, { signal, onfirst } = {}) {
     for (const [name, g] of groups) {
       if (g.stale) { // a new curve: build this plot again
         g.end?.abort(); g.end = new AbortController(); signal?.addEventListener("abort", () => g.end.abort(), { once: true });
-        g.view = plotView({ title: name, plot: { x: { label: "time", unit: "s" }, y: { label: name.replace(/_/g, " ") }, series: [...g.series.values()] } }, { signal: g.end.signal, wheel: false });
+        g.view = plotView({ title: name, plot: { x: { label: "time", unit: "s" }, y: { label: said(name, [...g.series.keys()]) }, series: [...g.series.values()] } }, { signal: g.end.signal, wheel: false });
         g.box ||= grid.appendChild(h("section.scene-plot", { "aria-label": `Live: ${name}` }));
         fill(g.box, g.view.el);
         g.stale = false;

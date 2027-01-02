@@ -57,6 +57,7 @@ export function inspector(V, b) {
   const joints = b.joints.filter(j => j.type !== "free"), force = j => j.type === "slide" ? "N" : "N*m";
   const when = h("p.scene-now");
   const el = h("section.scene-card", { "aria-label": `Part ${b.name}` }, h("header", h("h2.ui-truncate", b.name), h("span.grow"), iconButton("close", "Close", () => V.select(-1))),
+    V.setup && h("p.muted.small", "From the last check or simulation. What was changed here since is not in these numbers."),
     h("dl.kv", row("Mass", b.mass ? withUnit(num(b.mass, 5), "kg") : "none recorded", from("mass")),
       b.inertia.length > 0 && row("Inertia", vec(b.inertia, "kg*m^2"), h("span.scene-from", `${b.inertia.length === 3 ? "about its principal axes" : "xx, yy, zz, xy, xz, yz"} through the centre of mass`), from("inertia")),
       b.com && row("Centre of mass", vec(b.com, "m"), h("span.scene-from", "in the part's own frame"), from("com")), b.parent && row("Attached to", b.parent), rest.map(([k, v]) => row(capital(k), v))), when,

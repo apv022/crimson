@@ -166,13 +166,43 @@ const jointUnit = j => j.type === "slide" ? "m" : "rad", forceUnit = j => j.type
 /** What a recorded scene can plot over time: {key, title, label, unit, n: how many curves, series(): [[name, values]]}. */
 export function signals(m) {
   if (m.still) return [];
-  const out = [], N = m.time.length, J = m.joints.filter(j => j.type === "hinge" || j.type === "slide"), has = (j, f) => j[f].length === N;
+  const out = [], N = m.time.length, places = b => { if (b.pos.length === N * 3) out.push({ key: "b" + b.name, title: `${b.name}: position`, label: "position", unit: "m", n: 3, series: () => ["x", "y", "z"].map((a, i) => [a, m.time.map((_, k) => b.pos[k * 3 + i])]) }); };
+  // Of a vehicle one wants to see first where it goes; of an arm, its joints.
+  const loose = b => b.joints.some(j => j.type === "free"), fixed = m.joints.some(j => { if (j.type === "free" || j.bi < 0) return false; for (let i = j.bi; i >= 0; i = m.bodies[i].pi) if (loose(m.bodies[i])) return false; return true; }), first = fixed ? [] : m.bodies.filter(loose);
+  first.forEach(places);
+  const J = m.joints.filter(j => j.type === "hinge" || j.type === "slide"), has = (j, f) => j[f].length === N;
   const group = (key, field, unitOf, titles) => { for (const u of new Set(J.map(unitOf))) { const s = J.filter(j => unitOf(j) === u && has(j, field)), [title, label] = titles[u]; if (s.length) out.push({ key: key + u, title, label, unit: u, n: s.length, series: () => s.map(j => [j.name, j[field]]) }); } };
   group("q", "q", jointUnit, { rad: ["Joint positions", "position"], m: ["Joint positions, sliding", "position"] });
   group("f", "force", forceUnit, { "N*m": ["Actuator torques", "torque"], N: ["Actuator forces, sliding", "force"] });
+  for (const b of m.bodies) if (!first.includes(b)) places(b);
   if (m.scene.contacts) out.push({ key: "contact", title: "Sum of contact forces", label: "force", unit: "N", n: 1, series: () => [["sum of magnitudes", m.time.map((_, k) => m.contacts(k).reduce((s, c) => s + c.n, 0))]] });
-  for (const b of m.bodies) if (b.pos.length === N * 3) out.push({ key: "b" + b.name, title: `${b.name}: position`, label: "position", unit: "m", n: 3, series: () => ["x", "y", "z"].map((a, i) => [a, m.time.map((_, k) => b.pos[k * 3 + i])]) });
   return out;
+}
+
+// ---------- curves ----------
+/**
+ * A flat x, y, z curve without the points that lie nearer than `within` to a
+ * straight line between kept ones (Douglas and Peucker). A recorded path has
+ * far more points than a picture can show.
+ */
+export function slim(p, within) {
+  const n = p.length / 3, keep = new Uint8Array(n), stack = [[0, n - 1]], at = [];
+  if (n) keep[0] = keep[n - 1] = 1;
+  while (stack.length) {
+    const [a, b] = stack.pop(), d = [0, 1, 2].map(k => p[b * 3 + k] - p[a * 3 + k]), l = dot(d, d);
+    let worst = within * within, w = 0;
+    for (let i = a + 1; i < b; i++) {
+      const e = [p[i * 3] - p[a * 3], p[i * 3 + 1] - p[a * 3 + 1], p[i * 3 + 2] - p[a * 3 + 2]], s = l > 0 ? Math.max(0, Math.min(1, dot(e, d) / l)) : 0, x = e[0] - s * d[0], y = e[1] - s * d[1], z = e[2] - s * d[2], q = x * x + y * y + z * z;
+      if (q > worst) { worst = q; w = i; }
+    }
+    if (w) { keep[w] = 1; stack.push([a, w], [w, b]); }
+  }
+  for (let i = 0; i < n; i++) if (keep[i]) at.push(i);
+  const points = new Float32Array(at.length * 3);
+  at.forEach((i, j) => { for (let k = 0; k < 3; k++) points[j * 3 + k] = p[i * 3 + k]; });
+  /** How many whole segments lie before sample k. */
+  const upto = k => { let lo = 0, hi = at.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; at[m] <= k ? lo = m : hi = m - 1; } return lo; };
+  return { points, at, upto };
 }
 
 // ---------- shapes ----------

@@ -214,7 +214,9 @@ Result view type `scene`, a 3-D playback in metres, z up. `op.Scene` in Go.
 - `contacts.index` has `len(time)+1` entries; frame `k` has points
   `index[k] .. index[k+1]`, six numbers each: position and the force on the
   second body in world axes. `rays[].index` works the same over segments.
-- `role` is `visual`, `collision` or `both`.
+- `role` is `visual`, `collision` or `both`. A shape of an MJCF file that collides
+  is `both`, except in MuJoCo's hidden groups (above 2). The page draws markers
+  see-through, so that they do not hide what has reached them.
 - A scene with one time is a static model (an inspection).
 
 ## Live telemetry

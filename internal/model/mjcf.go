@@ -699,6 +699,8 @@ func (m *mjcfModel) geom(read Reader, n *node, class, where string) *Geom {
 	}
 	if !bits("contype") && !bits("conaffinity") {
 		g.Role = "visual"
+	} else if v := m.one(n, class, where, "group"); v != nil && *v > 2 {
+		g.Role = "collision" // MuJoCo itself shows groups 0 to 2 only
 	}
 	g.Friction = m.one(n, class, where, "friction")
 	return g

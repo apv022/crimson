@@ -2,6 +2,7 @@
 
 .run { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .run-top:not(:empty) { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--ui-border); }
+.run-top .alert p { white-space: pre-line; }
 .run-main { flex: 1; min-height: 0; display: flex; }
 .run-work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .run-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 0; background: var(--ui-surface); }
@@ -17,7 +18,8 @@
 .metrics dd .ui-icon { width: 14px; height: 14px; }
 .metrics [data-check="pass"] .ui-icon { color: var(--ok); }
 .metrics [data-check="fail"] .ui-icon { color: var(--bad); }
-.diagnostics { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 0; list-style: none; max-height: 140px; overflow: auto; }
+.diagnostics { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.diagnostics[data-all] { max-height: 40vh; overflow: auto; }
 .diagnostics li { display: flex; gap: 8px; align-items: baseline; }
 .diagnostics .ui-icon { width: 14px; height: 14px; translate: 0 2px; }
 .diagnostics [data-tone="bad"] .ui-icon { color: var(--bad); }
@@ -295,7 +297,8 @@ iframe.report { flex: 1; width: 100%; border: 0; background: #fff; }
 .scene-joint input[type="range"] { width: 100%; min-width: 0; accent-color: var(--live); }
 .scene-num { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .scene-num > span:empty { display: none; }
-.scene-num .ui-input { flex: 1; width: 0; padding-right: 2px; }
+.scene-num .ui-input { flex: 1; width: 0; padding-right: 2px; appearance: textfield; }
+.scene-free .scene-num .ui-input { padding-left: 6px; }
 .scene-free { border: 1px solid var(--ui-border); border-radius: 7px; }
 .scene-free > summary { display: flex; align-items: center; min-height: 32px; padding: 0 10px; font-weight: 600; cursor: pointer; list-style: none; overflow-wrap: anywhere; }
 .scene-free > summary::-webkit-details-marker { display: none; }
@@ -323,10 +326,10 @@ iframe.report { flex: 1; width: 100%; border: 0; background: #fff; }
 .scene-plot .legend { max-height: 84px; padding-block: 0 6px; }
 .legend b { min-width: 7ch; font-weight: 600; text-align: right; }
 .legend b:empty { display: none; }
-.time-line { position: absolute; top: 8px; bottom: 36px; left: 0; width: 0; border-left: 1.5px solid var(--ui-text); opacity: .7; pointer-events: none; }
+.time-line { position: absolute; top: 8px; bottom: 36px; left: 0; width: 0; border-left: 1.5px solid var(--ui-text); opacity: .7; pointer-events: none; will-change: transform; }
 .time-line[hidden] { display: none; }
 .live-pane { flex: 1; overflow: auto; }
-.live-plots .scene-plot { height: 300px; }
+.live-plots .scene-plot { height: 300px; border-left: 0; }
 .stack > .view .scene-stage { min-height: 420px; }
 .stack > .view .scene-plot .chart { min-height: 168px; }
 .scene-slot:empty { display: none; }
@@ -342,6 +345,10 @@ iframe.report { flex: 1; width: 100%; border: 0; background: #fff; }
 .exp-form > .exp-more { padding: 10px 16px 14px; }
 .exp .page-head { justify-content: flex-start; gap: 6px; padding-left: 8px; }
 .exp .study-foot .row { gap: 6px; }
+.exp-left { flex-basis: 100%; margin-block: -4px -6px; }
+.exp-left:empty { display: none; }
+.exp-left button { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 0; border: 0; background: none; color: var(--warn); font-size: 12px; text-align: left; }
+.exp-left .ui-icon { width: 14px; height: 14px; flex: none; }
 .exp-sub { margin-left: 8px; font-weight: 400; font-size: 12px; }
 .exp-form .fields { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); padding: 2px 0 6px; }
 .exp-item, .exp-list { min-width: 0; margin: 0 0 8px; padding: 4px 10px 6px; border: 1px solid var(--ui-border); border-radius: 7px; }
@@ -351,13 +358,14 @@ iframe.report { flex: 1; width: 100%; border: 0; background: #fff; }
 .exp-fixed { min-height: 30px; display: flex; align-items: center; color: var(--ui-muted); overflow-wrap: anywhere; }
 .exp-form .field[data-changed="true"] .field-label > span { color: var(--warn); }
 .exp-form .field[data-changed="true"] :is(.ui-input, .ui-select) { border-color: var(--warn); }
-.exp .study-form > .exp-state { display: flex; flex-direction: column; padding: 0; border-bottom: 1px solid var(--ui-border); }
+.exp .study-form > .exp-state { scroll-margin-top: 57px; display: flex; flex-direction: column; padding: 0; border-bottom: 1px solid var(--ui-border); }
 .exp-state > div { display: flex; gap: 9px; padding: 8px 16px; overflow-wrap: anywhere; }
 .exp-state > div > div { min-width: 0; }
 .exp-state > div + div { border-top: 1px solid var(--ui-border); }
 .exp-state .ui-icon { margin-top: 1px; color: var(--ui-muted); }
 .exp-state [data-tone="warn"] { background: var(--warn-soft); }
 .exp-state [data-tone="warn"] > .ui-icon { color: var(--warn); }
+.exp-state [data-tone="bad"] > .ui-icon { color: var(--bad); }
 .exp-state [data-tone="ok"] > .ui-icon { color: var(--ok); }
 .exp-state b { font-weight: 600; }
 .exp-changes { margin: 2px 0 0; padding: 0; list-style: none; font-size: 12px; }
@@ -380,7 +388,7 @@ iframe.report { flex: 1; width: 100%; border: 0; background: #fff; }
   .exp .study-foot { bottom: 0; }
 }
 @container main (max-width: 620px) {
-  .scene-stage { flex: none; flex-direction: column; }
+  .scene-stage, .stack > .view .scene-stage { flex: none; flex-direction: column; min-height: 0; }
   .scene-port { flex: none; height: min(62vw + 60px, 58vh); }
   .run .scene-port.chart { min-height: 0; }
   .scene-side { width: auto; border-left: 0; border-top: 1px solid var(--ui-border); }
@@ -402,6 +410,7 @@ iframe.report { flex: 1; width: 100%; border: 0; background: #fff; }
 @media (pointer: coarse) {
   .legend button, .playbar .ui-select, .scene-key .ui-button, .data th button { min-height: 44px; }
   .scene-key .ui-button { width: 44px; }
+  .exp-left button { min-height: 44px; }
   .scene-plot .legend { max-height: 140px; }
   .playbar input[type="range"], .scene-joint input[type="range"] { height: 44px; }
   .reset { min-height: 44px !important; width: 44px !important; margin-block: -13px !important; }

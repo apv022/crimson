@@ -119,9 +119,13 @@ class Scene:
             self.warn(f"The meshes have {total} triangles; the 3-D view draws a simplified version. The simulation uses the full meshes.")
         out, skipped = {}, 0
         for body, ids in by_body.items():
-            solid = [bool(m.geom_contype[i] or m.geom_conaffinity[i]) for i in ids]
+            # Shapes that collide are seen too, except in MuJoCo's hidden
+            # groups above 2. If a body has only those, they are all there is.
+            roles = ["visual" if not (m.geom_contype[i] or m.geom_conaffinity[i]) else "collision" if m.geom_group[i] > 2 else "both" for i in ids]
+            if all(r == "collision" for r in roles):
+                roles = ["both"] * len(ids)
             out[body] = []
-            for i, collides in zip(ids, solid):
+            for i, role in zip(ids, roles):
                 shape = SHAPES.get(int(m.geom_type[i]))
                 if shape is None:
                     skipped += 1
@@ -131,7 +135,7 @@ class Scene:
                 if m.geom_matid[i] >= 0 and np.allclose(rgba, 0.5 * np.array([1, 1, 1, 2])):
                     rgba = m.mat_rgba[m.geom_matid[i]]
                 g = {"type": kind, "pos": nums(m.geom_pos[i]), "quat": nums(m.geom_quat[i]), "rgba": nums(rgba, 4),
-                     "role": "visual" if not collides else "both" if all(solid) else "collision"}
+                     "role": role}
                 if n:
                     g["size"] = nums(m.geom_size[i][:n])
                 else:

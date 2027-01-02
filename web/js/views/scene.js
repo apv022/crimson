@@ -11,7 +11,7 @@ import { memory, on, sortedRuns, state } from "../store.js";
 import { THEMES, seriesColor, theme } from "./color.js";
 import { csv } from "./plot.js";
 import { Camera, Lines, Renderer, arrow, place } from "./scene-gl.js";
-import { Motion, add, bounds, conj, cross, dot, qaxis, qmul, qrot, unitVec, zTo } from "./scene-data.js";
+import { Motion, add, bounds, conj, cross, dot, qaxis, qmul, qrot, radius, slim, unitVec, zTo } from "./scene-data.js";
 import { inspector, partsTree } from "./scene-parts.js";
 import { plotStrip } from "./scene-plots.js";
 import { posing } from "./scene-pose.js";
@@ -33,31 +33,59 @@ export function sceneView(view, ctx = {}) {
 
   // ---------- extent ----------
   const extent = (bodies, ks, more = []) => {
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], take = (p, e = [0, 0, 0]) => { for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i] - e[i]); hi[i] = Math.max(hi[i], p[i] + e[i]); } };
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], points = [], take = (p, e = [0, 0, 0]) => { if (points.length < 60000) for (let i = 0; i < 8; i++) points.push([0, 1, 2].map(a => p[a] + (i >> a & 1 ? e[a] : -e[a]))); for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i] - e[i]); hi[i] = Math.max(hi[i], p[i] + e[i]); } };
     for (const b of bodies) { const g = b.geoms.filter(x => x.type !== "plane"); for (const i of b.pos.length > 3 || b.quat.length > 4 ? ks : [0]) { const w = m.pose(b, i); if (g.length) for (const x of g) { const q = bounds(x, w); take(q.mid, q.half); } else if (b.pi >= 0) take(w.p); } }
     more.forEach(p => take(p));
-    return lo[0] <= hi[0] ? { lo, hi, c: lo.map((x, i) => (x + hi[i]) / 2), r: Math.max(1e-3, Math.hypot(...lo.map((x, i) => hi[i] - x)) / 2) } : { lo: [-1, -1, 0], hi: [1, 1, 1], c: [0, 0, 0.5], r: 1.5 };
+    if (points.length >= 60000) points.splice(0, Infinity, ...Array.from({ length: 8 }, (_, i) => [0, 1, 2].map(a => (i >> a & 1 ? hi : lo)[a])));
+    return lo[0] <= hi[0] ? { points, c: lo.map((x, i) => (x + hi[i]) / 2), r: Math.max(1e-3, Math.hypot(...lo.map((x, i) => hi[i] - x)) / 2) } : { points: [[-1, -1, 0], [1, 1, 1], [1, -1, 0], [-1, 1, 1]], c: [0, 0, 0.5], r: 1.5 };
   };
-  const every = Math.max(1, Math.floor(m.time.length / 60)), along = S.paths.flatMap(p => Array.from({ length: Math.min(200, p.points.length / 3) }, (_, i) => p.points.slice(i * 3, i * 3 + 3)));
+  const every = Math.max(1, Math.floor(m.time.length / 60)), along = S.paths.flatMap(p => { const n = p.points.length / 3, step = Math.max(1, Math.ceil(n / 200)); return Array.from({ length: Math.ceil(n / step) }, (_, i) => p.points.slice(i * step * 3, i * step * 3 + 3)); });
   const all = extent(m.bodies, m.time.map((_, i) => i).filter(i => i % every === 0), [...along, ...S.markers.map(x => x.pos)]);
   const near = new Set();
   for (const j of m.joints) for (let i = j.bi; i >= 0 && !near.has(i); i = m.bodies[i].pi) near.add(i);
   const rig = V.rig = Math.min(all.r, near.size ? extent(m.bodies.filter(b => near.has(b.i) && !b.geoms.some(g => g.type === "plane")), [0]).r : all.r * 0.4);
   const planes = m.bodies.flatMap(b => b.geoms.filter(g => g.type === "plane").map(g => ({ b, g })));
   const moves = b => b.pos.length > 3 || b.quat.length > 4;
+  // The side from which the fewest moving things stand behind something that does not move.
+  let open = null;
+  const clearest = () => {
+    const can = b => { for (; b; b = m.bodies[b.pi]) if (b.joints.length) return true; return false; };
+    const walls = m.bodies.filter(b => !can(b)).flatMap(b => b.geoms.filter(g => g.type === "box").map(g => { const w = m.pose(b, 0), q = qmul(w.q, g.quat); return { p: add(w.p, qrot(w.q, g.pos)), back: conj(q), half: g.size }; })).slice(0, 200);
+    const spots = m.bodies.filter(can).slice(0, 40).flatMap(b => [0, 0.25, 0.5, 0.75, 1].map(f => m.pose(b, Math.round(f * (m.time.length - 1))).p));
+    const behind = (from, to) => walls.some(({ p, back, half }) => { // does the line of sight enter the box?
+      const a = qrot(back, add(from, p, -1)), d = add(qrot(back, add(to, p, -1)), a, -1);
+      let lo = 0, hi = 0.999;
+      for (let i = 0; i < 3; i++) { const u = (-half[i] - a[i]) / (d[i] || 1e-12), v = (half[i] - a[i]) / (d[i] || 1e-12); lo = Math.max(lo, Math.min(u, v)); hi = Math.min(hi, Math.max(u, v)); }
+      return lo < hi;
+    });
+    let best = -0.9, least = Infinity;
+    for (const az of [-0.9, -2.24, 0.9, 2.24]) { const e = add(all.c, [Math.cos(0.42) * Math.cos(az), Math.cos(0.42) * Math.sin(az), Math.sin(0.42)], all.r * 4), n = spots.filter(s => behind(e, s)).length; if (n < least) { least = n; best = az; } }
+    return best;
+  };
   /** Everything in view, as near as it fits. */
   const home = () => {
     const w = viewport.clientWidth || 800, H = viewport.clientHeight || 500;
-    Object.assign(cam, { az: -0.9, el: 0.42, target: [...all.c] });
-    const { d, r, u } = cam.basis(), up = Math.tan(cam.fov / 2), side = up * w / H;
-    let far = all.r * 0.2;
-    for (let i = 0; i < 8; i++) { const p = [0, 1, 2].map(a => (i >> a & 1 ? all.hi : all.lo)[a] - all.c[a]); far = Math.max(far, dot(p, d) + Math.max(Math.abs(dot(p, u)) / up, Math.abs(dot(p, r)) / side)); }
-    cam.dist = far * 1.12; follow = -1; followAt = null; followPick.value = "-1"; dirty();
+    const points = [all, ...ghosts.map(g => g.all)].flatMap(x => x.points);
+    Object.assign(cam, { az: open ??= clearest(), el: 0.42, target: [...all.c] });
+    // Every corner must lie inside the sides of the view. Across, that is
+    // |x - ox| <= side (D - z), which gives the nearest D and the middle ox.
+    const { d, r, u } = cam.basis(), up = Math.tan(cam.fov / 2), left = 1 - (cams.hidden ? 0 : Math.min(0.35, (cams.offsetWidth + 10) / w)), top = Math.min(0.35, key.offsetHeight / H), foot = w < 620 ? Math.min(0.2, 48 / H) : 0, below = 1 - top - foot, side = [up * w / H * 0.92 * left, up * 0.84 * below], most = [-Infinity, -Infinity], least = [-Infinity, -Infinity];
+    for (const q of points) { const p = add(q, all.c, -1), z = dot(p, d); [dot(p, r), dot(p, u)].forEach((x, i) => { most[i] = Math.max(most[i], side[i] * z + x); least[i] = Math.max(least[i], side[i] * z - x); }); }
+    cam.target = add(add(all.c, r, (most[0] - least[0]) / 2), u, (most[1] - least[1]) / 2);
+    cam.dist = Math.max(all.r * 0.2, ...[0, 1].map(i => (most[i] + least[i]) / 2 / side[i]));
+    cam.target = add(add(cam.target, r, (1 - left) * up * w / H * cam.dist), u, (top - foot) * up * cam.dist); // clear of the key, the camera pictures and, where it is narrow, the scales
+    touched = false; follow = -1; followAt = null; followPick.value = "-1"; dirty();
   };
+
+  const grid = nice(all.r / 4);
+  /** The step of a second grid, which shows how fast things pass when the camera is near them. */
+  const finer = () => cam.dist < grid * 5 ? grid / (/^2/.test(grid.toExponential()) ? 4 : 5) : 0;
 
   // ---------- shapes ----------
   const visualOf = b => b.seen ||= (g => { const v = g.filter(x => x.role !== "collision"); return v.length ? v : g; })(b.geoms.filter(x => x.type !== "plane"));
   const collisionOf = b => b.solid ||= b.geoms.filter(x => x.type !== "plane" && x.role !== "visual");
+  const glassy = c => [...c.slice(0, 3), Math.min(c[3] ?? 1, 0.35)]; // a marker must not hide what has reached it
+  const free = m.bodies.filter(b => b.joints.some(j => j.type === "free")).slice(0, 12), size = b => b.reach ||= Math.max(1e-6, ...visualOf(b).map(g => radius(g) + Math.hypot(...g.pos)));
   const colour = (b, g, th) => g.rgba || [...mix(rgb(LOOK[th].body), rgb(THEMES[th].series[b.i % 8]), 0.38), 1];
 
   // ---------- forces: one scale for the whole run, so arrows can be compared ----------
@@ -68,14 +96,13 @@ export function sceneView(view, ctx = {}) {
   const surface = h("canvas.mesh-gl"), over = h("canvas", { tabindex: 0, role: "application", "aria-roledescription": "3-D view", "aria-label": `${view.title}: 3-D scene of ${m.bodies.length} parts. Arrow keys turn, Shift and arrows move, plus and minus zoom, 0 shows everything${m.still ? "" : ", Space plays, comma and full stop step"}. Choose a part under Parts.` });
   const key = h("div.scene-key"), cams = h("div.scene-cams"), viewport = h("div.chart.mesh.scene-port", surface, over, key, cams);
   const gl = new Renderer(surface);
-  let raf = 0, sized = false, fine = 1;
+  let raf = 0, rough = 0, touched = false, shape = ""; // touched: somebody chose this view; rough: how much is left out while playing, see tick
   const dirty = V.dirty = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(now); };
   const world = (q = m, at = null) => { const { k, f } = at ?? q.at(V.t); return q === m && V.posing ? m.moved(0, V.pose.joints, V.pose.bodies) : q.poses(k, V.playing ? f : 0); };
-  const grow = (lines, mo, W, i, c, upto, ends) => { // the path of a body so far
-    const b = mo.bodies[i], n = Math.min(upto, b.pos.length / 3 - 1), step = Math.max(1, Math.floor(n / 500)), pts = [];
-    for (let j = 0; j < n; j += step) pts.push(b.pos.slice(j * 3, j * 3 + 3));
-    if (ends) pts.push(W[i].p);
-    lines.strip(pts, c, 2);
+  const grow = (lines, mo, W, i, c, upto) => { // the path of a body so far
+    const b = mo.bodies[i], way = b.way ||= slim(b.pos, all.r * 1e-4), n = way.upto(Math.min(upto, b.pos.length / 3 - 1));
+    lines.curve(way.points, c, 2, n);
+    lines.add(way.points.slice(n * 3, n * 3 + 3), W[i].p, c, 2);
   };
   const trailed = mo => { if (V.selected >= 0) { const i = mo.index.get(m.bodies[V.selected].name); return i >= 0 ? [i] : []; } const parents = new Set(mo.bodies.map(b => b.pi)); return mo.bodies.filter(b => b.pos.length > 3 && (b.joints.some(j => j.type === "free") || b.joints.length && !parents.has(b.i))).slice(0, 6).map(b => b.i); };
   const scene = (th, W) => {
@@ -83,12 +110,14 @@ export function sceneView(view, ctx = {}) {
     const f = { bg: rgb(c.bg), solids, lines, ghosts: [], ground: null, shade: null };
     for (const { b, g } of planes) {
       const w = W[b.i], q = qmul(w.q, g.quat), o = add(w.p, qrot(w.q, g.pos)), X = qrot(q, [1, 0, 0]), Y = qrot(q, [0, 1, 0]), Z = qrot(q, [0, 0, 1]);
-      const mid = add(all.c, o, -1), span = all.r * 1.7, step = nice(all.r / 4), E = [0, 1].map(i => g.size[i] > 0 ? [-g.size[i], g.size[i]] : (x => [Math.floor((x - span) / step) * step, Math.ceil((x + span) / step) * step])(dot(mid, [X, Y][i])));
+      const mid = add(all.c, o, -1), span = all.r * 1.7, step = grid, E = [0, 1].map(i => g.size[i] > 0 ? [-g.size[i], g.size[i]] : (x => [Math.floor((x - span) / step) * step, Math.ceil((x + span) / step) * step])(dot(mid, [X, Y][i])));
       if (E.some(([a, b]) => (b - a) / step > 400)) continue;
       const at = (x, y) => add(add(o, X, x), Y, y);
-      if (dot(cam.b.eye, Z) > dot(o, Z) && !f.ground) f.ground = { shape: "box", S: [(E[0][1] - E[0][0]) / 2, (E[1][1] - E[1][0]) / 2, 1e-5], p: at((E[0][0] + E[0][1]) / 2, (E[1][0] + E[1][1]) / 2), q, C: [...rgb(look.ground), 1], id: -1 };
+      if (dot(cam.b.eye, Z) > dot(o, Z) && !f.ground) f.ground = { shape: "sheet", S: [(E[0][1] - E[0][0]) / 2, (E[1][1] - E[1][0]) / 2, 1], p: at((E[0][0] + E[0][1]) / 2, (E[1][0] + E[1][1]) / 2), q, C: [...rgb(look.ground), 1], id: -1 };
       if (Z[2] > 0.9999 && cam.b.eye[2] > o[2]) f.shade = o[2];
       for (const [i, j] of [[0, 1], [1, 0]]) for (let n = Math.ceil(E[i][0] / step); n <= E[i][1] / step + 1e-9; n++) { const a = [0, 0], e = [0, 0]; a[i] = e[i] = n * step; a[j] = E[j][0]; e[j] = E[j][1]; lines.add(at(...a), at(...e), [...rgb(look.line), 1], n ? 1 : 2); }
+      const fine = finer(), F = [X, Y].map((v, i) => { const x = dot(add(cam.target, o, -1), v); return [Math.max(E[i][0], x - cam.dist * 2), Math.min(E[i][1], x + cam.dist * 2)]; });
+      if (fine && F.every(([a, b]) => a < b)) for (const [i, j] of [[0, 1], [1, 0]]) for (let n = Math.ceil(F[i][0] / fine); n <= F[i][1] / fine; n++) { const a = [0, 0], e = [0, 0]; a[i] = e[i] = n * fine; a[j] = F[j][0]; e[j] = F[j][1]; lines.add(at(...a), at(...e), [...rgb(look.line), 0.45], 1); }
     }
     for (const b of m.bodies) {
       const w = W[b.i], on = b.i === selected;
@@ -99,18 +128,20 @@ export function sceneView(view, ctx = {}) {
       const at = g.m.at(V.t), GW = world(g.m, at), out = [], C = [...hue(g.hue), 0.34];
       for (const b of g.m.bodies) { const same = m.index.get(b.name); if (same >= 0 && !moves(b) && !moves(m.bodies[same])) continue; for (const x of visualOf(b)) place(out, x, GW[b.i], C, -1); }
       f.ghosts.push(out);
-      if (show.trails) for (const i of trailed(g.m)) grow(lines, g.m, GW, i, [...hue(g.hue), 0.9], at.k, true);
+      if (show.trails) for (const i of trailed(g.m)) grow(lines, g.m, GW, i, [...hue(g.hue), 0.9], at.k);
     }
-    if (show.paths) for (const p of S.paths) { const q = p.points, pts = []; for (let i = 0; i < q.length; i += 3) pts.push(q.slice(i, i + 3)); lines.strip(pts, p.rgba || [...rgb(c.muted), 1], 2); if (show.names && pts.length) labels.push([pts[0], p.name]); }
-    if (show.markers) for (const x of S.markers) { place(solids, { type: "sphere", size: [x.radius || rig * 0.05], pos: [0, 0, 0], quat: [1, 0, 0, 0] }, { p: x.pos, q: [1, 0, 0, 0] }, x.rgba || [...hue(2), 0.7], -1); if (show.names) labels.push([x.pos, x.name]); }
-    if (show.trails && !V.posing && !m.still) for (const i of trailed(m)) grow(lines, m, W, i, [...rgb(c.text), 0.75], k, true);
+    if (show.paths) for (const p of S.paths) { lines.curve((p.way ||= slim(p.points, all.r * 1e-4)).points, p.rgba || [...rgb(c.muted), 1]); if (show.names && p.points.length) labels.push([p.points.slice(0, 3), p.name]); }
+    if (show.markers) for (const x of S.markers) { place(solids, { type: "sphere", size: [x.radius || rig * 0.05], pos: [0, 0, 0], quat: [1, 0, 0, 0] }, { p: x.pos, q: [1, 0, 0, 0] }, glassy(x.rgba || [...hue(2), 1]), -1); if (show.names) labels.push([x.pos, x.name]); }
+    if (show.trails && !V.posing && !m.still) for (const i of trailed(m)) grow(lines, m, W, i, [...rgb(c.text), 0.75], k);
     if (show.joints) for (const j of m.joints) joint(j, W[j.bi], lines, solids, hue, labels);
     if (!V.posing) {
       if (show.rays) for (const r of S.rays) for (let i = r.index[k] ?? 0; i < (r.index[k + 1] ?? 0); i++) { const s = r.segments, hit = r.hit.length ? r.hit[i] : 1; lines.add(s.slice(i * 6, i * 6 + 3), s.slice(i * 6 + 3, i * 6 + 6), [...(hit ? hue(7) : rgb(c.muted)), hit ? 0.5 : 0.18], 1); }
-      if (show.forces) { const list = m.contacts(k).filter(x => x.n > 0).sort((a, b) => b.n - a.n); list.forEach((x, i) => { const l = Math.min(longest, x.n / perMetre); arrow(solids, lines, x.p, x.f.map(v => v / x.n * l), [...hue(5), 1], rig * 0.09); if (i < 6 && l > rig * 0.1) labels.push([add(x.p, x.f, l / x.n), withUnit(num(x.n, 3), "N")]); }); }
+      if (show.forces) { const list = m.contacts(k).filter(x => x.n > 0).sort((a, b) => b.n - a.n); list.forEach((x, i) => { const l = Math.min(longest, x.n / perMetre); arrow(solids, lines, x.p, x.f.map(v => v / x.n * l), [...hue(5), 1], rig * 0.09); if (i < 6 && onScreen(x.p, l) > 16) labels.push([add(x.p, x.f, l / x.n), withUnit(num(x.n, 3), "N")]); }); }
     }
-    if (show.names) for (const b of m.bodies) if (visualOf(b).length) labels.push([W[b.i].p, b.name]);
-    if (selected >= 0 && !show.names) labels.push([W[selected].p, m.bodies[selected].name]);
+    if (show.names) { for (const b of m.bodies) if (b.i !== selected && visualOf(b).length) labels.push([W[b.i].p, b.name]); }
+    // What moves freely and is only a few pixels big is easy to lose: name it.
+    else if (!V.posing) for (const b of free) { const q = b.i !== selected && cam.project(W[b.i].p); if (q && onScreen(W[b.i].p, size(b)) < 12) labels.push([W[b.i].p, b.name]); }
+    if (selected >= 0) labels.unshift([W[selected].p, m.bodies[selected].name]);
     return { f, labels };
   };
   /** A joint: its axis, and where between its limits it stands. */
@@ -134,6 +165,8 @@ export function sceneView(view, ctx = {}) {
     if (lo != null && hi - lo < 2 * Math.PI + 0.01) { lines.strip(Array.from({ length: 41 }, (_, i) => at(lo + (hi - lo) * i / 40)), [...C.slice(0, 3), 0.8], 2); lines.add(o, at(v), C, 2); }
   };
   /** What must be seen through the solids: frames, centres of mass, the arrows of a chosen thing, labels. */
+  const onScreen = (p, l) => { const q = cam.project(p); return q ? l * cam.f * cam.h / 2 / q[2] : 0; }; // a length there, in pixels
+  const widths = new Map();
   const marks = (g, c, W, labels, w, H) => {
     const lineTo = (a, b, color, width) => { const p = cam.project(a), q = cam.project(b); if (!p || !q) return null; g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); return [p, q]; };
     if (show.frames) for (const b of m.bodies) { if (b.pi < 0 && !b.geoms.length) continue; const o = W[b.i].p; for (let i = 0; i < 3; i++) lineTo(o, add(o, qrot(W[b.i].q, [0, 1, 2].map(a => a === i ? 1 : 0)), rig * 0.12), c.series[AXIS[i]], 2); }
@@ -152,23 +185,40 @@ export function sceneView(view, ctx = {}) {
     }
     g.font = "600 11px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle"; g.lineJoin = "round";
     const used = [], put = (text, x, y) => { g.strokeStyle = c.bg; g.lineWidth = 3.5; g.strokeText(text, x, y); g.fillStyle = c.text; g.fillText(text, x, y); };
-    for (const [p, text] of labels) { const q = cam.project(p); if (!q || q[0] < 0 || q[0] > w || q[1] < 0 || q[1] > H) continue; const x = q[0] + 8, y = q[1] - 8; if (used.some(([a, b]) => Math.abs(a - x) < 50 && Math.abs(b - y) < 12)) continue; used.push([x, y]); put(text, x, y); }
+    // Beside its point, on the first side where it covers no other label; left out if there is none.
+    for (const [p, text] of labels.slice(0, 1500)) {
+      const q = cam.project(p);
+      if (!q || q[0] < 0 || q[0] > w || q[1] < 0 || q[1] > H) continue;
+      const l = widths.get(text) ?? (widths.set(text, g.measureText(text).width), widths.get(text)), right = q[0] + 8, left = q[0] - 8 - l;
+      const spot = [[right, q[1] - 8], [right, q[1] + 8], [left, q[1] - 8], [left, q[1] + 8], [right, q[1] - 24], [right, q[1] + 24]].find(([x, y]) => x > 2 && x + l < w - 2 && !used.some(([a, b, n]) => x < a + n + 5 && a < x + l + 5 && Math.abs(b - y) < 15));
+      if (spot) { used.push([...spot, l]); put(text, ...spot); }
+    }
     // Directions, and the scales
     const o = [34, H - 34];
     g.textAlign = "center"; g.lineWidth = 2;
     [0, 1, 2].sort((a, b) => cam.b.d[a] - cam.b.d[b]).forEach(i => { const x = cam.b.r[i], y = -cam.b.u[i]; g.strokeStyle = g.fillStyle = c.series[AXIS[i]]; g.beginPath(); g.moveTo(...o); g.lineTo(o[0] + x * 20, o[1] + y * 20); g.stroke(); g.fillText("xyz"[i], o[0] + x * 28, o[1] + y * 28); });
     g.textAlign = "left"; g.font = "11px system-ui, sans-serif";
-    const notes = [planes.length && `Grid ${withUnit(nice(all.r / 4), "m")}`, show.forces && sizes.length && !V.posing && `Force arrows: 1 cm is ${withUnit(num(perMetre * 0.01, 3), "N")}, cut at ${withUnit(num(longest * 100, 2), "cm")}`].filter(Boolean);
+    const notes = [planes.length && `Grid ${withUnit(num(grid, 3), "m")}${finer() ? `, fine ${withUnit(num(finer(), 3), "m")}` : ""}`, show.forces && sizes.length && !V.posing && `Force arrows: 1 cm is ${withUnit(num(perMetre * 0.01, 3), "N")}, cut at ${withUnit(num(longest * 100, 2), "cm")}`].filter(Boolean);
     notes.forEach((s, i) => put(s, 74, H - 14 - (notes.length - 1 - i) * 15));
+    if (!show.paths) return;
+    // Which curve is which, side by side as far as they fit.
+    let x = 74, y = H - 16 - notes.length * 15;
+    for (const p of S.paths.slice(0, 6)) {
+      const l = 22 + g.measureText(p.name).width;
+      if (x > 74 && x + l > w - 10) { x = 74; y -= 15; }
+      const k = (p.rgba || rgb(c.muted)).map(v => Math.round(v * 255));
+      g.strokeStyle = `rgb(${k[0]}, ${k[1]}, ${k[2]})`; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14, y); g.stroke();
+      put(p.name, x + 19, y); x += l + 12;
+    }
   };
   const paint = (w, H, th, scale, glScale = scale) => { // into both canvases
     for (const [c, s] of [[surface, glScale], [over, scale]]) { const a = Math.round(w * s), b = Math.round(H * s); if (c.width !== a || c.height !== b) { c.width = a; c.height = b; } }
     const W = V.W = world();
-    if (follow >= 0) { const p = W[follow].p; if (followAt) cam.target = add(cam.target, add(p, followAt, -1)); followAt = [...p]; }
+    if (follow >= 0) { const p = W[follow].p; cam.target = followAt ? add(cam.target, add(p, followAt, -1)) : [...p]; followAt = [...p]; }
     cam.set(w, H, all.r * 1.5 + Math.hypot(...add(cam.target, all.c, -1)));
     const { f, labels } = scene(th, W);
     last = f.solids;
-    if (gl.ok) gl.draw(cam, f);
+    if (gl.ok) gl.draw(cam, f, !(V.playing && rough));
     const g = over.getContext("2d");
     g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, w, H);
     if (gl.ok) marks(g, THEMES[th], W, labels, w, H);
@@ -177,11 +227,20 @@ export function sceneView(view, ctx = {}) {
   const now = () => {
     const w = viewport.clientWidth, H = viewport.clientHeight;
     if (w < 30 || H < 30) return;
-    if (!sized) { sized = true; home(); cancelAnimationFrame(raf); }
+    pictures();
+    const room = `${w} ${H} ${key.offsetHeight} ${cams.hidden}`;
+    if (!touched && room !== shape) { shape = room; home(); cancelAnimationFrame(raf); }
     const scale = Math.min(2, devicePixelRatio || 1);
-    paint(w, H, theme() === THEMES.dark ? "dark" : "light", scale, scale * fine);
-    pictures(); cards.forEach(c => c.update()); plots.cursor();
+    paint(w, H, theme() === THEMES.dark ? "dark" : "light", scale, scale * (V.playing ? [1, 1, 0.75, 0.5][rough] : 1));
+    // Nobody reads numbers that change sixty times a second, and setting text
+    // makes the browser draw that part of the page again.
+    // Without a graphics card even a moving line costs as much as the whole
+    // 3-D picture: everything between the two places is put together again.
+    const read = !V.playing || performance.now() - told > (rough ? 250 : 120);
+    if (read) { told = performance.now(); if (V.playing) tell(); cards.forEach(c => c.update()); }
+    if (read || !rough) plots.cursor(read);
   };
+  let told = 0;
 
   // ---------- camera pictures ----------
   const pics = S.images.map(im => {
@@ -202,25 +261,28 @@ export function sceneView(view, ctx = {}) {
 
   // ---------- time ----------
   const slider = h("input", { type: "range", min: 0, max: Math.max(1, V.T.length - 1), step: 1, value: 0, "aria-label": "Time", oninput: () => { stop(); seek(V.T[+slider.value]); } });
-  const clock = h("output.num"), playBtn = iconButton("play", "Play", () => V.playing ? stop() : play());
+  const clock = h("output.num"), playBtn = iconButton("play", "Play", () => V.playing ? stop() : play(), { "data-ui-tip": "off" }); // a tip would keep the old name when the motion ends
   const index = () => { const T = V.T; let i = 0, j = T.length - 1; while (i < j) { const c = (i + j + 1) >> 1; T[c] <= V.t + 1e-12 ? i = c : j = c - 1; } return i; };
   const tell = () => { const T = V.T, i = index(), d = Math.max(0, Math.min(4, Math.ceil(-Math.log10((T.at(-1) - T[0]) / (T.length - 1) || 1) - 0.01))); slider.value = i; clock.textContent = `${(V.playing ? V.t : T[i]).toFixed(d)} / ${withUnit(num(T.at(-1), 4), "s")}`; slider.setAttribute("aria-valuetext", clock.textContent); };
   /** The moment that the numbers belong to: the last one recorded. */
   V.shown = () => V.T[index()];
   /** snap: to the nearest recorded moment. */
-  const seek = V.seek = (x, snap) => { const T = V.T; V.t = Math.max(T[0], Math.min(T.at(-1), x)); if (snap) { const i = index(); V.t = i + 1 < T.length && T[i + 1] - V.t < V.t - T[i] ? T[i + 1] : T[i]; } V.k = m.at(V.t).k; tell(); dirty(); };
+  const seek = V.seek = (x, snap) => { const T = V.T; V.t = Math.max(T[0], Math.min(T.at(-1), x)); if (snap) { const i = index(); V.t = i + 1 < T.length && T[i + 1] - V.t < V.t - T[i] ? T[i + 1] : T[i]; } V.k = m.at(V.t).k; if (!V.playing) tell(); dirty(); };
   const step = n => { stop(); seek(V.T[Math.max(0, Math.min(V.T.length - 1, index() + n))]); };
   const face = () => { fill(playBtn, icon(V.playing ? "pause" : "play")); playBtn.setAttribute("aria-label", V.playing ? "Pause" : "Play"); };
   let was = 0, slow = 0;
-  const stop = V.stop = () => { if (!V.playing) return; V.playing = false; fine = 1; face(); seek(V.shown()); };
+  const stop = V.stop = () => { if (!V.playing) return; V.playing = false; face(); seek(V.shown()); };
   const play = () => { if (V.T.length < 2 || V.posing) return; if (V.t >= V.T.at(-1)) V.t = V.T[0]; V.playing = true; was = slow = 0; face(); requestAnimationFrame(tick); };
   const tick = ts => {
     if (!V.playing) return;
     if (signal?.aborted || !viewport.isConnected) return stop();
+    if (gl.busy) return requestAnimationFrame(tick);
     if (was) {
-      // Without a graphics card every pixel costs: draw the solids coarser while it plays.
-      slow = ts - was > 34 ? slow + 1 : Math.max(0, slow - 1);
-      if (slow > 12 && fine > 0.5) { fine -= 0.25; slow = 0; }
+      // Without a graphics card every pixel costs. Where it cannot keep up, the
+      // solids lose their smooth edges while it plays, then some resolution.
+      // What was learnt holds for the next time; a still picture is always whole.
+      slow = ts - was > 34 ? slow + 1 : Math.max(0, slow - 0.5);
+      if (slow > 6 && rough < 3) { rough++; slow = 0; }
       V.t += Math.min(0.25, (ts - was) / 1000) * speed;
       if (V.t >= V.T.at(-1)) { V.t = V.T.at(-1); return stop(); }
       seek(V.t);
@@ -241,7 +303,9 @@ export function sceneView(view, ctx = {}) {
       const o = await loadScene(project, id, { signal });
       if (!o.view) { toast(`${runName(o.rec)} has no 3-D scene.`, { tone: "danger" }); continue; }
       const hue = [1, 2, 4, 6, 0, 5].find(x => !ghosts.some(g => g.hue === x)) ?? 1;
-      ghosts.push({ m: new Motion(o.view.scene), rec: o.rec, hue });
+      const g = new Motion(o.view.scene), n = g.time.length;
+      ghosts.push({ m: g, rec: o.rec, hue, all: extent(g.bodies, g.time.map((_, i) => i).filter(i => i % Math.max(1, Math.floor(n / 60)) === 0)) });
+      shape = ""; // everything in view again
     } catch (e) { if (e.name !== "AbortError") toast(e.message, { tone: "danger" }); }
     if (!signal?.aborted) changed();
   };
@@ -268,9 +332,9 @@ export function sceneView(view, ctx = {}) {
 
   // ---------- input ----------
   const touches = new Map(), at = e => { const b = over.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  const turnBy = (dx, dy) => { cam.az -= dx * 0.008; cam.el = Math.max(-1.55, Math.min(1.55, cam.el + dy * 0.008)); dirty(); };
-  const pan = (dx, dy) => { const s = 2 * cam.dist / cam.f / (viewport.clientHeight || 1); cam.target = add(add(cam.target, cam.b.r, -dx * s), cam.b.u, dy * s); dirty(); };
-  const zoom = f => { cam.dist = Math.max(all.r * 0.01, Math.min(all.r * 60, cam.dist * f)); dirty(); };
+  const turnBy = (dx, dy) => { touched = true; cam.az -= dx * 0.008; cam.el = Math.max(-1.55, Math.min(1.55, cam.el + dy * 0.008)); dirty(); };
+  const pan = (dx, dy) => { touched = true; const s = 2 * cam.dist / cam.f / (viewport.clientHeight || 1); cam.target = add(add(cam.target, cam.b.r, -dx * s), cam.b.u, dy * s); dirty(); };
+  const zoom = f => { touched = true; cam.dist = Math.max(all.r * 0.01, Math.min(all.r * 60, cam.dist * f)); dirty(); };
   const pick = p => gl.ok ? gl.pick(cam, last, ...p) : -1;
   let drag = null, press = null;
   over.addEventListener("wheel", e => { if (ctx.wheel === false && !e.ctrlKey && document.activeElement !== over) return; e.preventDefault(); zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004)); }, { passive: false });
@@ -309,7 +373,7 @@ export function sceneView(view, ctx = {}) {
 
   // ---------- put together ----------
   const partsBtn = h("button.chip", { type: "button", "aria-pressed": "false", onclick: () => { parts = !parts; if (!setup) memory.set("scene.parts", parts); refresh(); } }, "Parts");
-  const followPick = h("select.ui-select.mini", { "aria-label": "Camera", onchange: () => { follow = +followPick.value; followAt = null; if (follow >= 0) { cam.target = [...V.W[follow].p]; cam.dist = Math.min(cam.dist, rig * 6); } dirty(); } }, h("option", { value: -1 }, "Camera stays"), m.bodies.filter(moves).slice(0, 200).map(b => h("option", { value: b.i }, `Follow ${b.name}`)));
+  const followPick = h("select.ui-select.mini", { "aria-label": "Camera", onchange: () => { follow = +followPick.value; followAt = null; touched = true; if (follow >= 0) cam.dist = Math.min(cam.dist, rig * 6); dirty(); } }, h("option", { value: -1 }, "Camera stays"), m.bodies.filter(moves).slice(0, 200).map(b => h("option", { value: b.i }, `Follow ${b.name}`)));
   const OPTIONS = [["joints", "Joint axes and limits", m.joints.some(j => j.type !== "free")], ["frames", "Frames of the parts", true], ["com", "Centres of mass", m.bodies.some(b => b.com && b.mass)], ["forces", "Contact forces", sizes.length], ["rays", "Sensor rays", S.rays.length], ["cameras", "Camera pictures", pics.length], ["trails", "Trails", !m.still], ["paths", "Paths", S.paths.length], ["markers", "Markers", S.markers.length], ["names", "Names", true]].filter(o => o[2]);
   const options = () => [
     m.bodies.some(b => b.geoms.some(g => g.role === "collision")) && h("fieldset", h("legend", "Shapes"), [["visual", "As it looks"], ["collision", "What collides"], ["both", "Both"]].map(([k, t]) => h("label.check", h("input", { type: "radio", name: "shapes", checked: shapes === k, onchange: () => { shapes = k; dirty(); } }), h("span", t)))),

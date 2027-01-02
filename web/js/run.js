@@ -2,7 +2,7 @@
 // the run page and next to a study's form.
 
 import { action, runURL } from "./api.js";
-import { actor, button, bytes, copy, empty, fill, h, icon, loading, num, problem, running, seconds, status, time, unit, verdict, withUnit } from "./dom.js";
+import { actor, button, bytes, copy, empty, fill, h, icon, loading, num, plural, problem, running, seconds, status, time, unit, verdict, withUnit } from "./dom.js";
 import { confirm } from "../vendor/uikit/js/dialog.js";
 import { toast } from "./notify.js";
 import { titleOf } from "./form.js";
@@ -76,11 +76,13 @@ function logPane(project, id, signal) {
   return { el: h("div.log-wrap", pre, end, foot), shown: () => { if (stick) pre.scrollTop = pre.scrollHeight; } };
 }
 
+const tally = l => [["error", "error"], ["warning", "warning"], ["", "note"]].map(([s, one]) => [l.filter(d => s ? d.severity === s : !["error", "warning"].includes(d.severity)).length, one]).filter(([n]) => n).map(([n, one]) => plural(n, one)).join(", ");
+
 /** Results of one run. opts: {signal, compact, onrecord, tab}. */
 export function runPanel(project, id, { signal, compact, onrecord, tab } = {}) {
   const el = h("div.run", { data: { compact: compact || null } }), tabs = h("div.tabs", { role: "tablist", "aria-label": "Results" }), body = h("div.run-body", { role: "tabpanel" });
   const head = h("div.run-top"), side = h("aside.inspector", { "aria-label": "Run record" });
-  let rec = null, chosen = tab || "", current = "", allMetrics = false, leave = null, log = null, live = null;
+  let rec = null, chosen = tab || "", current = "", allMetrics = false, allFound = false, leave = null, log = null, live = null;
   const panes = new Map(); // key -> {el, ctl}
   el.append(head, h("div.run-main", h("div.run-work", tabs, body), !compact && side));
 
@@ -146,12 +148,13 @@ export function runPanel(project, id, { signal, compact, onrecord, tab } = {}) {
   const drawHead = () => {
     const live = running(rec.status), judged = n => (rec.checks || []).some(c => c.metric === n);
     // What was asked about comes first; the rest folds away.
+    const found = rec.diagnostics || [], some = found.length > 4 && !allFound;
     const m = Object.entries(rec.metrics || {}).sort(([a], [b]) => judged(b) - judged(a)), most = compact ? 6 : 8, few = m.length > most + 2 && !allMetrics;
     fill(head,
       live && h("div.live", { "aria-live": "off" }, h("div.live-line", status(rec.status), msg,
         h("span.grow"), !rec.kind && (rec.status === "paused" ? button("Resume", () => act.resume(project, id), { icon: "play" }) : rec.status === "running" && button("Pause", () => act.pause(project, id), { icon: "pause", quiet: true })), button("Cancel", () => act.cancel(project, id), { icon: "stop" })), bar),
       rec.error && !live && h("div.alert", { role: "alert", data: { tone: rec.status === "cancelled" || rec.status === "interrupted" ? "warn" : "bad" } }, icon(rec.status === "cancelled" ? "stop" : "error"), h("div", h("b", { missing_tool: "A tool is missing", invalid: "The input was refused", timeout: "The time limit was reached", cancelled: "Cancelled", internal: "Crimson had a problem" }[rec.error.code] || "The run failed"), rec.error.message.toLowerCase() !== rec.status && h("p", rec.error.message), rec.error.code === "missing_tool" && h("a", { href: "#/tools" }, "How to install it"))),
-      rec.diagnostics?.length > 0 && h("ul.diagnostics", rec.diagnostics.map(d => h("li", { data: { tone: { error: "bad", warning: "warn" }[d.severity] || "muted" } }, icon(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info"), h("span", d.message), d.file && where(project, d)))),
+      found.length > 0 && h("ul.diagnostics", { data: { all: allFound || null } }, (some ? found.slice(0, 3) : found).map(d => h("li", { data: { tone: { error: "bad", warning: "warn" }[d.severity] || "muted" } }, icon(d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info"), h("span", d.message), d.file && where(project, d))), found.length > 4 && h("li", button(some ? `All ${found.length}: ${tally(found)}` : "Fewer", () => { allFound = !allFound; drawHead(); }, { quiet: true, "aria-expanded": String(!some) }))),
       m.length > 0 && h("div.metric-bar", h("dl.metrics", { data: { few: few || null } }, (few ? m.slice(0, most) : m).map(([name, v]) => { const c = (rec.checks || []).find(k => k.metric === name); return h("div", { title: v.description || null, data: { check: c?.status || null } }, h("dt", name.replace(/_/g, " ")), h("dd", v.text ? v.text : withUnit(num(v.value, 4), v.unit), c && icon(c.status === "pass" ? "check" : c.status === "fail" ? "error" : "info"))); })), m.length > most + 2 && button(few ? `All ${m.length}` : "Fewer", () => { allMetrics = !allMetrics; drawHead(); }, { quiet: true, "aria-expanded": String(!few) })),
       compact && rec.checks?.length > 0 && checkFold(rec.checks));
     if (live) progress(rec);

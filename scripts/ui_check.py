@@ -9,7 +9,7 @@ pages with Playwright, compares what they show with the runs' files and with
 MuJoCo itself, and saves screenshots in OUT. Any console error is a failure.
 Needs Python with playwright, mujoco, numpy and Pillow, and a Chromium.
 """
-import argparse, csv, glob, http.client, http.server, io, json, math, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+import argparse, csv, glob, http.client, http.server, io, json, math, os, platform, re, shutil, socket, subprocess, sys, tempfile, threading, time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -112,7 +112,8 @@ def wait_run(project, run, limit=300):
 
 
 def simulate(project, experiment, **params):
-    r = wait_run(project, do("run", project=project, operation="robot.simulate", params={"experiment": experiment, **params})["id"])
+    title = json.loads((FOLDER[project] / experiment).read_text())["title"]
+    r = wait_run(project, do("run", project=project, operation="robot.simulate", params={"experiment": experiment, **params}, title=title)["id"])
     if r["status"] != "succeeded":
         raise SystemExit(f"{experiment}: {r.get('error')}")
     return r
@@ -123,6 +124,16 @@ def run_study(project, study):
     if r["status"] != "succeeded":
         raise SystemExit(f"{study}: {r.get('error')}")
     return r
+
+
+def scene_of(project, run):
+    return json.load(open(FOLDER[project] / "runs" / run / "views" / "0.json"))["scene"]
+
+
+def setting(project, run):
+    """The experiment file that a run used, as the run kept it."""
+    path = do("get_run", project=project, run=run)["params"]["experiment"]
+    return json.loads(do("artifact", project=project, run=run, path=path)["text"])
 
 
 class Telemetry:
@@ -149,6 +160,9 @@ def page(width=1440, height=900, theme="dark", touch=False, scale=1, url=None, q
     pg.goto(url or URL); pg.wait_for_selector("#main")
     try:
         yield pg
+    except Exception:
+        pg.screenshot(path=str(OUT / "failed.png"))  # what the page looked like when a part stopped
+        raise
     finally:
         ctx.close()
 
@@ -160,9 +174,14 @@ def go(pg, where, wait=".scene-port canvas"):
     pg.wait_for_timeout(700)
 
 
+def touch_only(pg):
+    return pg.evaluate("() => matchMedia('(pointer: coarse)').matches")
+
+
 def shot(pg, name, docs=""):
-    pg.evaluate("() => document.querySelectorAll('.ui-toasts > *').forEach(t => t.remove())")
-    pg.wait_for_timeout(150)
+    if not touch_only(pg): pg.mouse.move(1, 1)  # no tips, no focus rings
+    pg.evaluate("() => { document.querySelectorAll('.ui-toasts > *').forEach(t => t.remove()); document.activeElement?.blur(); }")
+    pg.wait_for_timeout(300)
     pg.screenshot(path=str(OUT / f"{name}.png"))
     if docs and opt.docs:
         from PIL import Image
@@ -221,7 +240,7 @@ def press(pg, name, **k):
 def part(pg, name):
     if pg.locator(".scene-parts[hidden]").count():
         press(pg, "Parts", exact=True)
-    pg.get_by_role("treeitem").filter(has=pg.locator(f"span:text-is('{name}')")).first.click(); pg.wait_for_timeout(200)
+    pg.locator(".scene-tree").get_by_role("treeitem").filter(has=pg.locator(f"span:text-is('{name}')")).first.click(); pg.wait_for_timeout(200)
 
 
 def show(pg, *names):
@@ -229,6 +248,14 @@ def show(pg, *names):
     for n in names:
         pg.get_by_label(n, exact=True).click()
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+
+
+def follows(pg, name, frames):
+    """Whether the camera keeps a part in the middle while it moves."""
+    pg.get_by_label("Camera", exact=True).select_option(label=f"Follow {name}"); where = []
+    for i in frames:  # the chosen part is tinted, so choosing it shows where it is
+        slide(pg, i); part(pg, name); a = picture(pg); part(pg, name); b = picture(pg); ys, xs = (abs(a - b).sum(2) > 60).nonzero(); where.append((xs.mean() / a.shape[1], ys.mean() / a.shape[0]) if len(xs) else (9, 9))
+    return check(f"the camera follows the {name}", all(abs(x - 0.5) < 0.12 and abs(y - 0.5) < 0.12 for x, y in where), [f"{x:.2f}, {y:.2f}" for x, y in where])
 
 
 # ---------- the checks ----------
@@ -273,13 +300,15 @@ def kinematics():
 
 def playback():
     """The 3-D view and its plots against the run's telemetry."""
-    tel, scene = Telemetry(FOLDER[ARM], CARRY["id"]), json.load(open(FOLDER[ARM] / "runs" / CARRY["id"] / "views" / "0.json"))["scene"]
-    T = scene["time"]
+    import xml.etree.ElementTree as ET
+    tel, scene, exp = Telemetry(FOLDER[ARM], CARRY["id"]), scene_of(ARM, CARRY["id"]), setting(ARM, CARRY["id"])
+    T, model, block = scene["time"], exp["model"]["file"], next(o["name"] for o in exp["world"]["objects"] if not o.get("fixed"))
+    links = {l.get("name"): l for l in ET.parse(FOLDER[ARM] / model).getroot().iter("link")}
     with page() as pg:
         go(pg, f"{ARM}/run/{CARRY['id']}"); part(pg, "forearm")
         body = next(b for b in scene["bodies"] if b["name"] == "forearm"); r = rows(pg)
-        near("mass of the forearm", value(r["Mass"]), body["mass"], 1e-5, " kg")
-        check("the source of the mass is named", "declared in models/arm.urdf" in r["Mass"], r["Mass"])
+        near("mass of the forearm", value(r["Mass"]), body["mass"], 1e-5, " kg"); near(f"and it is the one in {model}", value(r["Mass"]), float(links["forearm"].find("inertial/mass").get("value")), 1e-5, " kg")
+        check("the source of the mass is named", f"declared in {model}" in r["Mass"], r["Mass"])
         near("first principal inertia", value(r["Inertia"]), body["inertia"][0], 1e-8, " kg m2")
         for i in (0, 137, 640, len(T) - 1):
             slide(pg, i); r = rows(pg); t = T[i]
@@ -319,20 +348,17 @@ def playback():
         # Everything that can be shown
         a = picture(pg); show(pg, "Joint axes and limits"); b = picture(pg); check("joint axes", differs(a, b) > 0.0005); show(pg, "Frames of the parts"); a = picture(pg); check("frames", differs(a, b) > 0.0005)
         show(pg, "Centres of mass"); b = picture(pg); check("centres of mass", differs(a, b) > 0.0005); show(pg, "What collides"); a = picture(pg); check("collision shapes", differs(a, b) > 0.001)
-        pg.get_by_label("Camera", exact=True).select_option(label="Follow payload"); where = []
-        for i in (150, 480):  # the chosen part is tinted, so choosing it shows where it is
-            slide(pg, i); part(pg, "payload"); a = picture(pg); part(pg, "payload"); b = picture(pg); ys, xs = (abs(a - b).sum(2) > 60).nonzero(); where.append((xs.mean() / a.shape[1], ys.mean() / a.shape[0]))
-        check("the camera follows a part", all(abs(x - 0.5) < 0.12 and abs(y - 0.5) < 0.12 for x, y in where), [f"{x:.2f}, {y:.2f}" for x, y in where]); part(pg, "payload"); slide(pg, 500)
+        follows(pg, block, (150, 480)); part(pg, block); slide(pg, 500)
         # Any recorded channel
         press(pg, "Choose channels"); pg.get_by_label("Find a channel").fill("shoulder"); pg.get_by_label("shoulder current", exact=True).check(); pg.get_by_label("shoulder temperature", exact=True).check(); press(pg, "Plot", exact=True); pg.wait_for_timeout(700)
         t = T[500]; near("channel: shoulder current", value(legend(pg, 1)["shoulder current"]), tel.at("shoulder current [A]", t), 1e-3, " A"); near("channel: winding temperature", value(legend(pg, 2)["shoulder temperature"]), tel.at("shoulder temperature [degC]", t), 2e-3, " degC")
     with page() as pg:
-        go(pg, f"{ARM}/run/{CARRY['id']}"); part(pg, "forearm"); show(pg, "Joint axes and limits", "Trails"); slide(pg, 480); shot(pg, "motion-dark", "motion-dark")
+        go(pg, f"{ARM}/run/{CARRY['id']}"); slide(pg, 330); shot(pg, "motion-dark", "arm-dark")
 
 
 def sensors():
     """Contacts, rays and camera pictures of the falling box."""
-    tel, scene = Telemetry(FOLDER[BENCH], FALL["id"]), json.load(open(FOLDER[BENCH] / "runs" / FALL["id"] / "views" / "0.json"))["scene"]
+    tel, scene = Telemetry(FOLDER[BENCH], FALL["id"]), scene_of(BENCH, FALL["id"])
     last = len(scene["time"]) - 1
     with page(theme="light") as pg:
         go(pg, f"{BENCH}/run/{FALL['id']}"); part(pg, "crate"); slide(pg, last); r = rows(pg)
@@ -343,7 +369,43 @@ def sensors():
         im = scene["images"][0]; shown = pg.evaluate("() => { const c = document.querySelector('.scene-cams canvas'); return [c.width, c.height, [...c.getContext('2d').getImageData(0, 0, c.width, c.height).data].filter((_, i) => i % 4 === 0)]; }")
         k = max(i for i, t in enumerate(im["times"]) if t <= scene["time"][last] + 1e-9)
         check("the depth picture is the recorded one", shown[:2] == [im["width"], im["height"]] and shown[2] == im["data"][k], f"{im['width']} by {im['height']}, taken at {im['times'][k]} s")
-        slide(pg, 30); shot(pg, "sensors-light"); slide(pg, last); shot(pg, "contacts-light", "sensors-light")
+        slide(pg, 30); shot(pg, "sensors-light"); slide(pg, last); shot(pg, "contacts-light")
+
+
+def vehicles():
+    """The rover and the quadcopter on their way."""
+    for project, run, name, doc, at in ((ROVER, COURSE, "chassis", "rover-dark", 0.5), (QUAD, MISSION, "quad", "quadcopter-dark", 0.42)):
+        tel, scene = Telemetry(FOLDER[project], run["id"]), scene_of(project, run["id"]); T = scene["time"]
+        with page() as pg:
+            go(pg, f"{project}/run/{run['id']}"); check(f"{name}: what is plotted first is where it goes", pg.get_by_label("What to plot").first.input_value() == f"sb{name}", pg.get_by_label("What to plot").first.input_value())
+            for f in (0.3, at):
+                i = int(f * len(T)); slide(pg, i); l = legend(pg); [near(f"{name}: {a} at {T[i]:g} s", value(l[a]), tel.at(f"{name} {a} [m]", T[i]), 1e-4, " m") for a in "xyz"]
+            if scene.get("rays"):
+                a = picture(pg); show(pg, "Sensor rays"); check(f"{name}: its lidar rays are drawn", differs(a, picture(pg)) > 0.002, f"{scene['rays'][0]['index'][i + 1] - scene['rays'][0]['index'][i]} recorded at this time"); show(pg, "Sensor rays")
+            a = picture(pg); show(pg, "Paths"); check(f"{name}: planned and true path are drawn", differs(a, picture(pg)) > 0.001, [p["name"] for p in scene["paths"]]); show(pg, "Paths")
+            a = picture(pg); show(pg, "Markers"); check(f"{name}: waypoints are drawn", differs(a, picture(pg)) > 0.0002, f"{len(scene['markers'])} markers"); show(pg, "Markers"); shot(pg, f"{name}-overview", doc if name == "chassis" else "")
+            follows(pg, name, (int(0.3 * len(T)), int(at * len(T)))); slide(pg, int(at * len(T))); press(pg, "Parts", exact=True); [press(pg, "Zoom in") for _ in range(2)]; shot(pg, f"{name}-followed", doc if name == "quad" else "")
+
+
+def findings():
+    """Check and Inspect from the lab page, on a model that is not complete."""
+    with page() as pg:
+        go(pg, f"{IMPORT}/lab", ".lab-rows li"); pg.wait_for_timeout(500)
+        def result(op):
+            r = next(x for x in do("runs", project=IMPORT) if x["operation"] == op); pg.wait_for_selector(".run .tabs [role=tab]", timeout=30000); pg.wait_for_timeout(700)
+            return wait_run(IMPORT, r["id"])
+        press(pg, "Check: Incomplete"); pg.wait_for_selector(".diagnostics li", timeout=30000); r = result("experiment.check")
+        check("Check says that it cannot be simulated", "cannot be simulated" in pg.locator(".run-body").inner_text() and r["metrics"]["ready"]["value"] == 0, f"{r['metrics']['errors']['value']} errors")
+        pg.locator(".diagnostics button").click(); texts = pg.locator(".diagnostics li > span").all_inner_texts(); want = [d["message"] for d in r["diagnostics"]]
+        check("every finding can be read", texts == want and len(want) > 4, f"{len(texts)} of {len(want)}"); check("a finding names its place in the file", pg.locator(".diagnostics a", has_text="models/incomplete.urdf:").count() > 0); shot(pg, "check-dark")
+        press(pg, "Inspect in 3-D: incomplete.urdf"); pg.wait_for_selector(".scene-port canvas", timeout=30000); r = result("model.inspect"); scene = scene_of(IMPORT, r["id"])
+        check("Inspect shows the model", differs(picture(pg), picture(pg) * 0 + picture(pg)[5, 5]) > 0.01); none = next(b for b in scene["bodies"] if not b.get("mass") and b["name"] == "gripper"); part(pg, none["name"])
+        check("a part without a mass says so", rows(pg)["Mass"].startswith("none recorded"), rows(pg)["Mass"]); shot(pg, "inspect-dark")
+        go(pg, f"{IMPORT}/lab/experiments/incomplete.json"); press(pg, "Simulate", exact=True); pg.wait_for_selector(".exp-result .alert", timeout=30000); pg.wait_for_timeout(800)
+        check("simulating it is refused with the reasons", "torque_constant" in pg.locator(".exp-result .alert").inner_text()); check("and the page says that it failed", "The newest simulation failed" in pg.locator(".exp-state").inner_text(), pg.locator(".exp-state").inner_text().split("\n")[0])
+        # An experiment that nothing has looked at yet
+        go(pg, f"{IMPORT}/lab/experiments/completed.json", ".exp-setup .empty"); shot(pg, "setup-empty"); press(pg, "Check and show in 3-D"); pg.wait_for_selector(".scene-pose", timeout=30000); pg.wait_for_timeout(500)
+        check("checking an experiment draws it without simulating", "not been simulated" in pg.locator(".exp-state").inner_text() and not any(x["operation"] == "robot.simulate" and x["status"] == "succeeded" for x in do("runs", project=IMPORT))); shot(pg, "setup-checked")
 
 
 def setup():
@@ -367,7 +429,8 @@ def setup():
         # The form
         d = pg.get_by_label("simulation.duration"); d.fill("soon"); check("text where a number belongs is refused", pg.locator(".field-error:visible").count() == 1 and pg.get_by_role("button", name="Save", exact=True).is_disabled()); d.fill("1.5 s")
         pg.locator(".sec > summary", has_text="Sensors").click(); pg.locator(".sec > summary", has_text="lidar").click(); pg.get_by_label("sensors[lidar].noise", exact=True).fill("1 cm"); pg.wait_for_timeout(200)
-        s = state(); check("unsaved changes are listed", "6 changes not saved and not simulated" in s and "simulation.duration 2 s → 1.5 s" in s, s.split("\n")[0]); shot(pg, "setup-dark", "setup-dark")
+        s = state(); check("unsaved changes are listed", "6 changes not saved and not simulated" in s and "simulation.duration 2 s → 1.5 s" in s, s.split("\n")[0]); box = pg.evaluate("() => { const r = document.querySelector('.exp-left').getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; }"); check("and that there are some stays in sight", "6 changes not saved" in pg.locator(".exp-left").inner_text() and 0 < box[0] < box[1] <= box[2], box)
+        press(pg, "6 changes not saved"); pg.wait_for_timeout(700); shot(pg, "setup-dark")
         was = file.read_text(); press(pg, "Save", exact=True); pg.wait_for_timeout(700); now = json.loads(file.read_text())
         check("saved: joints", now["initial"]["joints"] == {"tilt": "10 deg", "pan": "40 deg", "lift": "0.3 m"}, now["initial"]["joints"])
         crate = now["world"]["objects"][0]; check("saved: the crate", crate["pos"] == [0.7, 0, 0.45] and abs(crate["rpy"][2] - math.pi / 6) < 1e-7, [crate["pos"], crate["rpy"]])
@@ -388,6 +451,9 @@ def setup():
         press(pg, "As a study"); pg.get_by_label("Title of the new study").fill("Drop test"); press(pg, "Run", exact=True); pg.wait_for_timeout(2500)
         check("it can run as a saved study", (FOLDER[BENCH] / "studies" / "drop-test.json").exists() and any(r.get("study") == "drop-test" for r in do("runs", project=BENCH)))
     file.write_text(json.dumps(DROP, indent=2) + "\n")
+    with page() as pg:  # for the documentation: the example, with changes that are then dropped
+        go(pg, f"{ARM}/lab/experiments/pick-and-place.json", ".scene-pose"); part(pg, "block"); press(pg, "Parts", exact=True); pg.get_by_label("Joint elbow, value").fill("-70"); pg.keyboard.press("Enter"); pg.get_by_label("parameters.block").fill("0.7 kg")
+        shot(pg, "setup-arm", "setup-dark"); check("nothing was written without saving", json.loads((FOLDER[ARM] / "experiments/pick-and-place.json").read_text())["parameters"]["block"] == "0.5 kg")
     # A pose taken from a recorded run
     with page() as pg:
         go(pg, f"{BENCH}/run/{FALL['id']}"); press(pg, "Move by hand"); pg.get_by_label("Joint pan, value").fill("-25"); pg.keyboard.press("Enter"); press(pg, "Use as the start"); pg.wait_for_selector(".exp-state"); pg.wait_for_timeout(1500)
@@ -402,7 +468,7 @@ def live():
     with page() as pg:
         go(pg, f"{BENCH}/run/{run}", ".live-plots .chart canvas"); pg.wait_for_timeout(2500)
         check("live plots appear", pg.evaluate(points) >= 1, f"{pg.evaluate(points)} plots, {samples()} samples"); p0 = pg.locator(".progress-text").inner_text(); pg.wait_for_timeout(1500); p1 = pg.locator(".progress-text").inner_text(); check("progress moves", p0 != p1, f"{p0} then {p1}")
-        shot(pg, "live-dark", "live-dark"); n = samples(); pg.reload(); pg.wait_for_selector(".live-plots .chart canvas", timeout=30000); pg.wait_for_timeout(800)
+        shot(pg, "live-dark"); n = samples(); pg.reload(); pg.wait_for_selector(".live-plots .chart canvas", timeout=30000); pg.wait_for_timeout(800)
         check("the plots come back after a reload", pg.evaluate(points) >= 1); check("the job went on", do("get_run", project=BENCH, run=run)["status"] == "running" and samples() >= n)
     time.sleep(1.5)
     check("closing the page does not stop the job", do("get_run", project=BENCH, run=run)["status"] == "running" and samples() > n, f"{n} then {samples()} samples")
@@ -410,6 +476,11 @@ def live():
         go(pg, f"{BENCH}/lab/experiments/drop.json", ".exp-result .live-plots .chart canvas"); check("the lab shows a running simulation at once", pg.locator(".exp-result").is_visible())
         press(pg, "Cancel", exact=True); pg.wait_for_timeout(1500)
     check("cancel stops it", wait_run(BENCH, run, 15)["status"] == "cancelled")
+    # A flight as it happens, with what its plots are of
+    run = do("run", project=QUAD, operation="robot.simulate", params={"experiment": "experiments/mission.json"}, title="Around the room")["id"]
+    with page() as pg:
+        go(pg, f"{QUAD}/run/{run}", ".live-plots .chart canvas"); pg.wait_for_timeout(2200); shot(pg, "live-flight", "live-dark"); wait_run(QUAD, run); pg.wait_for_selector(".scene-port canvas", timeout=30000)
+        check("the recorded motion takes the place of the preview", pg.locator(".live-plots").count() == 0 and pg.get_by_role("tab", name="Motion").count() == 1)
 
 
 def compare():
@@ -440,11 +511,11 @@ WIDE = "() => [document.documentElement.scrollWidth - innerWidth, document.query
 def phone(url=None, name="phone"):
     """390 by 844 with a finger."""
     with page(390, 844, "light", touch=True, scale=2, url=url) as pg:
-        for where, label in ((f"{ARM}/lab", "lab"), (f"{ARM}/run/{CARRY['id']}", "run"), (f"{BENCH}/lab/experiments/drop.json", "setup"), (f"{ARM}/compare/{CARRY['id']},{PID['id']}", "compare")):
+        for where, label in ((f"{ARM}/lab", "lab"), (f"{ARM}/run/{CARRY['id']}", "run"), (f"{ARM}/lab/experiments/pick-and-place.json", "setup"), (f"{ARM}/compare/{CARRY['id']},{PID['id']}", "compare")):
             go(pg, where, ".lab-rows li" if label == "lab" else ".scene-port canvas"); pg.wait_for_timeout(600)
             check(f"{name}, {label}: no sideways scrolling", pg.evaluate(WIDE) == [0, 0], pg.evaluate(WIDE)); small = pg.evaluate(TARGETS); check(f"{name}, {label}: everything to tap is 44 px", not small, small[:6])
             shot(pg, f"{name}-{label}", {"run": "phone-run", "setup": "phone-setup"}.get(label, "") if name == "phone" else "")
-        go(pg, f"{ARM}/run/{CARRY['id']}"); part(pg, "payload"); pg.evaluate("() => document.querySelector('.scene-port').scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(300)
+        go(pg, f"{ARM}/run/{CARRY['id']}"); part(pg, next(o["name"] for o in setting(ARM, CARRY["id"])["world"]["objects"] if not o.get("fixed"))); pg.evaluate("() => document.querySelector('.scene-port').scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(300)
         cdp, c = pg.context.new_cdp_session(pg), pg.locator(".scene-port canvas").nth(1).bounding_box(); X, Y = c["x"] + 190, c["y"] + 130
         touch = lambda kind, *pts: cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in enumerate(pts)]})
         a, top = picture(pg), pg.evaluate("() => document.querySelector('#main').scrollTop"); touch("touchStart", (X, Y)); [touch("touchMove", (X + 12 * i, Y + 3 * i)) for i in range(1, 7)]; touch("touchEnd"); pg.wait_for_timeout(400); b = picture(pg)
@@ -533,7 +604,8 @@ def hostile():
             pg.route("**/api/v1/actions/view", answer); t0 = time.time(); go(pg, f"{BENCH}/run/{FALL['id']}", ".view"); pg.wait_for_timeout(500); ready = time.time() - t0
             if pg.locator(".scene-tools").count():
                 press(pg, "Parts", exact=True)
-                if pg.get_by_role("treeitem").count(): pg.get_by_role("treeitem").last.click()
+                tree = pg.locator(".scene-tree").get_by_role("treeitem")  # not the files at the side, which are a tree too
+                if tree.count(): tree.last.click()
                 press(pg, "What to show"); [pg.locator(".pop input[type=checkbox]").nth(i).click() for i in range(pg.locator(".pop input[type=checkbox]").count())]; pg.keyboard.press("Escape")
                 if pg.get_by_role("button", name="Move by hand").count(): press(pg, "Move by hand"); pg.wait_for_timeout(200); press(pg, "Move by hand")
                 if pg.locator(".scene-play:not([hidden])").count(): press(pg, "Play", exact=True); pg.wait_for_timeout(600)
@@ -545,16 +617,24 @@ def hostile():
 
 def speed():
     """Frame times and memory on the largest run here, drawn by software."""
+    cpu = next((l.split(":")[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), platform.machine())
+    numbers["machine"] = f"{os.cpu_count()} cores of {cpu}, no graphics card (SwiftShader), {os.getloadavg()[0]:.1f} processes busy in the minute before"
     for theme, size in (("dark", (1440, 900)), ("light", (390, 844))):
         with page(*size, theme) as pg:
+            # Counted are the pictures that the page draws, not the browser's frames: the page
+            # leaves frames out while the last picture is not finished.
             go(pg, f"{BIG[0]}/run/{BIG[1]['id']}"); pg.wait_for_timeout(1000); show(pg, "Trails")
-            dt = pg.evaluate("""async () => { document.querySelector('[aria-label="Play"]').click(); const a = []; let was = 0; await new Promise(done => { const f = ts => { if (was) a.push(ts - was); was = ts; a.length < 240 ? requestAnimationFrame(f) : done(); }; requestAnimationFrame(f); }); a.sort((x, y) => x - y); document.querySelector('[aria-label="Pause"]')?.click(); return [a[120], a[228], performance.memory?.usedJSHeapSize / 1e6]; }""")
+            n, half, most, heap = pg.evaluate("""async () => {
+                const P = WebGL2RenderingContext.prototype, clear = P.clear, a = []; let was = 0; P.clear = function (...x) { const now = performance.now(); if (was) a.push(now - was); was = now; return clear.apply(this, x); };
+                document.querySelector('[aria-label="Play"]').click(); const t0 = performance.now();
+                await new Promise(done => { const f = () => { performance.now() - t0 < 12000 && document.querySelector('[aria-label="Pause"]') ? requestAnimationFrame(f) : done(); }; requestAnimationFrame(f); });
+                document.querySelector('[aria-label="Pause"]')?.click(); P.clear = clear; a.sort((x, y) => x - y); return [a.length, a[a.length >> 1], a[Math.floor(a.length * .95)], performance.memory?.usedJSHeapSize / 1e6]; }""")
             size_ = (FOLDER[BIG[0]] / "runs" / BIG[1]["id"] / "views" / "0.json").stat().st_size / 1e6; label = f"{size[0]} by {size[1]}"
-            numbers[f"playback, {label}"] = f"{BIG[1]['title']}, scene of {size_:.1f} MB: median {dt[0]:.1f} ms, 95 % below {dt[1]:.1f} ms between pictures; {dt[2]:.0f} MB of JavaScript memory"
-            check(f"plays smoothly at {label}", dt[0] < 50, numbers[f"playback, {label}"])
+            numbers[f"playback, {label}"] = f"{BIG[1]['title']}, scene of {size_:.1f} MB, {n} pictures in 12 s: median {half:.1f} ms, 95 % below {most:.1f} ms between them; {heap:.0f} MB of JavaScript memory"
+            check(f"plays smoothly at {label}", half < 50 and n > 120, numbers[f"playback, {label}"])
 
 
-PARTS = [kinematics, playback, sensors, setup, live, compare, phone, framed, hostile, speed]
+PARTS = [kinematics, playback, sensors, vehicles, findings, setup, live, compare, phone, framed, hostile, speed]
 
 from playwright.sync_api import sync_playwright
 BIN = str(Path(opt.crimson).resolve()) if opt.crimson else str(TMP / "crimson")
@@ -578,9 +658,8 @@ try:
     ARM, BENCH = project("Robot arm", example="robot-arm"), project("Bench")
     do("write_file", project=BENCH, path="models/rig.xml", text=RIG); do("write_file", project=BENCH, path="experiments/drop.json", text=json.dumps(DROP, indent=2) + "\n")
     CARRY, PID, LIFT, FALL = run_study(ARM, "pick-and-place"), run_study(ARM, "plain-pid"), simulate(ARM, "experiments/fast-lift.json"), simulate(BENCH, "experiments/drop.json")
-    BIG = (ARM, CARRY)
-    if (ROOT / "examples" / "mobile-robot" / "experiments" / "course.json").exists():
-        ROVER = project("Mobile robot", example="mobile-robot"); BIG = (ROVER, simulate(ROVER, "experiments/course.json"))
+    ROVER, QUAD, IMPORT = project("Mobile robot", example="mobile-robot"), project("Quadcopter", example="quadcopter"), project("Model import", example="model-import")
+    COURSE, MISSION = run_study(ROVER, "course"), run_study(QUAD, "mission"); BIG = (ROVER, COURSE)
     with sync_playwright() as p:
         BROWSER = p.chromium.launch(executable_path=opt.browser or None, args=ARGS + ["--enable-precise-memory-info"])
         for part_ in PARTS:
