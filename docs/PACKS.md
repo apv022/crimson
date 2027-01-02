@@ -6,6 +6,18 @@ Crimson is installed or runs, nothing needs root, and nothing outside Crimson's
 folders changes.
 
 <!-- packs -->
+| Pack | Holds | File | Unpacked | glibc |
+| --- | --- | --- | --- | --- |
+| `core` | Python with NumPy, SciPy, SymPy and Matplotlib, GNU Octave, Maxima, ngspice, Gmsh, CalculiX, MuJoCo, FMPy, gnuplot, git and bubblewrap. | 244 MB | 913 MB | 2.27 |
+| `cad` | FreeCAD without its window: parametric solids, STEP and IGES, drawings of bodies as meshes. Needs core. | 59 MB | 335 MB | 2.17 |
+| `cfd` | OpenFOAM v2412 with its meshing tools, solvers and functions, on one computer. | 98 MB | 569 MB | 2.25 |
+| `desktop` | WebKitGTK and GTK, for Crimson's own window. Without it Crimson opens in your browser. | 166 MB | 657 MB | 2.34 |
+| `embedded` | avr-gcc and avr-libc for AVR boards such as the Arduino Uno, the simavr simulator and AVRDUDE. | 25 MB | 289 MB | its own |
+| `julia` | The Julia language with its standard library, for scripts and notebooks. | 186 MB | 1030 MB | 2.17 |
+| `kicad` | kicad-cli: rule checks of schematics and boards, netlists, Gerber files and drawings. | 82 MB | 269 MB | its own |
+| `modelica` | OpenModelica's compiler and simulation libraries, with the C compiler, linker and make that it builds models with. | 122 MB | 553 MB | 2.25 |
+| `openscad` | Solid models written as OpenSCAD programs. | 41 MB | 129 MB | its own |
+| all | 704 components | 1.02 GB | 4.75 GB | |
 <!-- /packs -->
 
 The component lists, licences and sources are in [PACKS-SBOM.md](PACKS-SBOM.md).

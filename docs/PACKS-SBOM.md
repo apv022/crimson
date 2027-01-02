@@ -6,7 +6,7 @@ Each component is listed with its licence, the address and SHA-256 of the file i
 
 ## core 2027.1
 
-Core solvers: Python with NumPy, SciPy, SymPy and Matplotlib, GNU Octave, Maxima, ngspice, Gmsh, CalculiX, MuJoCo, FMPy, gnuplot, git and bubblewrap. 175 components, 304 MB, 912 MB installed.
+Core solvers: Python with NumPy, SciPy, SymPy and Matplotlib, GNU Octave, Maxima, ngspice, Gmsh, CalculiX, MuJoCo, FMPy, gnuplot, git and bubblewrap. 175 components, 244 MB, 913 MB installed.
 
 | Component | Version | Licence | Taken from | Source |
 | --- | --- | --- | --- | --- |
@@ -188,7 +188,7 @@ Core solvers: Python with NumPy, SciPy, SymPy and Matplotlib, GNU Octave, Maxima
 
 ## cad 2027.1
 
-CAD: FreeCAD without its window: parametric solids, STEP and IGES, drawings of bodies as meshes. 72 components, 77 MB, 335 MB installed.
+CAD: FreeCAD without its window: parametric solids, STEP and IGES, drawings of bodies as meshes. 72 components, 59 MB, 335 MB installed.
 
 | Component | Version | Licence | Taken from | Source |
 | --- | --- | --- | --- | --- |
@@ -267,7 +267,7 @@ CAD: FreeCAD without its window: parametric solids, STEP and IGES, drawings of b
 
 ## cfd 2027.1
 
-Fluid dynamics: OpenFOAM v2412 with its meshing tools, solvers and functions, on one computer. 21 components, 136 MB, 569 MB installed.
+Fluid dynamics: OpenFOAM v2412 with its meshing tools, solvers and functions, on one computer. 21 components, 98 MB, 569 MB installed.
 
 | Component | Version | Licence | Taken from | Source |
 | --- | --- | --- | --- | --- |
@@ -295,7 +295,7 @@ Fluid dynamics: OpenFOAM v2412 with its meshing tools, solvers and functions, on
 
 ## desktop 2027.1
 
-Window: WebKitGTK and GTK, for Crimson's own window. Without it Crimson opens in your browser. 93 components, 209 MB, 657 MB installed.
+Window: WebKitGTK and GTK, for Crimson's own window. Without it Crimson opens in your browser. 93 components, 166 MB, 657 MB installed.
 
 | Component | Version | Licence | Taken from | Source |
 | --- | --- | --- | --- | --- |
@@ -395,7 +395,7 @@ Window: WebKitGTK and GTK, for Crimson's own window. Without it Crimson opens in
 
 ## embedded 2027.1
 
-Microcontrollers: avr-gcc and avr-libc for AVR boards such as the Arduino Uno, the simavr simulator and AVRDUDE. 21 components, 38 MB, 289 MB installed.
+Microcontrollers: avr-gcc and avr-libc for AVR boards such as the Arduino Uno, the simavr simulator and AVRDUDE. 21 components, 25 MB, 289 MB installed.
 
 | Component | Version | Licence | Taken from | Source |
 | --- | --- | --- | --- | --- |
@@ -423,7 +423,7 @@ Microcontrollers: avr-gcc and avr-libc for AVR boards such as the Arduino Uno, t
 
 ## julia 2027.1
 
-Julia: The Julia language with its standard library, for scripts and notebooks. 28 components, 248 MB, 1030 MB installed.
+Julia: The Julia language with its standard library, for scripts and notebooks. 28 components, 186 MB, 1030 MB installed.
 
 | Component | Version | Licence | Taken from | Source |
 | --- | --- | --- | --- | --- |
@@ -458,7 +458,7 @@ Julia: The Julia language with its standard library, for scripts and notebooks. 
 
 ## kicad 2027.1
 
-KiCad: kicad-cli: rule checks of schematics and boards, netlists, Gerber files and drawings. 147 components, 100 MB, 269 MB installed.
+KiCad: kicad-cli: rule checks of schematics and boards, netlists, Gerber files and drawings. 147 components, 82 MB, 269 MB installed.
 
 | Component | Version | Licence | Taken from | Source |
 | --- | --- | --- | --- | --- |
@@ -612,7 +612,7 @@ KiCad: kicad-cli: rule checks of schematics and boards, netlists, Gerber files a
 
 ## modelica 2027.1
 
-Modelica: OpenModelica's compiler and simulation libraries, with the C compiler, linker and make that it builds models with. 65 components, 160 MB, 553 MB installed.
+Modelica: OpenModelica's compiler and simulation libraries, with the C compiler, linker and make that it builds models with. 65 components, 122 MB, 553 MB installed.
 
 | Component | Version | Licence | Taken from | Source |
 | --- | --- | --- | --- | --- |
@@ -684,7 +684,7 @@ Modelica: OpenModelica's compiler and simulation libraries, with the C compiler,
 
 ## openscad 2027.1
 
-OpenSCAD: Solid models written as OpenSCAD programs. 82 components, 49 MB, 129 MB installed.
+OpenSCAD: Solid models written as OpenSCAD programs. 82 components, 41 MB, 129 MB installed.
 
 | Component | Version | Licence | Taken from | Source |
 | --- | --- | --- | --- | --- |

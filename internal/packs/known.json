@@ -4,11 +4,11 @@
   "file": "cad-2027.1.pack",
   "files": 2972,
   "id": "7af480f71544f1c500f2b079a4e593a5c860c84894567da44f9f37e2e8845217",
-  "packed": 77084897,
+  "packed": 59089582,
   "requires": [
    "core"
   ],
-  "sha256": "b198c271ccd4d819d76e954167261e1dce906b231b66fb0e7b8357ac6105ec26",
+  "sha256": "c9ce12a0b86d028107b6ff710da9e1dfb1370b96785649eb2bd76b2377f7d2bb",
   "summary": "FreeCAD without its window: parametric solids, STEP and IGES, drawings of bodies as meshes.",
   "title": "CAD",
   "tools": [
@@ -22,9 +22,9 @@
   "file": "cfd-2027.1.pack",
   "files": 935,
   "id": "7e99e3a7e0d8bd5e5de6e27b9ccef7fc0d4a59012f278fae17ebab06a3d66234",
-  "packed": 136443160,
+  "packed": 97842036,
   "requires": [],
-  "sha256": "5bc4d6fe5fc1149e446fc896e4f47b9922404a8e4d4532afb830df1710f292ab",
+  "sha256": "974f20580d7f1c3fcc0bb4fa01bdbb0d0a8cc2bd404df3462be7ace5e0dc5d50",
   "summary": "OpenFOAM v2412 with its meshing tools, solvers and functions, on one computer.",
   "title": "Fluid dynamics",
   "tools": [
@@ -36,11 +36,11 @@
  "core": {
   "components": 175,
   "file": "core-2027.1.pack",
-  "files": 13235,
-  "id": "5c60eae4b42695f14e0779eb952b3e99dce021d1fb8a781c07fa14e5955b86d7",
-  "packed": 304419266,
+  "files": 13236,
+  "id": "0719c501b24b1f9526db4c18162cd80dc3724ab223f5252ff9f10958bbbf3804",
+  "packed": 244490337,
   "requires": [],
-  "sha256": "5ac4a49f6ea895940feaa8d1b009614df32ee063ff51c20d838725e231e8f4f4",
+  "sha256": "31a41d1a00d30d5f11d30597bde26b6c7212c73b875fe253cf77d5434a1c9b90",
   "summary": "Python with NumPy, SciPy, SymPy and Matplotlib, GNU Octave, Maxima, ngspice, Gmsh, CalculiX, MuJoCo, FMPy, gnuplot, git and bubblewrap.",
   "title": "Core solvers",
   "tools": [
@@ -54,7 +54,7 @@
    "octave",
    "python"
   ],
-  "unpacked": 913046900,
+  "unpacked": 913251596,
   "version": "2027.1"
  },
  "desktop": {
@@ -62,9 +62,9 @@
   "file": "desktop-2027.1.pack",
   "files": 1476,
   "id": "2a03af5fbfea11942920f32ec9737c11744f7a993ffa1d640614fefdc832a3d9",
-  "packed": 208722743,
+  "packed": 165569556,
   "requires": [],
-  "sha256": "c97a9325a1dffa12ff0143845610689487c263c47cb48a06ccec30f629356b2d",
+  "sha256": "37fb54488385e16f87cf8286406d50ffbb59a2a3e2a638ad67cc82a85bb8c05d",
   "summary": "WebKitGTK and GTK, for Crimson's own window. Without it Crimson opens in your browser.",
   "title": "Window",
   "tools": [
@@ -78,9 +78,9 @@
   "file": "embedded-2027.1.pack",
   "files": 3692,
   "id": "c529944bd0e480537fd419b2fe7574d29f2a1d4f8393b92b84c627e8af4344a7",
-  "packed": 38267748,
+  "packed": 24600395,
   "requires": [],
-  "sha256": "a0123d32b7af313c1762e05ea2af3dcb66a28bbb22346fabd7817d914bf40dd6",
+  "sha256": "ce4f0bc8f1f1308f8f06d6ac79aaed6b27762798033955f4666de2dffd06e645",
   "summary": "avr-gcc and avr-libc for AVR boards such as the Arduino Uno, the simavr simulator and AVRDUDE.",
   "title": "Microcontrollers",
   "tools": [
@@ -97,9 +97,9 @@
   "file": "julia-2027.1.pack",
   "files": 4085,
   "id": "cd45754b80692fce9d024708a143a85c5edb281ff87360d8991a34f1997bd3fb",
-  "packed": 248439593,
+  "packed": 186284479,
   "requires": [],
-  "sha256": "13446aba6f0f52b93e1c6ac3eb1bd0a02f9a8a3f93387c36483b45b29760c38d",
+  "sha256": "02e11b52e544511ea113053c145bc4ba9af002338abf39791281cb74cf1c0b42",
   "summary": "The Julia language with its standard library, for scripts and notebooks.",
   "title": "Julia",
   "tools": [
@@ -113,9 +113,9 @@
   "file": "kicad-2027.1.pack",
   "files": 639,
   "id": "e26e39b5732d9ec4c19f40397725a9b2e63d3771abf2b2a7f1f85aeaff649285",
-  "packed": 99937906,
+  "packed": 81815728,
   "requires": [],
-  "sha256": "a7065a8038cabd8b3550ac6375b8e65b65a8ba305c58a6d3488f3a1827c10fc0",
+  "sha256": "3c35b8ca324d4b2e8a81d6cb141bfcbd28be943a23af1e50ac095e2154be96ab",
   "summary": "kicad-cli: rule checks of schematics and boards, netlists, Gerber files and drawings.",
   "title": "KiCad",
   "tools": [
@@ -129,9 +129,9 @@
   "file": "modelica-2027.1.pack",
   "files": 8269,
   "id": "6be6031d6674860a012244988d249c715a0b6018d0c7a2d7546a9956484b6caf",
-  "packed": 159605215,
+  "packed": 121844386,
   "requires": [],
-  "sha256": "66d3ec209d5f0f914cd1898f3f2dfe666bea08bc005f94605176dd52aad740d1",
+  "sha256": "705c8abb23a485af4b6d6fc9f9b4329f2f7c3901798dc3ed3d21bafecc6f8637",
   "summary": "OpenModelica's compiler and simulation libraries, with the C compiler, linker and make that it builds models with.",
   "title": "Modelica",
   "tools": [
@@ -145,9 +145,9 @@
   "file": "openscad-2027.1.pack",
   "files": 384,
   "id": "19805f92aa68aacb29808d5c6ef7be6daefe9d2ef5f67f2ed5ad9ffdbe5ad9d2",
-  "packed": 49283748,
+  "packed": 40840608,
   "requires": [],
-  "sha256": "8256def4436d29cd4cbab03f50a630f18dbe5a8a52c954f199c0a9360e8cb1bd",
+  "sha256": "7dab6aafe107de75bf9cfedb65574d121f2c277c4bde8809c5cd0c1c533cb003",
   "summary": "Solid models written as OpenSCAD programs.",
   "title": "OpenSCAD",
   "tools": [
