@@ -9134,7 +9134,24 @@
     "name": "libc-gconv-modules-extra",
     "sha256": "eb5ba6fd4ec1a68801e757f4492c6c6b30119ff277ac9d99629a011559c963f0",
     "size": 1360770,
-    "source": [],
+    "source": [
+     {
+      "sha512": "25765f86bf54a22fc69dd13023ec9be59bd7e1f9d6ea1630cf21851898df2043bb8a01538c4b5fdd06495d0163289362b0768b391b0617f709b89a777168291c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz"
+     },
+     {
+      "sha512": "6e26f0edee146710bcb73c3890c455e8b479009f99d284c43ea695b73bfe45e4ba47d1460300ce8c7496689b0c21a1c77e6359e005957973648b86755160c8f5",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz.asc"
+     },
+     {
+      "sha512": "c7da97dc8aef5590ad6172874dd7b44f34aa929fca187281cd2d461f747a3db15deea10d3ea43375bcf657781cf17783d07c976b7b37e9386a5053b2b4eb8326",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.debian.tar.xz"
+     },
+     {
+      "sha512": "23e36b0d580a6943a4b7e07084173c86240ff46483113739164a7ac755d453b9f236d5a479c02ee986a1e1ee54d56b585a624944ddda59b919376954eab5fd86",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.dsc"
+     }
+    ],
     "src": "glibc",
     "src_version": "2.43-2ubuntu2",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc-gconv-modules-extra_2.43-2ubuntu2_amd64.deb",
@@ -9145,7 +9162,24 @@
     "name": "libc6",
     "sha256": "c13775dc0c984403f3fcad229d14507a9f387763bd07ace1e5f93897ee6b8434",
     "size": 2103270,
-    "source": [],
+    "source": [
+     {
+      "sha512": "25765f86bf54a22fc69dd13023ec9be59bd7e1f9d6ea1630cf21851898df2043bb8a01538c4b5fdd06495d0163289362b0768b391b0617f709b89a777168291c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz"
+     },
+     {
+      "sha512": "6e26f0edee146710bcb73c3890c455e8b479009f99d284c43ea695b73bfe45e4ba47d1460300ce8c7496689b0c21a1c77e6359e005957973648b86755160c8f5",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz.asc"
+     },
+     {
+      "sha512": "c7da97dc8aef5590ad6172874dd7b44f34aa929fca187281cd2d461f747a3db15deea10d3ea43375bcf657781cf17783d07c976b7b37e9386a5053b2b4eb8326",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.debian.tar.xz"
+     },
+     {
+      "sha512": "23e36b0d580a6943a4b7e07084173c86240ff46483113739164a7ac755d453b9f236d5a479c02ee986a1e1ee54d56b585a624944ddda59b919376954eab5fd86",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.dsc"
+     }
+    ],
     "src": "glibc",
     "src_version": "2.43-2ubuntu2",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc6_2.43-2ubuntu2_amd64.deb",
@@ -9340,7 +9374,20 @@
     "name": "libffi8",
     "sha256": "4a7423124bbd459c0aa38b7389ec7802fa6899654767a95fc27de70967fedd48",
     "size": 26348,
-    "source": [],
+    "source": [
+     {
+      "sha512": "c42c1456aec913a0dc04ee54cbe30c4dc87b204b8d5ff550e5e4aeedb03ff1a485aef578ae2b77edc79e56b299875db60f5c74209cd6e91064c759407dffb118",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi_3.5.2-4.dsc"
+     },
+     {
+      "sha512": "4579932becbe33b2cb3c7a6327a9b47fee67f225ebb4677870ed4402bb7c186966a5b8645dc8a09128af51dcba27c23537e6a34567dbea4e3dc3728cfb51e038",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi_3.5.2.orig.tar.gz"
+     },
+     {
+      "sha512": "494381871623a692e40089be90edb2cf2a4c5045cb8f7a5bd1b75849943b7ab2d950857378a975ce15371ac821ce984cbf1b6b84b3e075b3fd8bf9a95340135b",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi_3.5.2-4.debian.tar.xz"
+     }
+    ],
     "src": "libffi",
     "src_version": "3.5.2-4",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi8_3.5.2-4_amd64.deb",
@@ -9655,7 +9702,20 @@
     "name": "libmpc3",
     "sha256": "a95c75b486f26fe8b140a632fd9e2883b7e2efc21f7586e155d27d2d2ff0ddc0",
     "size": 54628,
-    "source": [],
+    "source": [
+     {
+      "sha512": "561ed194930220d9a92b5d371a87d540582e3f7de26ee0227cb2edf9b9ae1f022d0f59d5cbaf4769dbd841dcba838951a57269cde7d81f762746425a15e4bdca",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpclib3/mpclib3_1.3.1-3.dsc"
+     },
+     {
+      "sha512": "4bab4ef6076f8c5dfdc99d810b51108ced61ea2942ba0c1c932d624360a5473df20d32b300fc76f2ba4aa2a97e1f275c9fd494a1ba9f07c4cb2ad7ceaeb1ae97",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpclib3/mpclib3_1.3.1.orig.tar.gz"
+     },
+     {
+      "sha512": "4d14400df48308b3258d2f5df6879dffae0f969cc55ec9f8d4efd126b561dde431357c2f6b54e0fadbff02f917ad7038c15120dde13e4ec90b879d26605736d0",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpclib3/mpclib3_1.3.1-3.debian.tar.xz"
+     }
+    ],
     "src": "mpclib3",
     "src_version": "1.3.1-3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpclib3/libmpc3_1.3.1-3_amd64.deb",
@@ -9666,7 +9726,20 @@
     "name": "libmpfr6",
     "sha256": "74defa71b7f81d66b103afccfce750ad356976696b40c96c846ddc956fcfe937",
     "size": 361268,
-    "source": [],
+    "source": [
+     {
+      "sha512": "c32081b29dfafe99ec2b9eec27e953772d456f1d913c900c6e604ddde553fbcec0908cb4349b66e79dcdc2f61dc9aa0b50f557809bdf061aaf1637d07f245271",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpfr4/mpfr4_4.2.2-3.dsc"
+     },
+     {
+      "sha512": "eb9e7f51b5385fb349cc4fba3a45ffdf0dd53be6dfc74932dc01258158a10514667960c530c47dd9dfc5aa18be2bd94859d80499844c5713710581e6ac6259a9",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpfr4/mpfr4_4.2.2.orig.tar.xz"
+     },
+     {
+      "sha512": "946f51555d13014ea9b80a57f2e9c7945e0877acbd1df599a8ec06a2852b4062b26660c5d5b6bb7ca7bb675343c9db3f5455c1a9ee5410903406f0b4addc17bd",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpfr4/mpfr4_4.2.2-3.debian.tar.xz"
+     }
+    ],
     "src": "mpfr4",
     "src_version": "4.2.2-3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpfr4/libmpfr6_4.2.2-3_amd64.deb",
@@ -9897,7 +9970,20 @@
     "name": "libudev1",
     "sha256": "c8acd1fcb6b4041be7697692f47289d3e147462fcb5c1df722848a3096e1cbd3",
     "size": 149822,
-    "source": [],
+    "source": [
+     {
+      "sha512": "cb76b3a11b400fea94de2be74bcd9178b2e986c1965cbc19824114fe14fdd9b6aed43ae325cf5bc505efa1333adc71e131e0a8b54519e6741baa090392bf0a98",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5.orig.tar.gz"
+     },
+     {
+      "sha512": "1bd51c28499af93be9ff77cc1cafadaec4272aea117ca401d14664749226695ca7b01eec91095ab09ae93688383596001cd36b68f08a8d507e8059f1cba45b99",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "dd16a74d2357fcfdf87880ff35d009d73f1a408902b37e55a18927cc71c48b795871731f72e9cac93d583b6a79aa146e3e29b0576deab46fa200e9590bde0cf0",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.dsc"
+     }
+    ],
     "src": "systemd",
     "src_version": "259.5-0ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/libudev1_259.5-0ubuntu3_amd64.deb",
@@ -10566,7 +10652,16 @@
     "name": "base-files",
     "sha256": "b766d8381fadc5e22249ba34632798dab333f9d896108092ce0f2d220b1b0537",
     "size": 75050,
-    "source": [],
+    "source": [
+     {
+      "sha512": "f19bd8d329a3999efb4f0a811cc8c8ecd4bbc43e907267ca8ec7048be5f7803e4ec2abcd2a077c7db5f74938e3b554110298e87f2fef2620e4b4047be3c8e5a9",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/b/base-files/base-files_14ubuntu6.tar.xz"
+     },
+     {
+      "sha512": "b26a0a1c51ca912536e7fab609b259792bd4161ff18d76d96ed32b164bf2c3d1a2d999d2cb14efd7586930889163330bcb4e919765202a7f635092d7f869dd10",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/b/base-files/base-files_14ubuntu6.dsc"
+     }
+    ],
     "src": "base-files",
     "src_version": "14ubuntu6",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/b/base-files/base-files_14ubuntu6_amd64.deb",
@@ -10937,7 +11032,20 @@
     "name": "glycin-loaders",
     "sha256": "2b94910793dddd6cc6cc689bea65c526e3c3e3dfd2125f4464c239fc6e5856d4",
     "size": 2979102,
-    "source": [],
+    "source": [
+     {
+      "sha512": "a584fe38e57e572623ef0859a3c99e2a8e3c43da5fde0bcc74a1ad6ceac59b4d26c14f2b8974f2c88d5edc61097c5ba7d89d37a57b3184066ca9c34c8a659f4e",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/glycin_2.1.1%2bds.orig.tar.xz"
+     },
+     {
+      "sha512": "f62425ed3dd95c4d3dd83be8fc874bab1efd7d2a6da567fffb457f5d9cc3e967325fc51b59e48d6b69c2d7ececb100c97f97ff7bdef78b8beffde0fa0efd2157",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/glycin_2.1.1%2bds-0ubuntu1.debian.tar.xz"
+     },
+     {
+      "sha512": "fe1cbe97dd88f2bbb693448ea73ce1b065e27f0aea466acb91d48d6b73c1d4efad7143976c5581489ff987c7ae7bfd1bb31d88fd30de6d02a7d14f3aba8e6b64",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/glycin_2.1.1%2bds-0ubuntu1.dsc"
+     }
+    ],
     "src": "glycin",
     "src_version": "2.1.1+ds-0ubuntu1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/glycin-loaders_2.1.1+ds-0ubuntu1_amd64.deb",
@@ -10948,7 +11056,20 @@
     "name": "glycin-thumbnailers",
     "sha256": "545e2b60f3a2ceefe6f1b99c98b229806aafde57fdcae6b67030b7a09b808cc2",
     "size": 222602,
-    "source": [],
+    "source": [
+     {
+      "sha512": "a584fe38e57e572623ef0859a3c99e2a8e3c43da5fde0bcc74a1ad6ceac59b4d26c14f2b8974f2c88d5edc61097c5ba7d89d37a57b3184066ca9c34c8a659f4e",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/glycin_2.1.1%2bds.orig.tar.xz"
+     },
+     {
+      "sha512": "f62425ed3dd95c4d3dd83be8fc874bab1efd7d2a6da567fffb457f5d9cc3e967325fc51b59e48d6b69c2d7ececb100c97f97ff7bdef78b8beffde0fa0efd2157",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/glycin_2.1.1%2bds-0ubuntu1.debian.tar.xz"
+     },
+     {
+      "sha512": "fe1cbe97dd88f2bbb693448ea73ce1b065e27f0aea466acb91d48d6b73c1d4efad7143976c5581489ff987c7ae7bfd1bb31d88fd30de6d02a7d14f3aba8e6b64",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/glycin_2.1.1%2bds-0ubuntu1.dsc"
+     }
+    ],
     "src": "glycin",
     "src_version": "2.1.1+ds-0ubuntu1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/glycin-thumbnailers_2.1.1+ds-0ubuntu1_amd64.deb",
@@ -10959,7 +11080,20 @@
     "name": "gtk-update-icon-cache",
     "sha256": "4eca21d7c0034f9ce6e98906ddda1a99c801f3a1362f33e8ac342e24074b043c",
     "size": 42438,
-    "source": [],
+    "source": [
+     {
+      "sha512": "cd79fe426cb4b1a61c2a01644c2afd30a70c1a18d2a0e0825eadf4f245a790b78b49692d92afca24e3a91fec364b8f9429e72ac0c3c20ad07d77a9638c93e761",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gtk4/gtk4_4.22.2%2bds.orig.tar.xz"
+     },
+     {
+      "sha512": "e86ddc7ba59f60665ea833d99e4e61096addc25ea2617171e40ab71646163177411036b1c77fd4f7f03475afac7dc9d2bbcd687c78a03b71a62583d856827a2d",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gtk4/gtk4_4.22.2%2bds-1ubuntu1.debian.tar.xz"
+     },
+     {
+      "sha512": "8cc281127c82bdd05382a894103f75790ff1c427b2688748102a25c23668130776ca59cdd5aaf204b82ba95a189a45e2067264f458fa06ac4ca7b62e2ca3b9bb",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gtk4/gtk4_4.22.2%2bds-1ubuntu1.dsc"
+     }
+    ],
     "src": "gtk4",
     "src_version": "4.22.2+ds-1ubuntu1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gtk4/gtk-update-icon-cache_4.22.2+ds-1ubuntu1_amd64.deb",
@@ -11070,7 +11204,20 @@
     "name": "libapparmor1",
     "sha256": "78e66b3c6096e05898796ccb454c7089af6d360e042cf8cc5a5e535a924b8cad",
     "size": 50522,
-    "source": [],
+    "source": [
+     {
+      "sha512": "5f1b7a9d1ed8cba10388927d418051c7d0557e0b8100affacb84a78f47ad124f98936aab3679541a24835a078a41c139645a9411a4b84a09a1e8effc2837beed",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/a/apparmor/apparmor_5.0.0%7ebeta1.orig.tar.bz2"
+     },
+     {
+      "sha512": "a207f2215ea6f006d67ef9b1269830e23cf95701729e8c6c4e84e16202f15f177a6302101502a853d6f6925f024e370f0bf8dee7c0fc9f02f1f2de6dbbda1f77",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/a/apparmor/apparmor_5.0.0%7ebeta1-0ubuntu7.debian.tar.xz"
+     },
+     {
+      "sha512": "b2d5b981dcfed242389e53c0c5c67644eb3bc8d5839caaa0e0d317208d77e531073d8b973c9224918b54ee3c7747453f5a3b9d813af2eea1660ccf2cbcedd89a",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/a/apparmor/apparmor_5.0.0%7ebeta1-0ubuntu7.dsc"
+     }
+    ],
     "src": "apparmor",
     "src_version": "5.0.0~beta1-0ubuntu7",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/a/apparmor/libapparmor1_5.0.0~beta1-0ubuntu7_amd64.deb",
@@ -11477,7 +11624,24 @@
     "name": "libc-gconv-modules-extra",
     "sha256": "eb5ba6fd4ec1a68801e757f4492c6c6b30119ff277ac9d99629a011559c963f0",
     "size": 1360770,
-    "source": [],
+    "source": [
+     {
+      "sha512": "25765f86bf54a22fc69dd13023ec9be59bd7e1f9d6ea1630cf21851898df2043bb8a01538c4b5fdd06495d0163289362b0768b391b0617f709b89a777168291c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz"
+     },
+     {
+      "sha512": "6e26f0edee146710bcb73c3890c455e8b479009f99d284c43ea695b73bfe45e4ba47d1460300ce8c7496689b0c21a1c77e6359e005957973648b86755160c8f5",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz.asc"
+     },
+     {
+      "sha512": "c7da97dc8aef5590ad6172874dd7b44f34aa929fca187281cd2d461f747a3db15deea10d3ea43375bcf657781cf17783d07c976b7b37e9386a5053b2b4eb8326",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.debian.tar.xz"
+     },
+     {
+      "sha512": "23e36b0d580a6943a4b7e07084173c86240ff46483113739164a7ac755d453b9f236d5a479c02ee986a1e1ee54d56b585a624944ddda59b919376954eab5fd86",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.dsc"
+     }
+    ],
     "src": "glibc",
     "src_version": "2.43-2ubuntu2",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc-gconv-modules-extra_2.43-2ubuntu2_amd64.deb",
@@ -11488,7 +11652,24 @@
     "name": "libc6",
     "sha256": "c13775dc0c984403f3fcad229d14507a9f387763bd07ace1e5f93897ee6b8434",
     "size": 2103270,
-    "source": [],
+    "source": [
+     {
+      "sha512": "25765f86bf54a22fc69dd13023ec9be59bd7e1f9d6ea1630cf21851898df2043bb8a01538c4b5fdd06495d0163289362b0768b391b0617f709b89a777168291c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz"
+     },
+     {
+      "sha512": "6e26f0edee146710bcb73c3890c455e8b479009f99d284c43ea695b73bfe45e4ba47d1460300ce8c7496689b0c21a1c77e6359e005957973648b86755160c8f5",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz.asc"
+     },
+     {
+      "sha512": "c7da97dc8aef5590ad6172874dd7b44f34aa929fca187281cd2d461f747a3db15deea10d3ea43375bcf657781cf17783d07c976b7b37e9386a5053b2b4eb8326",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.debian.tar.xz"
+     },
+     {
+      "sha512": "23e36b0d580a6943a4b7e07084173c86240ff46483113739164a7ac755d453b9f236d5a479c02ee986a1e1ee54d56b585a624944ddda59b919376954eab5fd86",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.dsc"
+     }
+    ],
     "src": "glibc",
     "src_version": "2.43-2ubuntu2",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc6_2.43-2ubuntu2_amd64.deb",
@@ -11571,7 +11752,24 @@
     "name": "libcap2",
     "sha256": "150603a0792b1d22aa0bde0a26c27b413018c799284003e4b43cba587a5b3a18",
     "size": 29264,
-    "source": [],
+    "source": [
+     {
+      "sha512": "229e9b62a1d54024107cbf321fffcb152c0071154554a3fcee6e09e19cc47fd1fd862575135a4fc589b79a043f760bf40d26ea9fd58638f26e809533c017d65f",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libc/libcap2/libcap2_2.75.orig.tar.xz"
+     },
+     {
+      "sha512": "6a6af52ef3a48356d8c205827aa039ed852ec4a1cfea44f00613457380478ebd4946caf933a8ebdf98899b14340b9a7ef9b7151c4659329e2fd80590667d59d9",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libc/libcap2/libcap2_2.75.orig.tar.xz.asc"
+     },
+     {
+      "sha512": "babf47a5f811414045053dce6f515480d771b248137fd0f9123c84b962922364902c51cf3ebc8409bfb17a7b3eddb449f0cac6a5881a47920b907805df094108",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libc/libcap2/libcap2_2.75-10ubuntu2.debian.tar.xz"
+     },
+     {
+      "sha512": "c5b2dde2582c97d81052463d8f3a4c08d31a432ca833df6a93d6524d799e4efd2b1b837329ebad079d6716e607eb8653b449335674109de1b4467dc2d9decad0",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libc/libcap2/libcap2_2.75-10ubuntu2.dsc"
+     }
+    ],
     "src": "libcap2",
     "src_version": "1:2.75-10ubuntu2",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/libc/libcap2/libcap2_2.75-10ubuntu2_amd64.deb",
@@ -12070,7 +12268,20 @@
     "name": "libffi8",
     "sha256": "4a7423124bbd459c0aa38b7389ec7802fa6899654767a95fc27de70967fedd48",
     "size": 26348,
-    "source": [],
+    "source": [
+     {
+      "sha512": "c42c1456aec913a0dc04ee54cbe30c4dc87b204b8d5ff550e5e4aeedb03ff1a485aef578ae2b77edc79e56b299875db60f5c74209cd6e91064c759407dffb118",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi_3.5.2-4.dsc"
+     },
+     {
+      "sha512": "4579932becbe33b2cb3c7a6327a9b47fee67f225ebb4677870ed4402bb7c186966a5b8645dc8a09128af51dcba27c23537e6a34567dbea4e3dc3728cfb51e038",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi_3.5.2.orig.tar.gz"
+     },
+     {
+      "sha512": "494381871623a692e40089be90edb2cf2a4c5045cb8f7a5bd1b75849943b7ab2d950857378a975ce15371ac821ce984cbf1b6b84b3e075b3fd8bf9a95340135b",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi_3.5.2-4.debian.tar.xz"
+     }
+    ],
     "src": "libffi",
     "src_version": "3.5.2-4",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi8_3.5.2-4_amd64.deb",
@@ -12273,7 +12484,20 @@
     "name": "libgdk-pixbuf-2.0-0",
     "sha256": "ccd902384546225842384de0c46dad4670ccdda17b697bed4518610ed2e08e89",
     "size": 100992,
-    "source": [],
+    "source": [
+     {
+      "sha512": "c1519c697228756939bbc0ec3627597576a358ec1576cbacd1b160c5128a3d3002fd9fd3fe09e6dd043e22730238a1e935984c57af86c36ab273fb13762ef801",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/gdk-pixbuf_2.44.5%2bdfsg.orig.tar.xz"
+     },
+     {
+      "sha512": "ae0e3f8b3826a2bb60d5a0d721c28d2391699ed37c2e7e08bf94df73d34aca6af9503f4c9c2ffcb912d99e244c7fa5ed109581019f82f6856659a78b504ac63c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/gdk-pixbuf_2.44.5%2bdfsg-4ubuntu1.debian.tar.xz"
+     },
+     {
+      "sha512": "3e68de5361ec48bd109f693d70fd63f74a0b25257880d0f497004d2c6f650d599bc6f070d76d140888e386a82634f6f0af22702530648af5f3e886099de6d90a",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/gdk-pixbuf_2.44.5%2bdfsg-4ubuntu1.dsc"
+     }
+    ],
     "src": "gdk-pixbuf",
     "src_version": "2.44.5+dfsg-4ubuntu1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/libgdk-pixbuf-2.0-0_2.44.5+dfsg-4ubuntu1_amd64.deb",
@@ -12284,7 +12508,20 @@
     "name": "libgdk-pixbuf2.0-common",
     "sha256": "2476d552009724d9b027236fcd2e4540a46f419d9d8b881f1d92edf10d6fcc13",
     "size": 5754,
-    "source": [],
+    "source": [
+     {
+      "sha512": "c1519c697228756939bbc0ec3627597576a358ec1576cbacd1b160c5128a3d3002fd9fd3fe09e6dd043e22730238a1e935984c57af86c36ab273fb13762ef801",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/gdk-pixbuf_2.44.5%2bdfsg.orig.tar.xz"
+     },
+     {
+      "sha512": "ae0e3f8b3826a2bb60d5a0d721c28d2391699ed37c2e7e08bf94df73d34aca6af9503f4c9c2ffcb912d99e244c7fa5ed109581019f82f6856659a78b504ac63c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/gdk-pixbuf_2.44.5%2bdfsg-4ubuntu1.debian.tar.xz"
+     },
+     {
+      "sha512": "3e68de5361ec48bd109f693d70fd63f74a0b25257880d0f497004d2c6f650d599bc6f070d76d140888e386a82634f6f0af22702530648af5f3e886099de6d90a",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/gdk-pixbuf_2.44.5%2bdfsg-4ubuntu1.dsc"
+     }
+    ],
     "src": "gdk-pixbuf",
     "src_version": "2.44.5+dfsg-4ubuntu1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/libgdk-pixbuf2.0-common_2.44.5+dfsg-4ubuntu1_all.deb",
@@ -12523,7 +12760,20 @@
     "name": "libglycin-2-0",
     "sha256": "99b6836d1068436e7f92cc3a7b2c2c0efddeea12dc50c16a727f45bc044d4393",
     "size": 1484272,
-    "source": [],
+    "source": [
+     {
+      "sha512": "a584fe38e57e572623ef0859a3c99e2a8e3c43da5fde0bcc74a1ad6ceac59b4d26c14f2b8974f2c88d5edc61097c5ba7d89d37a57b3184066ca9c34c8a659f4e",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/glycin_2.1.1%2bds.orig.tar.xz"
+     },
+     {
+      "sha512": "f62425ed3dd95c4d3dd83be8fc874bab1efd7d2a6da567fffb457f5d9cc3e967325fc51b59e48d6b69c2d7ececb100c97f97ff7bdef78b8beffde0fa0efd2157",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/glycin_2.1.1%2bds-0ubuntu1.debian.tar.xz"
+     },
+     {
+      "sha512": "fe1cbe97dd88f2bbb693448ea73ce1b065e27f0aea466acb91d48d6b73c1d4efad7143976c5581489ff987c7ae7bfd1bb31d88fd30de6d02a7d14f3aba8e6b64",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/glycin_2.1.1%2bds-0ubuntu1.dsc"
+     }
+    ],
     "src": "glycin",
     "src_version": "2.1.1+ds-0ubuntu1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glycin/libglycin-2-0_2.1.1+ds-0ubuntu1_amd64.deb",
@@ -12982,7 +13232,20 @@
     "name": "libjpeg-turbo8",
     "sha256": "07672ce1f4d187e005ea0cc35d03e515ba056f3d3e7a9a25d3ef386e184da8c5",
     "size": 152810,
-    "source": [],
+    "source": [
+     {
+      "sha512": "20036303fbe5703a5742dc3778cc5deb2eb98d00a9852e7e80ba73c195bba011ec206c090589c482f1153f74505c3fe06d96af00f6beaa65a7fcf7ffaf626fc2",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libj/libjpeg-turbo/libjpeg-turbo_2.1.5.orig.tar.gz"
+     },
+     {
+      "sha512": "fd708fe577397fca2518219ceed6bc7133112a55ff4757e2793f3676e8fe65c87dd0a163f5fce1257586a90ad2a4237afd7fcc8feb1a56388d2ddcbf4ba4c9ac",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libj/libjpeg-turbo/libjpeg-turbo_2.1.5-4ubuntu4.debian.tar.xz"
+     },
+     {
+      "sha512": "3a2e638e409e29976b9b2d7ce4e450ed87c7f325fc1bbedd637b9062fa3bfb9b5eb14cb8eefcfa17762ce1da94fc765cb1cab9a344b3c24841df3691c2538ac6",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libj/libjpeg-turbo/libjpeg-turbo_2.1.5-4ubuntu4.dsc"
+     }
+    ],
     "src": "libjpeg-turbo",
     "src_version": "2.1.5-4ubuntu4",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/libj/libjpeg-turbo/libjpeg-turbo8_2.1.5-4ubuntu4_amd64.deb",
@@ -13013,7 +13276,20 @@
     "name": "libjxl0.11",
     "sha256": "fddf95c7c5fcd2171a9a9096f07703b89359da4aee93919f79d7768b0e282b38",
     "size": 1268992,
-    "source": [],
+    "source": [
+     {
+      "sha512": "0cfd81d9d3b783f96bd04f244d73ffbc12186c89993d46064a2751bef0a446a5e86be05add5c10f60d4482d39333d9bf3f9a866d6eb84f8fa0d4e8b5828fd74c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/j/jpeg-xl/jpeg-xl_0.11.1.orig.tar.gz"
+     },
+     {
+      "sha512": "afcf0de3f054aab9eec87df2754e669babf2fd03d22ba6936a54361d2a114e3c6f4c16fac7df541eb302c794ff023f7c2155c6e98490039f2b40e2f8ac844f29",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/j/jpeg-xl/jpeg-xl_0.11.1-6ubuntu4.debian.tar.xz"
+     },
+     {
+      "sha512": "1b4af85100700c9da9c35d0ee8f301724c5e009dbb99e3d25d2569f99ad729a35000b0da8d7b037466adcff9ae1ae4f189af27a4e3b18a7850991a48782b320b",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/j/jpeg-xl/jpeg-xl_0.11.1-6ubuntu4.dsc"
+     }
+    ],
     "src": "jpeg-xl",
     "src_version": "0.11.1-6ubuntu4",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/j/jpeg-xl/libjxl0.11_0.11.1-6ubuntu4_amd64.deb",
@@ -13264,7 +13540,20 @@
     "name": "liblzma5",
     "sha256": "38ad8500817a9159db210fecfb8c50fa82d7a8829730fcdf8ae60e3523676d41",
     "size": 145410,
-    "source": [],
+    "source": [
+     {
+      "sha512": "2c78a287be77ac1c84f6ede8c4d9b8333f78ca8aea9ed7beecdbb232bde98700cce4c06586182c3c16a4b764b163036c83f3b6d913ea34424e8abc7790cfcc9b",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/x/xz-utils/xz-utils_5.8.3-1.dsc"
+     },
+     {
+      "sha512": "c288f436b211031ca122e9169d85403d4ab8b0500a6542b2d9ba101587e04a4358ab5509f5d15cc7899f1ab3e0118567866ca0508f880007b4af802dedd7068d",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/x/xz-utils/xz-utils_5.8.3.orig.tar.xz"
+     },
+     {
+      "sha512": "acaf62ccbe85eee2f5d489f3d3c358184bbaf814f9c77239de522ea419e5276c0adcba1efb39479f2a580cf8cd84d3ecf6d4ff99bb5e3052439d207b02573e08",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/x/xz-utils/xz-utils_5.8.3-1.debian.tar.xz"
+     }
+    ],
     "src": "xz-utils",
     "src_version": "5.8.3-1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/x/xz-utils/liblzma5_5.8.3-1_amd64.deb",
@@ -14011,7 +14300,20 @@
     "name": "libpam-systemd",
     "sha256": "b7d6c901a46491a163a5e31b39b2e071228a80adbbdabf74abe9ea114cd50442",
     "size": 273592,
-    "source": [],
+    "source": [
+     {
+      "sha512": "cb76b3a11b400fea94de2be74bcd9178b2e986c1965cbc19824114fe14fdd9b6aed43ae325cf5bc505efa1333adc71e131e0a8b54519e6741baa090392bf0a98",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5.orig.tar.gz"
+     },
+     {
+      "sha512": "1bd51c28499af93be9ff77cc1cafadaec4272aea117ca401d14664749226695ca7b01eec91095ab09ae93688383596001cd36b68f08a8d507e8059f1cba45b99",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "dd16a74d2357fcfdf87880ff35d009d73f1a408902b37e55a18927cc71c48b795871731f72e9cac93d583b6a79aa146e3e29b0576deab46fa200e9590bde0cf0",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.dsc"
+     }
+    ],
     "src": "systemd",
     "src_version": "259.5-0ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/libpam-systemd_259.5-0ubuntu3_amd64.deb",
@@ -14218,7 +14520,20 @@
     "name": "libpng16-16t64",
     "sha256": "e3af297b2131aea35eab7e2751b4158ec7ae4ffb6d746043199f766fc727744f",
     "size": 194194,
-    "source": [],
+    "source": [
+     {
+      "sha512": "46588883287894dbe0c5ba77bc500df0ba8d86f14a48d6253850d4e315396aec0f9165ec8d2ee6d491fb47a753a1fd1bd3b84bd84c33bf465cdc978037b2a9c4",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng1.6_1.6.57-1.dsc"
+     },
+     {
+      "sha512": "cd20c278b04ac6275cea495c66472782c175bf431eb28afd3f529d5913179ac8cbf3a306e67fe9dc3ae09c87ad67b5d937b83f427e15d8364f513d95ff8b4649",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng1.6_1.6.57.orig.tar.gz"
+     },
+     {
+      "sha512": "c9259e36eb22c973e8a067c87d5a8d01f520ea629c158679c8666e53c79eeae2ac3769b4bdd039cdf48c3ad37effdbce0f7a76821c55dc7bacea5587d7a76ce4",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng1.6_1.6.57-1.debian.tar.xz"
+     }
+    ],
     "src": "libpng1.6",
     "src_version": "1.6.57-1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng16-16t64_1.6.57-1_amd64.deb",
@@ -14345,7 +14660,20 @@
     "name": "libpython3.14",
     "sha256": "288b8877dd138b6ce786a67173c2fce98da677ce62968c878d54e0cc950ec5de",
     "size": 2577340,
-    "source": [],
+    "source": [
+     {
+      "sha512": "89a7f8b8a31f48d150badb4751df137d47d9014c9c422649a1a55aef5618aa7f0259dd18c151e6804fa8312c6a21544332a9f630ee81150dc00505637e62bb8c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4.orig.tar.xz"
+     },
+     {
+      "sha512": "cd07016575a1014014c57070745d5ba3ddcb7a85decf8c24b32548dd12a5f32b8747fbe1df67d1ad91f0275b871ffe369775a57f77585e988054ee3b3d86c6c4",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4-1.debian.tar.xz"
+     },
+     {
+      "sha512": "a5c7484c2722151dfc64392ca810973c2522056d513893b1b30fffc5396c996a3799508e077d8eb5de0a8da7fc3b0f8957f4ae13a7816702dfb9167b706a7541",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4-1.dsc"
+     }
+    ],
     "src": "python3.14",
     "src_version": "3.14.4-1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/libpython3.14_3.14.4-1_amd64.deb",
@@ -14356,7 +14684,20 @@
     "name": "libpython3.14-minimal",
     "sha256": "3552dd7d4b8c6bf1b25dba129290fc46b6421197587e2e211aa0dbe5f8beea54",
     "size": 915886,
-    "source": [],
+    "source": [
+     {
+      "sha512": "89a7f8b8a31f48d150badb4751df137d47d9014c9c422649a1a55aef5618aa7f0259dd18c151e6804fa8312c6a21544332a9f630ee81150dc00505637e62bb8c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4.orig.tar.xz"
+     },
+     {
+      "sha512": "cd07016575a1014014c57070745d5ba3ddcb7a85decf8c24b32548dd12a5f32b8747fbe1df67d1ad91f0275b871ffe369775a57f77585e988054ee3b3d86c6c4",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4-1.debian.tar.xz"
+     },
+     {
+      "sha512": "a5c7484c2722151dfc64392ca810973c2522056d513893b1b30fffc5396c996a3799508e077d8eb5de0a8da7fc3b0f8957f4ae13a7816702dfb9167b706a7541",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4-1.dsc"
+     }
+    ],
     "src": "python3.14",
     "src_version": "3.14.4-1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/libpython3.14-minimal_3.14.4-1_amd64.deb",
@@ -14367,7 +14708,20 @@
     "name": "libpython3.14-stdlib",
     "sha256": "3b73ea5df272886f6bca236798eea769b8bc2b99337a55a0ae5f779b310a918c",
     "size": 2405538,
-    "source": [],
+    "source": [
+     {
+      "sha512": "89a7f8b8a31f48d150badb4751df137d47d9014c9c422649a1a55aef5618aa7f0259dd18c151e6804fa8312c6a21544332a9f630ee81150dc00505637e62bb8c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4.orig.tar.xz"
+     },
+     {
+      "sha512": "cd07016575a1014014c57070745d5ba3ddcb7a85decf8c24b32548dd12a5f32b8747fbe1df67d1ad91f0275b871ffe369775a57f77585e988054ee3b3d86c6c4",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4-1.debian.tar.xz"
+     },
+     {
+      "sha512": "a5c7484c2722151dfc64392ca810973c2522056d513893b1b30fffc5396c996a3799508e077d8eb5de0a8da7fc3b0f8957f4ae13a7816702dfb9167b706a7541",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4-1.dsc"
+     }
+    ],
     "src": "python3.14",
     "src_version": "3.14.4-1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/libpython3.14-stdlib_3.14.4-1_amd64.deb",
@@ -14906,7 +15260,24 @@
     "name": "libssl3t64",
     "sha256": "fe78b8124fb6c8c0d7efc8f2bd8d5e0d3f217351f520a3b4652ee0afe24143c2",
     "size": 2359122,
-    "source": [],
+    "source": [
+     {
+      "sha512": "7cf0eb91bac175f7fe0adcafef457790d43fe7f98e2d4bef681c2fd5ca365e1fa5b562c645a60ab602365adedf9d91c074624eea66d3d7e155639fc50d5861ec",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5.orig.tar.gz"
+     },
+     {
+      "sha512": "82645f4fb427467b1e52f096ef6c6ccbdaa5aefcd28c8d3149a92f7c7711d0936e1e097f4168db6196809c19f83c1b85068d327cc1f0c5ad9f33d9d3686003d7",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5.orig.tar.gz.asc"
+     },
+     {
+      "sha512": "8d80c3e254ac463d3e1997436ff035c44e896b2387e0d675d5a3858108648afc09c920c1bc6088a18524c5eff1fe5e316acae9b6c328c2b8097098d85d5ac99b",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "d7d0c83037cf32df4aadfd7ae043c78aa61fa9a4d253575444a862743e120f8bd03c85981ff8821d4b65a0ffcff5021281b4bf4d95b930cf349ecf24a75e1c17",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.dsc"
+     }
+    ],
     "src": "openssl",
     "src_version": "3.5.5-1ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl3t64_3.5.5-1ubuntu3_amd64.deb",
@@ -14941,7 +15312,20 @@
     "name": "libsystemd-shared",
     "sha256": "a97ce6eef1b3335758024c62ab6175ffcc69b5d3c7e2016ade239c39865a5130",
     "size": 2461656,
-    "source": [],
+    "source": [
+     {
+      "sha512": "cb76b3a11b400fea94de2be74bcd9178b2e986c1965cbc19824114fe14fdd9b6aed43ae325cf5bc505efa1333adc71e131e0a8b54519e6741baa090392bf0a98",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5.orig.tar.gz"
+     },
+     {
+      "sha512": "1bd51c28499af93be9ff77cc1cafadaec4272aea117ca401d14664749226695ca7b01eec91095ab09ae93688383596001cd36b68f08a8d507e8059f1cba45b99",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "dd16a74d2357fcfdf87880ff35d009d73f1a408902b37e55a18927cc71c48b795871731f72e9cac93d583b6a79aa146e3e29b0576deab46fa200e9590bde0cf0",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.dsc"
+     }
+    ],
     "src": "systemd",
     "src_version": "259.5-0ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/libsystemd-shared_259.5-0ubuntu3_amd64.deb",
@@ -14952,7 +15336,20 @@
     "name": "libsystemd0",
     "sha256": "a93b416fd58067a14061763bfc9a23d18b0d4e0914b9a678ff7795e02f71d532",
     "size": 479750,
-    "source": [],
+    "source": [
+     {
+      "sha512": "cb76b3a11b400fea94de2be74bcd9178b2e986c1965cbc19824114fe14fdd9b6aed43ae325cf5bc505efa1333adc71e131e0a8b54519e6741baa090392bf0a98",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5.orig.tar.gz"
+     },
+     {
+      "sha512": "1bd51c28499af93be9ff77cc1cafadaec4272aea117ca401d14664749226695ca7b01eec91095ab09ae93688383596001cd36b68f08a8d507e8059f1cba45b99",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "dd16a74d2357fcfdf87880ff35d009d73f1a408902b37e55a18927cc71c48b795871731f72e9cac93d583b6a79aa146e3e29b0576deab46fa200e9590bde0cf0",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.dsc"
+     }
+    ],
     "src": "systemd",
     "src_version": "259.5-0ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/libsystemd0_259.5-0ubuntu3_amd64.deb",
@@ -15211,7 +15608,20 @@
     "name": "libudev1",
     "sha256": "c8acd1fcb6b4041be7697692f47289d3e147462fcb5c1df722848a3096e1cbd3",
     "size": 149822,
-    "source": [],
+    "source": [
+     {
+      "sha512": "cb76b3a11b400fea94de2be74bcd9178b2e986c1965cbc19824114fe14fdd9b6aed43ae325cf5bc505efa1333adc71e131e0a8b54519e6741baa090392bf0a98",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5.orig.tar.gz"
+     },
+     {
+      "sha512": "1bd51c28499af93be9ff77cc1cafadaec4272aea117ca401d14664749226695ca7b01eec91095ab09ae93688383596001cd36b68f08a8d507e8059f1cba45b99",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "dd16a74d2357fcfdf87880ff35d009d73f1a408902b37e55a18927cc71c48b795871731f72e9cac93d583b6a79aa146e3e29b0576deab46fa200e9590bde0cf0",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.dsc"
+     }
+    ],
     "src": "systemd",
     "src_version": "259.5-0ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/libudev1_259.5-0ubuntu3_amd64.deb",
@@ -16558,7 +16968,24 @@
     "name": "openssl-provider-legacy",
     "sha256": "05c9ab6be49c5177b366b21fc1b96e042d69e2c119de898d539e55a3a778f8f7",
     "size": 39664,
-    "source": [],
+    "source": [
+     {
+      "sha512": "7cf0eb91bac175f7fe0adcafef457790d43fe7f98e2d4bef681c2fd5ca365e1fa5b562c645a60ab602365adedf9d91c074624eea66d3d7e155639fc50d5861ec",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5.orig.tar.gz"
+     },
+     {
+      "sha512": "82645f4fb427467b1e52f096ef6c6ccbdaa5aefcd28c8d3149a92f7c7711d0936e1e097f4168db6196809c19f83c1b85068d327cc1f0c5ad9f33d9d3686003d7",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5.orig.tar.gz.asc"
+     },
+     {
+      "sha512": "8d80c3e254ac463d3e1997436ff035c44e896b2387e0d675d5a3858108648afc09c920c1bc6088a18524c5eff1fe5e316acae9b6c328c2b8097098d85d5ac99b",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "d7d0c83037cf32df4aadfd7ae043c78aa61fa9a4d253575444a862743e120f8bd03c85981ff8821d4b65a0ffcff5021281b4bf4d95b930cf349ecf24a75e1c17",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.dsc"
+     }
+    ],
     "src": "openssl",
     "src_version": "3.5.5-1ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl-provider-legacy_3.5.5-1ubuntu3_amd64.deb",
@@ -16681,7 +17108,20 @@
     "name": "python3.14",
     "sha256": "243b02ca4ce4008daad2cda307b21e1f39cda04b2e46a087ea6fc41592c2690a",
     "size": 830274,
-    "source": [],
+    "source": [
+     {
+      "sha512": "89a7f8b8a31f48d150badb4751df137d47d9014c9c422649a1a55aef5618aa7f0259dd18c151e6804fa8312c6a21544332a9f630ee81150dc00505637e62bb8c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4.orig.tar.xz"
+     },
+     {
+      "sha512": "cd07016575a1014014c57070745d5ba3ddcb7a85decf8c24b32548dd12a5f32b8747fbe1df67d1ad91f0275b871ffe369775a57f77585e988054ee3b3d86c6c4",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4-1.debian.tar.xz"
+     },
+     {
+      "sha512": "a5c7484c2722151dfc64392ca810973c2522056d513893b1b30fffc5396c996a3799508e077d8eb5de0a8da7fc3b0f8957f4ae13a7816702dfb9167b706a7541",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4-1.dsc"
+     }
+    ],
     "src": "python3.14",
     "src_version": "3.14.4-1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4-1_amd64.deb",
@@ -16692,7 +17132,20 @@
     "name": "python3.14-minimal",
     "sha256": "7c25ce41fc15cd737664bea334cd941ecd0c64b3f51523c44c51254e7dfd7926",
     "size": 2579068,
-    "source": [],
+    "source": [
+     {
+      "sha512": "89a7f8b8a31f48d150badb4751df137d47d9014c9c422649a1a55aef5618aa7f0259dd18c151e6804fa8312c6a21544332a9f630ee81150dc00505637e62bb8c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4.orig.tar.xz"
+     },
+     {
+      "sha512": "cd07016575a1014014c57070745d5ba3ddcb7a85decf8c24b32548dd12a5f32b8747fbe1df67d1ad91f0275b871ffe369775a57f77585e988054ee3b3d86c6c4",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4-1.debian.tar.xz"
+     },
+     {
+      "sha512": "a5c7484c2722151dfc64392ca810973c2522056d513893b1b30fffc5396c996a3799508e077d8eb5de0a8da7fc3b0f8957f4ae13a7816702dfb9167b706a7541",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14_3.14.4-1.dsc"
+     }
+    ],
     "src": "python3.14",
     "src_version": "3.14.4-1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/p/python3.14/python3.14-minimal_3.14.4-1_amd64.deb",
@@ -16751,7 +17204,20 @@
     "name": "systemd",
     "sha256": "433cf4c5e2d51fc02fb3e7b0a606ca6fda0ea699de193963ff36bc1aa6e80f17",
     "size": 3128052,
-    "source": [],
+    "source": [
+     {
+      "sha512": "cb76b3a11b400fea94de2be74bcd9178b2e986c1965cbc19824114fe14fdd9b6aed43ae325cf5bc505efa1333adc71e131e0a8b54519e6741baa090392bf0a98",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5.orig.tar.gz"
+     },
+     {
+      "sha512": "1bd51c28499af93be9ff77cc1cafadaec4272aea117ca401d14664749226695ca7b01eec91095ab09ae93688383596001cd36b68f08a8d507e8059f1cba45b99",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "dd16a74d2357fcfdf87880ff35d009d73f1a408902b37e55a18927cc71c48b795871731f72e9cac93d583b6a79aa146e3e29b0576deab46fa200e9590bde0cf0",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.dsc"
+     }
+    ],
     "src": "systemd",
     "src_version": "259.5-0ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3_amd64.deb",
@@ -16762,7 +17228,20 @@
     "name": "systemd-sysv",
     "sha256": "85cabe7afc27aa10ac518ec5ebccac3c477b2174b8aa28ca40c7b18a774ccb20",
     "size": 9242,
-    "source": [],
+    "source": [
+     {
+      "sha512": "cb76b3a11b400fea94de2be74bcd9178b2e986c1965cbc19824114fe14fdd9b6aed43ae325cf5bc505efa1333adc71e131e0a8b54519e6741baa090392bf0a98",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5.orig.tar.gz"
+     },
+     {
+      "sha512": "1bd51c28499af93be9ff77cc1cafadaec4272aea117ca401d14664749226695ca7b01eec91095ab09ae93688383596001cd36b68f08a8d507e8059f1cba45b99",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "dd16a74d2357fcfdf87880ff35d009d73f1a408902b37e55a18927cc71c48b795871731f72e9cac93d583b6a79aa146e3e29b0576deab46fa200e9590bde0cf0",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.dsc"
+     }
+    ],
     "src": "systemd",
     "src_version": "259.5-0ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd-sysv_259.5-0ubuntu3_amd64.deb",
@@ -16797,7 +17276,20 @@
     "name": "tzdata",
     "sha256": "88bfe1faddda7b905746429af8ee26ac5ace881c8fb9a994de8b54572445e728",
     "size": 193718,
-    "source": [],
+    "source": [
+     {
+      "sha512": "407e8e93aaa054a22a4a7d6d8cf480a20630073bf1a00956df16b10318f239a12015de38fad3072249193e314d6fddbff4e74afa40a88f7bf5c9eecc7659ea15",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/t/tzdata/tzdata_2026a.orig.tar.gz"
+     },
+     {
+      "sha512": "ed946bcb2880ec39df29e8b71a8e9633e4730c767076579182eec3b8dbb91410486c540c69296ec631cc34b0544ad029a7daeb45303e39719193c5e84c8015b2",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/t/tzdata/tzdata_2026a-3ubuntu1.debian.tar.xz"
+     },
+     {
+      "sha512": "e1f857eafc1a0b1e10c27ae60960666681fe5f71506ef11bfea1103c34a495cb4dc4d94a972529128b0c0990089698093c6d1e1ed6e436e4a51d370639525d35",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/t/tzdata/tzdata_2026a-3ubuntu1.dsc"
+     }
+    ],
     "src": "tzdata",
     "src_version": "2026a-3ubuntu1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/t/tzdata/tzdata_2026a-3ubuntu1_all.deb",
@@ -17026,7 +17518,20 @@
     "name": "libapparmor1",
     "sha256": "78e66b3c6096e05898796ccb454c7089af6d360e042cf8cc5a5e535a924b8cad",
     "size": 50522,
-    "source": [],
+    "source": [
+     {
+      "sha512": "5f1b7a9d1ed8cba10388927d418051c7d0557e0b8100affacb84a78f47ad124f98936aab3679541a24835a078a41c139645a9411a4b84a09a1e8effc2837beed",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/a/apparmor/apparmor_5.0.0%7ebeta1.orig.tar.bz2"
+     },
+     {
+      "sha512": "a207f2215ea6f006d67ef9b1269830e23cf95701729e8c6c4e84e16202f15f177a6302101502a853d6f6925f024e370f0bf8dee7c0fc9f02f1f2de6dbbda1f77",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/a/apparmor/apparmor_5.0.0%7ebeta1-0ubuntu7.debian.tar.xz"
+     },
+     {
+      "sha512": "b2d5b981dcfed242389e53c0c5c67644eb3bc8d5839caaa0e0d317208d77e531073d8b973c9224918b54ee3c7747453f5a3b9d813af2eea1660ccf2cbcedd89a",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/a/apparmor/apparmor_5.0.0%7ebeta1-0ubuntu7.dsc"
+     }
+    ],
     "src": "apparmor",
     "src_version": "5.0.0~beta1-0ubuntu7",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/a/apparmor/libapparmor1_5.0.0~beta1-0ubuntu7_amd64.deb",
@@ -17237,7 +17742,20 @@
     "name": "libboost-filesystem1.90.0",
     "sha256": "3f78b71bf3bcaf465ee3010a7fd09e0374a1e3be040b4520a71466788f1fa93b",
     "size": 282578,
-    "source": [],
+    "source": [
+     {
+      "sha512": "c409b8c10e5663d322f3ca2adb5547e50ab277071ceb96ff6cdf3d917a2d15cba1cab01a3765c8ae29b3c9a36ab1af50eb9c73245ed2e9d7c6e30defb5a99f82",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/b/boost1.90/boost1.90_1.90.0.orig.tar.xz"
+     },
+     {
+      "sha512": "38b56b946862e17b7ba9ad134f659e007ab2d94dbf06303a7e80960ce3a657d50504380b32382399d2403e1e8723d206b3009a8c7e0acba9cc983ce90f415b41",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/b/boost1.90/boost1.90_1.90.0-6ubuntu1.debian.tar.xz"
+     },
+     {
+      "sha512": "557e8280f86f7d4a1bf4945612e78ec692bd904501f6e50901c5e7a3bee30a9aa86bc588f7c80f4f226ad253da837d0eed95763741732a07466a59e7d227fe77",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/b/boost1.90/boost1.90_1.90.0-6ubuntu1.dsc"
+     }
+    ],
     "src": "boost1.90",
     "src_version": "1.90.0-6ubuntu1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/b/boost1.90/libboost-filesystem1.90.0_1.90.0-6ubuntu1_amd64.deb",
@@ -17248,7 +17766,20 @@
     "name": "libboost-program-options1.90.0",
     "sha256": "552699d9211d5e9bc6c2ff97c412a901b431ba61eb7d93c8c139c3d20f45104e",
     "size": 315412,
-    "source": [],
+    "source": [
+     {
+      "sha512": "c409b8c10e5663d322f3ca2adb5547e50ab277071ceb96ff6cdf3d917a2d15cba1cab01a3765c8ae29b3c9a36ab1af50eb9c73245ed2e9d7c6e30defb5a99f82",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/b/boost1.90/boost1.90_1.90.0.orig.tar.xz"
+     },
+     {
+      "sha512": "38b56b946862e17b7ba9ad134f659e007ab2d94dbf06303a7e80960ce3a657d50504380b32382399d2403e1e8723d206b3009a8c7e0acba9cc983ce90f415b41",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/b/boost1.90/boost1.90_1.90.0-6ubuntu1.debian.tar.xz"
+     },
+     {
+      "sha512": "557e8280f86f7d4a1bf4945612e78ec692bd904501f6e50901c5e7a3bee30a9aa86bc588f7c80f4f226ad253da837d0eed95763741732a07466a59e7d227fe77",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/b/boost1.90/boost1.90_1.90.0-6ubuntu1.dsc"
+     }
+    ],
     "src": "boost1.90",
     "src_version": "1.90.0-6ubuntu1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/b/boost1.90/libboost-program-options1.90.0_1.90.0-6ubuntu1_amd64.deb",
@@ -17335,7 +17866,24 @@
     "name": "libc-gconv-modules-extra",
     "sha256": "eb5ba6fd4ec1a68801e757f4492c6c6b30119ff277ac9d99629a011559c963f0",
     "size": 1360770,
-    "source": [],
+    "source": [
+     {
+      "sha512": "25765f86bf54a22fc69dd13023ec9be59bd7e1f9d6ea1630cf21851898df2043bb8a01538c4b5fdd06495d0163289362b0768b391b0617f709b89a777168291c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz"
+     },
+     {
+      "sha512": "6e26f0edee146710bcb73c3890c455e8b479009f99d284c43ea695b73bfe45e4ba47d1460300ce8c7496689b0c21a1c77e6359e005957973648b86755160c8f5",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz.asc"
+     },
+     {
+      "sha512": "c7da97dc8aef5590ad6172874dd7b44f34aa929fca187281cd2d461f747a3db15deea10d3ea43375bcf657781cf17783d07c976b7b37e9386a5053b2b4eb8326",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.debian.tar.xz"
+     },
+     {
+      "sha512": "23e36b0d580a6943a4b7e07084173c86240ff46483113739164a7ac755d453b9f236d5a479c02ee986a1e1ee54d56b585a624944ddda59b919376954eab5fd86",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.dsc"
+     }
+    ],
     "src": "glibc",
     "src_version": "2.43-2ubuntu2",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc-gconv-modules-extra_2.43-2ubuntu2_amd64.deb",
@@ -17346,7 +17894,24 @@
     "name": "libc6",
     "sha256": "c13775dc0c984403f3fcad229d14507a9f387763bd07ace1e5f93897ee6b8434",
     "size": 2103270,
-    "source": [],
+    "source": [
+     {
+      "sha512": "25765f86bf54a22fc69dd13023ec9be59bd7e1f9d6ea1630cf21851898df2043bb8a01538c4b5fdd06495d0163289362b0768b391b0617f709b89a777168291c",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz"
+     },
+     {
+      "sha512": "6e26f0edee146710bcb73c3890c455e8b479009f99d284c43ea695b73bfe45e4ba47d1460300ce8c7496689b0c21a1c77e6359e005957973648b86755160c8f5",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43.orig.tar.xz.asc"
+     },
+     {
+      "sha512": "c7da97dc8aef5590ad6172874dd7b44f34aa929fca187281cd2d461f747a3db15deea10d3ea43375bcf657781cf17783d07c976b7b37e9386a5053b2b4eb8326",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.debian.tar.xz"
+     },
+     {
+      "sha512": "23e36b0d580a6943a4b7e07084173c86240ff46483113739164a7ac755d453b9f236d5a479c02ee986a1e1ee54d56b585a624944ddda59b919376954eab5fd86",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/glibc_2.43-2ubuntu2.dsc"
+     }
+    ],
     "src": "glibc",
     "src_version": "2.43-2ubuntu2",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc6_2.43-2ubuntu2_amd64.deb",
@@ -17769,7 +18334,20 @@
     "name": "libffi8",
     "sha256": "4a7423124bbd459c0aa38b7389ec7802fa6899654767a95fc27de70967fedd48",
     "size": 26348,
-    "source": [],
+    "source": [
+     {
+      "sha512": "c42c1456aec913a0dc04ee54cbe30c4dc87b204b8d5ff550e5e4aeedb03ff1a485aef578ae2b77edc79e56b299875db60f5c74209cd6e91064c759407dffb118",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi_3.5.2-4.dsc"
+     },
+     {
+      "sha512": "4579932becbe33b2cb3c7a6327a9b47fee67f225ebb4677870ed4402bb7c186966a5b8645dc8a09128af51dcba27c23537e6a34567dbea4e3dc3728cfb51e038",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi_3.5.2.orig.tar.gz"
+     },
+     {
+      "sha512": "494381871623a692e40089be90edb2cf2a4c5045cb8f7a5bd1b75849943b7ab2d950857378a975ce15371ac821ce984cbf1b6b84b3e075b3fd8bf9a95340135b",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi_3.5.2-4.debian.tar.xz"
+     }
+    ],
     "src": "libffi",
     "src_version": "3.5.2-4",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/libf/libffi/libffi8_3.5.2-4_amd64.deb",
@@ -18380,7 +18958,20 @@
     "name": "libinput-bin",
     "sha256": "a1ffca7889988d1d31f9eba7aace936b2fbeb92bda118f63c1210fd3fd065035",
     "size": 24002,
-    "source": [],
+    "source": [
+     {
+      "sha512": "5695beff9ac7d5c381b6f2631bb1583550755ac961361e9eef3c0e3fab2a4a113b09ce6e2bec22e5b188b01f0271f34d4b3630333bc087218645ad2e28ebc113",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libi/libinput/libinput_1.31.1-1.dsc"
+     },
+     {
+      "sha512": "624530d5263976ab6b309947616fd9bf07a28142fa13c7d3a8c71ee036d3b5981346fb5241c7a94d6bc1708e0e5aaa491ab1c63b29badb303c06f8f5592a4d71",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libi/libinput/libinput_1.31.1.orig.tar.gz"
+     },
+     {
+      "sha512": "ddbe9526bd4f560edbe158315e899838e9faffcf31a455737570a92da36fe9e071ebd83721ced6f288b476486f3532091adc7cc362da8f6d318ba4019e551eb8",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libi/libinput/libinput_1.31.1-1.debian.tar.xz"
+     }
+    ],
     "src": "libinput",
     "src_version": "1.31.1-1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/libi/libinput/libinput-bin_1.31.1-1_amd64.deb",
@@ -18391,7 +18982,20 @@
     "name": "libinput10",
     "sha256": "9083c558a21efd5b1214fbc031559e8b10f1364551c4f5d217d6eed7bd3f4d62",
     "size": 160466,
-    "source": [],
+    "source": [
+     {
+      "sha512": "5695beff9ac7d5c381b6f2631bb1583550755ac961361e9eef3c0e3fab2a4a113b09ce6e2bec22e5b188b01f0271f34d4b3630333bc087218645ad2e28ebc113",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libi/libinput/libinput_1.31.1-1.dsc"
+     },
+     {
+      "sha512": "624530d5263976ab6b309947616fd9bf07a28142fa13c7d3a8c71ee036d3b5981346fb5241c7a94d6bc1708e0e5aaa491ab1c63b29badb303c06f8f5592a4d71",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libi/libinput/libinput_1.31.1.orig.tar.gz"
+     },
+     {
+      "sha512": "ddbe9526bd4f560edbe158315e899838e9faffcf31a455737570a92da36fe9e071ebd83721ced6f288b476486f3532091adc7cc362da8f6d318ba4019e551eb8",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libi/libinput/libinput_1.31.1-1.debian.tar.xz"
+     }
+    ],
     "src": "libinput",
     "src_version": "1.31.1-1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/libi/libinput/libinput10_1.31.1-1_amd64.deb",
@@ -18402,7 +19006,20 @@
     "name": "libjpeg-turbo8",
     "sha256": "07672ce1f4d187e005ea0cc35d03e515ba056f3d3e7a9a25d3ef386e184da8c5",
     "size": 152810,
-    "source": [],
+    "source": [
+     {
+      "sha512": "20036303fbe5703a5742dc3778cc5deb2eb98d00a9852e7e80ba73c195bba011ec206c090589c482f1153f74505c3fe06d96af00f6beaa65a7fcf7ffaf626fc2",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libj/libjpeg-turbo/libjpeg-turbo_2.1.5.orig.tar.gz"
+     },
+     {
+      "sha512": "fd708fe577397fca2518219ceed6bc7133112a55ff4757e2793f3676e8fe65c87dd0a163f5fce1257586a90ad2a4237afd7fcc8feb1a56388d2ddcbf4ba4c9ac",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libj/libjpeg-turbo/libjpeg-turbo_2.1.5-4ubuntu4.debian.tar.xz"
+     },
+     {
+      "sha512": "3a2e638e409e29976b9b2d7ce4e450ed87c7f325fc1bbedd637b9062fa3bfb9b5eb14cb8eefcfa17762ce1da94fc765cb1cab9a344b3c24841df3691c2538ac6",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libj/libjpeg-turbo/libjpeg-turbo_2.1.5-4ubuntu4.dsc"
+     }
+    ],
     "src": "libjpeg-turbo",
     "src_version": "2.1.5-4ubuntu4",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/libj/libjpeg-turbo/libjpeg-turbo8_2.1.5-4ubuntu4_amd64.deb",
@@ -18553,7 +19170,20 @@
     "name": "liblzma5",
     "sha256": "38ad8500817a9159db210fecfb8c50fa82d7a8829730fcdf8ae60e3523676d41",
     "size": 145410,
-    "source": [],
+    "source": [
+     {
+      "sha512": "2c78a287be77ac1c84f6ede8c4d9b8333f78ca8aea9ed7beecdbb232bde98700cce4c06586182c3c16a4b764b163036c83f3b6d913ea34424e8abc7790cfcc9b",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/x/xz-utils/xz-utils_5.8.3-1.dsc"
+     },
+     {
+      "sha512": "c288f436b211031ca122e9169d85403d4ab8b0500a6542b2d9ba101587e04a4358ab5509f5d15cc7899f1ab3e0118567866ca0508f880007b4af802dedd7068d",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/x/xz-utils/xz-utils_5.8.3.orig.tar.xz"
+     },
+     {
+      "sha512": "acaf62ccbe85eee2f5d489f3d3c358184bbaf814f9c77239de522ea419e5276c0adcba1efb39479f2a580cf8cd84d3ecf6d4ff99bb5e3052439d207b02573e08",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/x/xz-utils/xz-utils_5.8.3-1.debian.tar.xz"
+     }
+    ],
     "src": "xz-utils",
     "src_version": "5.8.3-1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/x/xz-utils/liblzma5_5.8.3-1_amd64.deb",
@@ -18664,7 +19294,20 @@
     "name": "libmpfr6",
     "sha256": "74defa71b7f81d66b103afccfce750ad356976696b40c96c846ddc956fcfe937",
     "size": 361268,
-    "source": [],
+    "source": [
+     {
+      "sha512": "c32081b29dfafe99ec2b9eec27e953772d456f1d913c900c6e604ddde553fbcec0908cb4349b66e79dcdc2f61dc9aa0b50f557809bdf061aaf1637d07f245271",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpfr4/mpfr4_4.2.2-3.dsc"
+     },
+     {
+      "sha512": "eb9e7f51b5385fb349cc4fba3a45ffdf0dd53be6dfc74932dc01258158a10514667960c530c47dd9dfc5aa18be2bd94859d80499844c5713710581e6ac6259a9",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpfr4/mpfr4_4.2.2.orig.tar.xz"
+     },
+     {
+      "sha512": "946f51555d13014ea9b80a57f2e9c7945e0877acbd1df599a8ec06a2852b4062b26660c5d5b6bb7ca7bb675343c9db3f5455c1a9ee5410903406f0b4addc17bd",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpfr4/mpfr4_4.2.2-3.debian.tar.xz"
+     }
+    ],
     "src": "mpfr4",
     "src_version": "4.2.2-3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/m/mpfr4/libmpfr6_4.2.2-3_amd64.deb",
@@ -18975,7 +19618,20 @@
     "name": "libpng16-16t64",
     "sha256": "e3af297b2131aea35eab7e2751b4158ec7ae4ffb6d746043199f766fc727744f",
     "size": 194194,
-    "source": [],
+    "source": [
+     {
+      "sha512": "46588883287894dbe0c5ba77bc500df0ba8d86f14a48d6253850d4e315396aec0f9165ec8d2ee6d491fb47a753a1fd1bd3b84bd84c33bf465cdc978037b2a9c4",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng1.6_1.6.57-1.dsc"
+     },
+     {
+      "sha512": "cd20c278b04ac6275cea495c66472782c175bf431eb28afd3f529d5913179ac8cbf3a306e67fe9dc3ae09c87ad67b5d937b83f427e15d8364f513d95ff8b4649",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng1.6_1.6.57.orig.tar.gz"
+     },
+     {
+      "sha512": "c9259e36eb22c973e8a067c87d5a8d01f520ea629c158679c8666e53c79eeae2ac3769b4bdd039cdf48c3ad37effdbce0f7a76821c55dc7bacea5587d7a76ce4",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng1.6_1.6.57-1.debian.tar.xz"
+     }
+    ],
     "src": "libpng1.6",
     "src_version": "1.6.57-1",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng16-16t64_1.6.57-1_amd64.deb",
@@ -19474,7 +20130,24 @@
     "name": "libssl3t64",
     "sha256": "fe78b8124fb6c8c0d7efc8f2bd8d5e0d3f217351f520a3b4652ee0afe24143c2",
     "size": 2359122,
-    "source": [],
+    "source": [
+     {
+      "sha512": "7cf0eb91bac175f7fe0adcafef457790d43fe7f98e2d4bef681c2fd5ca365e1fa5b562c645a60ab602365adedf9d91c074624eea66d3d7e155639fc50d5861ec",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5.orig.tar.gz"
+     },
+     {
+      "sha512": "82645f4fb427467b1e52f096ef6c6ccbdaa5aefcd28c8d3149a92f7c7711d0936e1e097f4168db6196809c19f83c1b85068d327cc1f0c5ad9f33d9d3686003d7",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5.orig.tar.gz.asc"
+     },
+     {
+      "sha512": "8d80c3e254ac463d3e1997436ff035c44e896b2387e0d675d5a3858108648afc09c920c1bc6088a18524c5eff1fe5e316acae9b6c328c2b8097098d85d5ac99b",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "d7d0c83037cf32df4aadfd7ae043c78aa61fa9a4d253575444a862743e120f8bd03c85981ff8821d4b65a0ffcff5021281b4bf4d95b930cf349ecf24a75e1c17",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.dsc"
+     }
+    ],
     "src": "openssl",
     "src_version": "3.5.5-1ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl3t64_3.5.5-1ubuntu3_amd64.deb",
@@ -19509,7 +20182,20 @@
     "name": "libsystemd0",
     "sha256": "a93b416fd58067a14061763bfc9a23d18b0d4e0914b9a678ff7795e02f71d532",
     "size": 479750,
-    "source": [],
+    "source": [
+     {
+      "sha512": "cb76b3a11b400fea94de2be74bcd9178b2e986c1965cbc19824114fe14fdd9b6aed43ae325cf5bc505efa1333adc71e131e0a8b54519e6741baa090392bf0a98",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5.orig.tar.gz"
+     },
+     {
+      "sha512": "1bd51c28499af93be9ff77cc1cafadaec4272aea117ca401d14664749226695ca7b01eec91095ab09ae93688383596001cd36b68f08a8d507e8059f1cba45b99",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "dd16a74d2357fcfdf87880ff35d009d73f1a408902b37e55a18927cc71c48b795871731f72e9cac93d583b6a79aa146e3e29b0576deab46fa200e9590bde0cf0",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.dsc"
+     }
+    ],
     "src": "systemd",
     "src_version": "259.5-0ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/libsystemd0_259.5-0ubuntu3_amd64.deb",
@@ -19576,7 +20262,20 @@
     "name": "libudev1",
     "sha256": "c8acd1fcb6b4041be7697692f47289d3e147462fcb5c1df722848a3096e1cbd3",
     "size": 149822,
-    "source": [],
+    "source": [
+     {
+      "sha512": "cb76b3a11b400fea94de2be74bcd9178b2e986c1965cbc19824114fe14fdd9b6aed43ae325cf5bc505efa1333adc71e131e0a8b54519e6741baa090392bf0a98",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5.orig.tar.gz"
+     },
+     {
+      "sha512": "1bd51c28499af93be9ff77cc1cafadaec4272aea117ca401d14664749226695ca7b01eec91095ab09ae93688383596001cd36b68f08a8d507e8059f1cba45b99",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "dd16a74d2357fcfdf87880ff35d009d73f1a408902b37e55a18927cc71c48b795871731f72e9cac93d583b6a79aa146e3e29b0576deab46fa200e9590bde0cf0",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/systemd_259.5-0ubuntu3.dsc"
+     }
+    ],
     "src": "systemd",
     "src_version": "259.5-0ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/s/systemd/libudev1_259.5-0ubuntu3_amd64.deb",
@@ -20835,7 +21534,24 @@
     "name": "openssl-provider-legacy",
     "sha256": "05c9ab6be49c5177b366b21fc1b96e042d69e2c119de898d539e55a3a778f8f7",
     "size": 39664,
-    "source": [],
+    "source": [
+     {
+      "sha512": "7cf0eb91bac175f7fe0adcafef457790d43fe7f98e2d4bef681c2fd5ca365e1fa5b562c645a60ab602365adedf9d91c074624eea66d3d7e155639fc50d5861ec",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5.orig.tar.gz"
+     },
+     {
+      "sha512": "82645f4fb427467b1e52f096ef6c6ccbdaa5aefcd28c8d3149a92f7c7711d0936e1e097f4168db6196809c19f83c1b85068d327cc1f0c5ad9f33d9d3686003d7",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5.orig.tar.gz.asc"
+     },
+     {
+      "sha512": "8d80c3e254ac463d3e1997436ff035c44e896b2387e0d675d5a3858108648afc09c920c1bc6088a18524c5eff1fe5e316acae9b6c328c2b8097098d85d5ac99b",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.debian.tar.xz"
+     },
+     {
+      "sha512": "d7d0c83037cf32df4aadfd7ae043c78aa61fa9a4d253575444a862743e120f8bd03c85981ff8821d4b65a0ffcff5021281b4bf4d95b930cf349ecf24a75e1c17",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.dsc"
+     }
+    ],
     "src": "openssl",
     "src_version": "3.5.5-1ubuntu3",
     "url": "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/openssl-provider-legacy_3.5.5-1ubuntu3_amd64.deb",

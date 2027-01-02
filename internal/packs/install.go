@@ -366,7 +366,7 @@ func checkManifest(m *Manifest) error {
 // suits checks the computer before anything is written.
 func suits(m *Manifest, final, dir string) error {
 	if err := host(m); err != nil {
-		return err
+		return &UnsuitableError{err}
 	}
 	if len(final) > len(m.Prefix) {
 		return fmt.Errorf("the path %s is %d characters long and can have %d; set CRIMSON_PACKS to a folder with a shorter path", final, len(final), len(m.Prefix))
@@ -375,6 +375,70 @@ func suits(m *Manifest, final, dir string) error {
 		return fmt.Errorf("it needs %s in %s, where %s is free", size(m.Size+m.Size/20+64<<20), dir, size(free))
 	}
 	return nil
+}
+
+// UnsuitableError says that a pack's programs cannot run on this computer, so
+// that the other packs can still be installed.
+type UnsuitableError struct{ Err error }
+
+func (e *UnsuitableError) Error() string { return e.Err.Error() }
+func (e *UnsuitableError) Unwrap() error { return e.Err }
+
+// Check finds what would stop an installation, without writing anything. The
+// first result holds the packs that cannot run here; the error stops them all.
+func (s *Store) Check(names []string, from string) (map[string]error, error) {
+	if s.Dir == "" || !safeDir.MatchString(s.Dir) {
+		return nil, s.writable()
+	}
+	bad := map[string]error{}
+	var need int64
+	for _, n := range names {
+		k, ok := s.known[n]
+		if !ok {
+			return nil, s.unknown(n)
+		}
+		if p := s.active(n); p != nil && p.ID == k.ID {
+			continue
+		}
+		file, err := s.find(k, from)
+		if err != nil {
+			return nil, err
+		}
+		m, err := peek(file, k)
+		if err != nil {
+			return nil, err
+		}
+		if err := host(m); err != nil {
+			bad[n] = err
+			continue
+		}
+		if final := filepath.Join(s.Dir, k.folder()); len(final) > len(m.Prefix) {
+			return nil, suits(m, final, s.Dir)
+		}
+		need += m.Size + m.Size/20
+	}
+	at := s.Dir
+	for _, err := os.Stat(at); err != nil && at != "/"; _, err = os.Stat(at) {
+		at = filepath.Dir(at)
+	}
+	if free, ok := freeSpace(at); ok && free < need+256<<20 {
+		return bad, fmt.Errorf("the packs need %s in %s, where %s is free; choose some with --only, or set CRIMSON_PACKS to a folder on another disk", size(need+256<<20), s.Dir, size(free))
+	}
+	return bad, nil
+}
+
+func peek(file string, k Known) (*Manifest, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	z, err := zstd.NewReader(f, zstd.WithDecoderMaxWindow(1<<27), zstd.WithDecoderConcurrency(1))
+	if err != nil {
+		return nil, err
+	}
+	defer z.Close()
+	return readManifest(tar.NewReader(z), k, filepath.Base(file))
 }
 
 func size(n int64) string {

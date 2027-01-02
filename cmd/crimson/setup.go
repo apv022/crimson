@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/apv022/crimson/internal/packs"
@@ -18,6 +20,7 @@ func cmdSetup(ctx context.Context, args []string) error {
 	only := fl.String("only", "", "packs to unpack, separated by commas (default: all that are there)")
 	repair := fl.Bool("repair", false, "write the files of installed packs again")
 	keep := fl.Bool("keep-old", false, "keep the versions that are no longer used")
+	check := fl.Bool("check", false, "only see whether the packs can be used here")
 	list := fl.Bool("list", false, "list the packs and stop")
 	if pos, err := flags(fl, args); err != nil {
 		return err
@@ -38,6 +41,22 @@ func cmdSetup(ctx context.Context, args []string) error {
 	if len(names) == 0 {
 		return fmt.Errorf("there are no pack files here; name their folder with --packs")
 	}
+	bad, err := s.Check(names, *from)
+	for _, n := range names {
+		if bad[n] != nil {
+			fmt.Fprintf(os.Stderr, "The %s pack cannot be used here: %v\n", n, bad[n])
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if bad["core"] != nil {
+		return errors.New("the core pack is the one that Crimson needs")
+	}
+	if *check {
+		return nil
+	}
+	names = slices.DeleteFunc(names, func(n string) bool { return bad[n] != nil })
 	terminal := false
 	if st, err := os.Stderr.Stat(); err == nil {
 		terminal = st.Mode()&os.ModeCharDevice != 0

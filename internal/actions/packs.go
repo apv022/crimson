@@ -88,12 +88,13 @@ func (c *Core) UnpackPending() {
 		return
 	}
 	log.Printf("unpacking solver packs in the background: %s", strings.Join(names, ", "))
-	done := c.installPacks(names, packs.Options{})
 	go func() {
-		if r := <-done; r.err != nil {
-			log.Printf("solver packs: %v", r.err)
-		} else {
-			log.Printf("solver packs are ready: %s", strings.Join(r.Installed, ", "))
+		for _, n := range names { // one that cannot be used here must not hold up the others
+			if r := <-c.installPacks([]string{n}, packs.Options{}); r.err != nil {
+				log.Printf("solver packs: %v", r.err)
+			} else {
+				log.Printf("the %s pack is ready", n)
+			}
 		}
 	}()
 }

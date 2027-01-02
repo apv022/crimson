@@ -4,6 +4,7 @@
   python3 -I packaging/packs.py lock               resolve recipe.toml into lock.json (needs the network)
   python3 -I packaging/packs.py fetch              download what lock.json names and check every hash
   python3 -I packaging/packs.py build OUT [PACK..] write OUT/NAME-VERSION.pack, offline once fetched
+  python3 -I packaging/packs.py notices OUT FILE   list the components, licences and sources
 
 Python's standard library only. The other tools (patchelf, zstd) are in the
 lock too. Caches and trees go to $CRIMSON_PACKS_WORK, by default
@@ -92,7 +93,7 @@ def debs(suite, packages):
     sources = {}
     def find(s):
         r = run("apt-get", "source", "--print-uris", "--only-source", f"{s[0]}={s[1]}")
-        return s, [{"url": u, "sha256": h} for u, h in re.findall(r"^'([^']+)' \S+ \d+ SHA256:(\S+)", r, re.M)]
+        return s, [{"url": u, a.lower(): h} for u, a, h in re.findall(r"^'([^']+)' \S+ \d+ (SHA256|SHA512):(\S+)", r, re.M)]
     with concurrent.futures.ThreadPoolExecutor(4) as ex:
         for s, files in ex.map(find, sorted({(p["src"], p["src_version"]) for p in out})): sources[s] = files
     for p in out: p["source"] = sources[p["src"], p["src_version"]]
@@ -287,6 +288,30 @@ def entry(py, mod, fn):
     return f"#!/usr/bin/env python{py}\nimport sys\nfrom {mod} import {fn.split('.')[0]}\nif __name__ == '__main__':\n    sys.exit({fn}())\n".encode()
 
 
+def sources_in(lines):
+    """The source: blocks of a recipe, wherever they stand in it."""
+    for at, line in enumerate(lines):
+        if not (m := re.fullmatch(r"(\s*)(?:- )?source:\s*", line)): continue
+        indent, block = len(m.group(1)), []
+        for x in lines[at + 1:]:
+            depth = len(x) - len(x.lstrip())
+            if x.strip() and (depth < indent or depth == indent and not x.lstrip().startswith("-")): break
+            block.append(x)
+        first = next((x for x in block if x.strip()), "")
+        dash = len(first) - len(first.lstrip()) if first.lstrip().startswith("- ") else None
+        items = []
+        for x in block:
+            if not items or dash is not None and x.startswith(" " * dash + "- "): items.append("")
+            items[-1] += x + "\n"
+        for x in items:
+            url = re.search(r"\b(?:url|git|git_url):\s*(?:\n\s*- )?['\"]?([a-z+]+://[^\s'\"]+)", x)
+            if not url: continue
+            s = {"url": url.group(1)}
+            if h := re.search(r"\bsha256:\s*['\"]?([0-9a-f]{64})", x): s["sha256"] = h.group(1)
+            elif h := re.search(r"\b(?:rev|git_rev|tag):\s*['\"]?([^\s'\"]+)", x): s["rev"] = h.group(1)
+            yield s
+
+
 def conda_part(p, d):
     """Where a package comes from, from its own metadata."""
     about = json.loads((d / "info/about.json").read_text()) if (d / "info/about.json").exists() else {}
@@ -294,15 +319,8 @@ def conda_part(p, d):
     for n in ("rendered_recipe.yaml", "meta.yaml"):
         f = d / "info/recipe" / n
         if not f.exists(): continue
-        text = f.read_text(errors="replace")
-        block = re.search(r"^source:\n((?:[ \-].*\n|\n)+)", text + "\n", re.M) or re.search(r"^  source:\n((?:  [ \-].*\n|\n)+)", text + "\n", re.M)
-        for item in re.split(r"^\s*- (?=\w+:)", block.group(1), flags=re.M) if block else []:
-            url = re.search(r"\b(?:url|git|git_url):\s*(?:\n\s*- )?['\"]?(\S+?)['\"]?\s*$", item, re.M)
-            if url:
-                s = {"url": url.group(1)}
-                if h := re.search(r"\bsha256:\s*['\"]?([0-9a-f]{64})", item): s["sha256"] = h.group(1)
-                elif h := re.search(r"\b(?:rev|git_rev|tag):\s*['\"]?(\S+?)['\"]?\s*$", item, re.M): s["rev"] = h.group(1)
-                if s not in source: source.append(s)
+        for item in sources_in(f.read_text(errors="replace").split("\n")):
+            if item not in source: source.append(item)
         break
     extra = about.get("extra", {})
     build = f"{extra['remote_url']}/tree/{extra['sha']}" if extra.get("remote_url") and extra.get("sha") else ""
@@ -678,7 +696,34 @@ def write(out, r, pack, tree, keep, have, shared):
     return info
 
 
+def manifest_of(path):
+    z = subprocess.Popen([zstd(), "-dqc", "--long=27", str(path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    with tarfile.open(fileobj=z.stdout, mode="r|") as t: m = json.load(t.extractfile(t.next()))
+    z.kill(); z.wait()
+    return m
+
+
+def cmd_notices(args):
+    """Lists every component of the built packs: licence, source, hashes."""
+    packs, index = Path(args[0]), json.loads((HERE.parent / "internal/packs/known.json").read_text())
+    def cell(x): return str(x).replace("|", "\\|").replace("\n", " ")
+    out = ["# What is inside Crimson's solver packs", "",
+           "Made by `packaging/packs.py notices` from the packs themselves; do not edit.", "",
+           "Each component is listed with its licence, the address and SHA-256 of the file it was taken from, and where its exact source is. The licence texts are in every pack, in `share/licenses/COMPONENT/`. "
+           "conda-forge builds (`conda.anaconda.org`) name the upstream source with its hash, and the recipe with its patches at the commit it was built from. Ubuntu builds (`archive.ubuntu.com`) name the complete source package. "
+           "What Crimson itself changes in them is in `packaging/recipe.toml` (`[[patch]]`): files left out, paths, and the patches listed there.", ""]
+    for name in sorted(index, key=lambda n: (n != "core", n)):
+        m = manifest_of(packs / index[name]["file"])
+        out += [f"## {name} {m['version']}", "", f"{m['title']}: {m['summary']} {len(m['components'])} components, {index[name]['packed'] / 1e6:.0f} MB, {m['size'] / 1e6:.0f} MB installed.", "", "| Component | Version | Licence | Taken from | Source |", "| --- | --- | --- | --- | --- |"]
+        for c in m["components"]:
+            src = "<br>".join(s["url"] + (f" sha256:{s['sha256']}" if "sha256" in s else f" sha512:{s['sha512']}" if "sha512" in s else f" at {s['rev']}" if "rev" in s else "") for s in c["source"]) or "no source of its own"
+            if c.get("recipe"): src += f"<br>recipe {c['recipe']}"
+            out.append(f"| {cell(c['name'])} | {cell(c['version'])} | {cell(c['license'])} | {cell(c['download'])} sha256:{c['sha256']} | {cell(src)} |")
+        out.append("")
+    Path(args[1]).write_text("\n".join(out))
+
+
 if __name__ == "__main__":
-    cmds = {"lock": cmd_lock, "fetch": cmd_fetch, "build": cmd_build}
-    if len(sys.argv) < 2 or sys.argv[1] not in cmds or sys.argv[1] == "build" and len(sys.argv) < 3: sys.exit(__doc__)
+    cmds = {"lock": cmd_lock, "fetch": cmd_fetch, "build": cmd_build, "notices": cmd_notices}
+    if len(sys.argv) < 2 or sys.argv[1] not in cmds or sys.argv[1] == "build" and len(sys.argv) < 3 or sys.argv[1] == "notices" and len(sys.argv) < 4: sys.exit(__doc__)
     cmds[sys.argv[1]](sys.argv[2:])

@@ -1,7 +1,9 @@
 VERSION ?= 0.3.0
 LDFLAGS := -s -w -X github.com/apv022/crimson.Version=$(VERSION)
 
-.PHONY: build headless desktop sol-app test clean
+PACKS ?= dist/packs
+
+.PHONY: build headless desktop sol-app packs dist test clean
 
 build: headless
 
@@ -15,6 +17,16 @@ desktop:
 
 sol-app: headless
 	./dist/crimson sol-install dist/sol-app
+
+# The solver packs, from packaging/lock.json (docs/PACKS.md). Downloads about
+# 2.5 GB the first time; give CRIMSON_PACKS_WORK to keep that elsewhere.
+packs:
+	python3 -I packaging/packs.py build $(PACKS)
+	python3 -I packaging/packs.py notices $(PACKS) docs/SBOM.md
+
+# The complete package: both programs, the packs and the installer.
+dist: headless desktop
+	python3 -I packaging/dist.py $(VERSION) dist $(PACKS) dist
 
 test:
 	go vet ./...

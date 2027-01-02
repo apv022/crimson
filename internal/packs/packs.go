@@ -56,6 +56,7 @@ type Component struct {
 	Source   []struct {
 		URL    string `json:"url"`
 		SHA256 string `json:"sha256,omitempty"`
+		SHA512 string `json:"sha512,omitempty"`
 		Rev    string `json:"rev,omitempty"`
 	} `json:"source,omitempty"`
 }
