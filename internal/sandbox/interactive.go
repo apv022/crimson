@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -36,11 +35,11 @@ func (r *Runner) Isolated() (string, error) {
 	r.probe()
 	switch {
 	case r.Mode == ModeOff:
-		return "none", nil
-	case r.bwrap == "":
-		return "", fmt.Errorf("this needs isolation, but %w", r.bwrapErr)
+		return none, nil
+	case r.kind == "":
+		return "", fmt.Errorf("this needs isolation, but %w", r.noIsolation())
 	}
-	return "bubblewrap", nil
+	return r.kind, nil
 }
 
 // Interactive builds the command for i. The caller connects its input and
@@ -58,16 +57,19 @@ func (r *Runner) Interactive(i Interactive) (*exec.Cmd, error) {
 	if i.FileMB <= 0 {
 		i.FileMB = DefaultFileMB
 	}
-	argv := append([]string{i.Path}, i.Args...)
-	if r.prlimit != "" {
-		argv = append([]string{r.prlimit, "--fsize=" + strconv.Itoa(i.FileMB<<20), "--core=0", "--"}, argv...)
+	tmp := i.Home
+	if how == bubblewrap {
+		tmp = "/tmp"
 	}
-	if how != "none" {
+	env := append([]string{"PATH=" + pathVar(i.PathDirs), "HOME=" + i.Home, "TMPDIR=" + tmp, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"}, i.Env...)
+	pol := &policy{Backend: how, Argv: append([]string{i.Path}, i.Args...), Env: env, Dir: i.Dir, Interactive: true, File: uint64(i.FileMB) << 20}
+	bound := roots(append([]string{i.Path}, i.ReadOnly...), "")
+	switch how {
+	case bubblewrap:
+		pol.Filter = rules{Namespaces: true}
 		// The controlling terminal, if any, belongs to this program alone, so
 		// it may stay in our session: that is what makes job control work.
-		args := append([]string{r.bwrap}, slices.DeleteFunc(baseBwrapArgs(false), func(a string) bool { return a == "--new-session" })...)
-		args = append(args, r.system...)
-		bound := roots(append([]string{i.Path}, i.ReadOnly...), "")
+		args := append([]string{r.bwrap}, slices.DeleteFunc(r.baseBwrapArgs(false, memoryMB()/2), func(a string) bool { return a == "--new-session" })...)
 		for _, p := range bound {
 			args = append(args, "--ro-bind-try", p, p)
 		}
@@ -77,28 +79,43 @@ func (r *Runner) Interactive(i Interactive) (*exec.Cmd, error) {
 			bind = "--bind"
 		}
 		args = append(args, bind, i.Dir, i.Dir)
-		for _, p := range i.Protect {
-			args = append(args, "--ro-bind-try", p, p)
+		if i.Writable {
+			args = append(args, protectArgs([]string{i.Dir}, i.Protect)...)
 		}
 		for _, p := range i.Hide {
 			if strings.HasPrefix(p, i.Dir+string(filepath.Separator)) {
 				args = append(args, "--tmpfs", p)
 			}
 		}
-		args = append(args, "--bind", i.Home, i.Home, "--chdir", i.Dir, "--")
-		argv = append(args, argv...)
+		args = append(append(args, "--bind", i.Home, i.Home, "--chdir", i.Dir), setenv(env)...)
+		pol.Argv = append(append(args, "--"), pol.Argv...)
+	case landlock:
+		pol.Tmp = tmp
+		pol.ABI, pol.Filter = r.abi, r.landlockRules(false, false)
+		hide := append(r.hidden(append(bound, i.Dir)), i.Hide...)
+		pol.Grants = systemGrants(hide)
+		for _, p := range bound {
+			pol.Grants = append(pol.Grants, readable(p, hide)...)
+		}
+		if i.Writable {
+			err = pol.allowChanges([]string{i.Dir}, i.Protect, hide)
+		} else {
+			pol.Grants = append(pol.Grants, readable(i.Dir, hide)...)
+		}
+		if err == nil {
+			err = pol.allowChanges([]string{i.Home}, nil, nil)
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir = i.Dir
-	path := "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-	if len(i.PathDirs) > 0 {
-		path = strings.Join(i.PathDirs, ":") + ":" + path
+	cmd, status, err := launch(pol)
+	if err != nil {
+		return nil, err
 	}
-	tmp := "/tmp"
-	if how == "none" {
-		tmp = i.Home
+	if status != nil {
+		status.Close() // the monitor's exit code says enough
 	}
-	cmd.Env = append([]string{"PATH=" + path, "HOME=" + i.Home, "TMPDIR=" + tmp, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"}, i.Env...)
 	cmd.WaitDelay = 3 * time.Second
 	return cmd, nil
 }
@@ -107,19 +124,22 @@ func (r *Runner) Interactive(i Interactive) (*exec.Cmd, error) {
 // returned channel delivers the exit code once.
 func StartInteractive(cmd *exec.Cmd) (<-chan int, error) {
 	if cmd.SysProcAttr == nil {
-		cmd.SysProcAttr = procAttr()
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	}
-	started := make(chan error, 1)
+	lifeline(cmd.SysProcAttr)
+	result := make(chan error, 1)
 	done := make(chan int, 1)
 	go func() {
 		// Pdeathsig follows the starting thread, so keep it for the whole run.
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		if err := cmd.Start(); err != nil {
-			started <- err
+		err := cmd.Start()
+		started(cmd)
+		if err != nil {
+			result <- err
 			return
 		}
-		started <- nil
+		result <- nil
 		_ = cmd.Wait()
 		code := cmd.ProcessState.ExitCode()
 		if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
@@ -127,14 +147,12 @@ func StartInteractive(cmd *exec.Cmd) (<-chan int, error) {
 		}
 		done <- code
 	}()
-	if err := <-started; err != nil {
+	if err := <-result; err != nil {
 		return nil, err
 	}
 	return done, nil
 }
 
 // KillTree ends a process started by StartInteractive with everything below
-// it. Stopping bubblewrap also ends its whole process namespace.
-func KillTree(pid int) {
-	_ = signalTree(pid, syscall.SIGKILL)
-}
+// it.
+func KillTree(pid int) { endTree(pid) }

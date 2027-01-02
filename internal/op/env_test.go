@@ -2,7 +2,9 @@ package op
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/apv022/crimson/internal/sandbox"
@@ -52,5 +54,18 @@ func TestScriptsHaveAMemoryLimit(t *testing.T) {
 	}
 	if e.Limits.MemoryMB != 0 {
 		t.Error("the limit must not leak into the next program")
+	}
+}
+
+// A run that is stopped for its memory says so.
+func TestMemoryLimitIsNamed(t *testing.T) {
+	e := &Env{Work: t.TempDir(), Tools: tools.NewRegistry(), Sandbox: sandbox.New(sandbox.ModeAuto), Limits: sandbox.Limits{MaxMemoryMB: 300}}
+	bin, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip(err)
+	}
+	_, err = e.Exec(t.Context(), &tools.Tool{Name: "Python", Path: bin}, sandbox.Cmd{Args: []string{"-c", "import time\nb = bytearray(600 << 20)\ntime.sleep(20)"}})
+	if err == nil || !strings.Contains(err.Error(), "of memory in") || !strings.Contains(err.Error(), "over the limit of 0.3 GB") {
+		t.Fatal(err)
 	}
 }

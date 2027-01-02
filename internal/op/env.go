@@ -218,6 +218,8 @@ type ExitError struct {
 func (e *ExitError) Error() string {
 	why := "exited with code " + strconv.Itoa(e.Result.ExitCode)
 	switch {
+	case e.Result.Limit != "":
+		why = "was stopped because " + e.Result.Limit
 	case e.Result.TimedOut:
 		why = "ran past its time limit and was stopped"
 	case e.Result.Signal != "":
@@ -298,7 +300,7 @@ func (e *Env) Exec(ctx context.Context, t *tools.Tool, c sandbox.Cmd) (*sandbox.
 	if ctx.Err() != nil {
 		return res, context.Cause(ctx)
 	}
-	if res.ExitCode != 0 || res.TimedOut {
+	if res.ExitCode != 0 || res.TimedOut || res.Limit != "" {
 		return res, &ExitError{Tool: t.Name, Result: res, Tail: strings.Join(lastLines(tail, 12), "\n")}
 	}
 	return res, nil

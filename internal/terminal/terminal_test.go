@@ -101,9 +101,14 @@ func TestShellIsIsolated(t *testing.T) {
 	}
 	run("tty -s && echo it is a t'ty'", "it is a tty")
 	run("echo env[$CRIMSON_TEST_SECRET]", `env\[\]`)
-	run("cat "+s.Core.Workspace.Dir+"/workspace.json && echo leak'ed'", `No such file`)
+	run("cat "+s.Core.Workspace.Dir+"/workspace.json && echo leak'ed'", `No such file|Permission denied`)
 	run("echo x >> .git/config || echo git'safe'", `gitsafe`)
-	run("ls /sys/class/net 2>/dev/null; cat /proc/net/dev | tail -n +3 | cut -d: -f1 | tr -d ' ' | paste -sd, | sed 's/^/net=/'", `net=lo\r`)
+	how, _ := s.Core.Sandbox.Isolated()
+	if how == "landlock" { // no network namespace: the names of the interfaces stay visible
+		run("echo > /dev/tcp/127.0.0.1/9", `Operation not permitted`)
+	} else {
+		run("ls /sys/class/net 2>/dev/null; cat /proc/net/dev | tail -n +3 | cut -d: -f1 | tr -d ' ' | paste -sd, | sed 's/^/net=/'", `net=lo\r`)
+	}
 	run("cd && pwd", regexp.QuoteMeta(filepath.Join("homes", s.Project.ID)))
 	if strings.Contains(x.text.String(), "do-not-leak") || strings.Contains(x.text.String(), "leaked") {
 		t.Fatal(x.text.String())
@@ -227,11 +232,9 @@ func TestWhoMayOpen(t *testing.T) {
 }
 
 func TestNeedsIsolation(t *testing.T) {
+	t.Setenv("PATH", t.TempDir()) // no bwrap to be found
+	t.Setenv("CRIMSON_TEST_ISOLATION", "bubblewrap")
 	r := sandbox.New("")
-	if _, err := r.Isolated(); err == nil {
-		t.Setenv("PATH", t.TempDir()) // no bwrap to be found
-		r = sandbox.New("")
-	}
 	if _, err := r.Interactive(sandbox.Interactive{Path: "/bin/sh", Dir: "/", Home: "/"}); err == nil {
 		t.Fatal("ran without isolation")
 	}

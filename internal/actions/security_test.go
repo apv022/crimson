@@ -247,3 +247,26 @@ func TestApprovalShowsTheScriptFirst(t *testing.T) {
 		t.Fatalf("first shown: %s, cut %v, %d bytes", p.Path, p.Truncated, len(p.Text))
 	}
 }
+
+// Where nothing isolates programs, agents start none; the owner can.
+func TestAgentsNeedIsolation(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip(err)
+	}
+	bin := t.TempDir()
+	if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)                            // no bubblewrap here
+	t.Setenv("CRIMSON_TEST_ISOLATION", "bubblewrap") // and no Landlock
+	c := newCore(t)
+	id := do(t, c, person, "project_create", map[string]any{"name": "P"})["id"].(string)
+	do(t, c, person, "git_init", map[string]any{"project": id})
+	if _, err := tryDo(c, agent, "git_status", map[string]any{"project": id}); err == nil || !strings.Contains(err.Error(), "no isolation works on this computer, so agents cannot run programs here") {
+		t.Errorf("an agent ran Git without isolation: %v", err)
+	}
+	if w := c.Sandbox.Warning(); !strings.Contains(w, "bubblewrap (bwrap) is not installed") {
+		t.Errorf("warning %q", w)
+	}
+}

@@ -44,6 +44,7 @@ Usage:
   crimson capabilities [OPERATION]  what can run here, and its parameters
   crimson setup [--packs DIR]       unpack the solver packs (crimson setup --list)
   crimson doctor                    solver tools found and how to get the rest
+  crimson doctor --isolation        try to break out of the isolation, and print what happened
   crimson actions [ACTION]          the typed commands behind all of this
   crimson do ACTION [--name value]  call any action (JSON result)
 

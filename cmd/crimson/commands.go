@@ -297,6 +297,7 @@ func cmdShort(ctx context.Context, name string, words []string) error {
 	proj := fl.String("p", "", "project name, id or folder")
 	fl.StringVar(proj, "project", "", "project name, id or folder")
 	asJSON := fl.Bool("json", false, "print JSON")
+	isolation := fl.Bool("isolation", false, "doctor: test the isolation from the inside")
 	noWait := fl.Bool("no-wait", false, "do not follow the run (needs a running server)")
 	followLog := fl.Bool("f", false, "follow")
 	example := fl.String("example", "", "start from an example")
@@ -586,6 +587,9 @@ func cmdShort(ctx context.Context, name string, words []string) error {
 		}
 		table(rows)
 	case "doctor":
+		if *isolation {
+			return checkIsolation(call, *asJSON)
+		}
 		var out struct {
 			Tools []struct {
 				ID      string            `json:"id"`

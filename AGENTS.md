@@ -31,7 +31,7 @@ and an MCP bridge. Read HANDOFF.md for where the work stands.
 | internal/op | Operations (solver adapters): schema, results, execution |
 | internal/adapters/DOMAIN | The adapters, with their tests |
 | internal/jobs | Durable runs, provenance, sweeps, chained stages, telemetry, cancel, recovery |
-| internal/sandbox | bubblewrap and prlimit process isolation |
+| internal/sandbox | Process isolation: bubblewrap, or Landlock and seccomp started by Crimson itself; limits; the self-test |
 | internal/packs | Solver packs: unpack, check, find (docs/PACKS.md) |
 | packaging | The recipe, lock and builder of the packs, and the installer |
 | internal/tools, proc, safepath | Solver discovery, process checks, safe paths |

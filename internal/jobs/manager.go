@@ -516,6 +516,12 @@ func (m *Manager) execute(ctx context.Context, l *live, o op.Operation, req Requ
 			}
 		},
 	}
+	if w := m.Sandbox.Warning(); w != "" {
+		fmt.Fprintln(logw, "warning: "+w)
+	}
+	if !l.rec.Actor.IsPerson() {
+		ctx = sandbox.ForAgent(ctx)
+	}
 	runCtx, cancel := context.WithTimeoutCause(ctx, timeout, errTimeout)
 	defer cancel()
 	result, err := runSafely(runCtx, o, env)

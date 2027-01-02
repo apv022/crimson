@@ -169,6 +169,9 @@ func (m *Manager) Exec(ctx context.Context, p *project.Project, lang, code strin
 	if err := l.Available(m.Tools); err != nil {
 		return nil, err
 	}
+	if err := m.Sandbox.Allow(ctx); err != nil { // also for a session that is already open
+		return nil, err
+	}
 	m.mu.Lock()
 	k := key(p, lang)
 	s := m.slots[k]

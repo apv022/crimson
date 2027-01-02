@@ -142,6 +142,18 @@ func init() {
 				"os": runtime.GOOS, "arch": runtime.GOARCH, "cpus": runtime.NumCPU(), "version": c.Core.Version}, nil
 		}})
 
+	register(&Action{Name: "check_isolation", Quiet: true,
+		Summary: "Test the isolation of solvers from the inside: a program tries to read and change files outside, use the network and reach other processes. Takes a few seconds.",
+		Returns: "{isolation, tests: a list of {isolation, used, ok, problem, checks: a list of {name, ok, detail}}}",
+		Params:  schema.Obj(),
+		Run: func(c *Call) (any, error) {
+			how, err := c.Core.Sandbox.Describe()
+			if err != nil {
+				how = "unavailable: " + err.Error()
+			}
+			return map[string]any{"isolation": how, "tests": c.Core.Sandbox.SelfTest(c.Ctx)}, nil
+		}})
+
 	register(&Action{Name: "settings", PersonOnly: true, Summary: "Settings of this Crimson.", Quiet: true,
 		Run: func(c *Call) (any, error) { return c.Core.Workspace.Settings(), nil }})
 

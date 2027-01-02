@@ -54,7 +54,7 @@ Common behaviour:
 
 ## Terminal
 
-A login-free `bash` in the project folder, in a bubblewrap sandbox: the project
+A login-free `bash` in the project folder, in the sandbox: the project
 is writable, system programs are read-only, HOME is private to the project and
 kept in Crimson's state folder, there is no network, and nothing is inherited
 from Crimson's environment. `.git/config` and `.git/hooks` are read-only,

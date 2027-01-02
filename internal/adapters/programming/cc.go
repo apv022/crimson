@@ -216,7 +216,7 @@ var metricName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 func runProgram(ctx context.Context, env *op.Env, r *op.Result, bin string, args []string) error {
 	env.Report(0.9, "running")
 	var text strings.Builder
-	exit, err := run(ctx, env, &tools.Tool{Name: filepath.Base(bin), Path: bin}, sandbox.Cmd{Args: args}, func(l string) {
+	exit, err := run(ctx, env, &tools.Tool{Name: filepath.Base(bin), Path: bin}, sandbox.Cmd{Args: args, Trace: env.Bool("sanitize")}, func(l string) {
 		if rest, ok := strings.CutPrefix(l, "@@metric "); ok {
 			if f := strings.Fields(rest); len(f) >= 2 && metricName.MatchString(f[0]) && len(r.Metrics) < 100 {
 				if v, err := strconv.ParseFloat(f[1], 64); err == nil {

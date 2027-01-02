@@ -79,7 +79,6 @@ licences.
 | Program | Tested version | Licence | Used for |
 | --- | --- | --- | --- |
 | bubblewrap | 0.9.0 | LGPL-2.0-or-later | Isolation |
-| util-linux (`prlimit`) | 2.39.3 | GPL-2.0-or-later and others | Resource limits |
 | Git | 2.43.0 | GPL-2.0 | Version control |
 | Python | 3.12.3 | PSF-2.0 | Numerics, scripts |
 | NumPy | 1.26.4 | BSD-3-Clause | Numerics |
@@ -114,8 +113,8 @@ licences.
 | pytest, python-lsp-server | 9.1.1, 1.10.0 | MIT | Python tests and editor |
 
 `crimson do tools` prints the programs found on a computer with their versions
-and the licence recorded for each. It does not list Python packages, bubblewrap,
-prlimit or gnuplot.
+and the licence recorded for each. It does not list Python packages, bubblewrap
+or gnuplot.
 
 One case is not only a separate program: for `avr.simulate`, Crimson compiles
 its own `board.c` on the user's computer against the installed simavr library.

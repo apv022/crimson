@@ -50,6 +50,9 @@ func New(w *workspace.Workspace, version string) *Core {
 	hub := events.NewHub()
 	reg := tools.NewRegistry()
 	sb := sandbox.New(settings.Sandbox)
+	if state, err := project.Canonical(w.Dir); err == nil {
+		sb.Hide = []string{state}
+	}
 	m := jobs.NewManager(hub, reg, sb, settings.Concurrency)
 	m.Build = version
 	c := &Core{Workspace: w, Jobs: m, Kernels: kernel.NewManager(reg, sb), Hub: hub, Tools: reg, Sandbox: sb, Version: version}
@@ -238,6 +241,9 @@ func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw 
 		if pending, err := c.gate(call, m); err != nil || pending != nil {
 			return pending, err
 		}
+	}
+	if !actor.IsPerson() {
+		call.Ctx = sandbox.ForAgent(ctx)
 	}
 	out, err := a.Run(call)
 	if !a.Quiet && (a.Effect != Read || !actor.IsPerson()) {
