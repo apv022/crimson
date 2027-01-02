@@ -107,9 +107,9 @@ func (d *drawing) body(b *model.Body, parent string, at model.Pose, q map[string
 }
 
 func (d *drawing) geoms(list []*model.Geom, at model.Pose) []op.SceneGeom {
-	visual := false
+	seen := false
 	for _, g := range list {
-		visual = visual || g.Role == "visual"
+		seen = seen || g.Role != "collision"
 	}
 	var out []op.SceneGeom
 	for _, g := range list {
@@ -123,11 +123,8 @@ func (d *drawing) geoms(list []*model.Geom, at model.Pose) []op.SceneGeom {
 		if len(s.RGBA) == 0 {
 			s.RGBA = jsonx.Floats{0.7, 0.7, 0.72, 1}
 		}
-		if s.Role != "visual" { // as the recorded scene says it
-			s.Role = "collision"
-			if !visual {
-				s.Role = "both"
-			}
+		if !seen { // as the recorded scene says it: what collides is all there is to see
+			s.Role = "both"
 		}
 		if g.Type == "mesh" {
 			s.Size, s.Mesh = nil, &op.Mesh{Unit: "m"}

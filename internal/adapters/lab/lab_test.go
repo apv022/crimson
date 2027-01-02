@@ -225,6 +225,26 @@ func TestCheckShowsTheStartOfTheSimulation(t *testing.T) {
 	}
 }
 
+// What collides is also seen, unless the file puts it in one of MuJoCo's hidden
+// groups; a body that has only such shapes shows them. Check and run agree.
+func TestShapesThatCollideAreSeen(t *testing.T) {
+	b := optest.New(t).File("models/m.xml", `<mujoco><worldbody><body name="a" pos="0 0 1"><freejoint/><inertial pos="0 0 0" mass="1" diaginertia="0.01 0.01 0.01"/>
+ <geom type="box" size="0.1 0.1 0.1"/><geom type="sphere" size="0.1" contype="0" conaffinity="0"/><geom type="box" size="0.2 0.2 0.2" group="3"/></body>
+ <body name="b" pos="2 0 1"><freejoint/><inertial pos="0 0 0" mass="1" diaginertia="0.01 0.01 0.01"/><geom type="sphere" size="0.1" group="3"/></body></worldbody></mujoco>`).
+		File("experiments/e.json", `{"format":"crimson-experiment/1","model":{"file":"models/m.xml"},"world":{"gravity":[0,0,-9.80665]},"control":{"type":"none"},"simulation":{"duration":"10 ms"}}`)
+	for _, op_ := range []string{"experiment.check", "robot.simulate"} {
+		got := ""
+		for _, body := range b.View(b.Run(op_, obj{"experiment": "experiments/e.json"}), op.ViewScene, "").Scene.Bodies {
+			for _, g := range body.Geoms {
+				got += g.Role + " "
+			}
+		}
+		if got != "both visual collision both " {
+			t.Errorf("%s: %s", op_, got)
+		}
+	}
+}
+
 // From a CAD part to a link's inertial: the STL that cad.part writes, in mm,
 // gives the same mass, centre and inertia through a URDF mesh with a scale.
 func TestCADPartToInertial(t *testing.T) {

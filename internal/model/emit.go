@@ -136,7 +136,7 @@ func (c *compiler) emit() (string, error) {
 			x.set("conaffinity", affinity)
 			x.set("condim", "3")
 			x.set("group", groupCollision)
-			if !bothRoles["visual"] {
+			if g.Role == "both" || !bothRoles["visual"] {
 				x.set("group", groupBoth)
 			}
 			c.emitFriction(x, b.Name, g)
