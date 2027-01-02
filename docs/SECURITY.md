@@ -94,25 +94,61 @@ changed (`crimson do git_diff`) before you run code it touched.
 
 ## The sandbox
 
-Solvers, scripts, kernels, Git, the terminal and language servers run under
-[bubblewrap](https://github.com/containers/bubblewrap) where it works. A
-filter on words in input files is not used as a boundary anywhere.
+Solvers, scripts, kernels, Git, the terminal and language servers run isolated.
+There are two ways, and Crimson uses the first that works on the computer:
 
-A job's process (checked from inside a script):
+1. **[bubblewrap](https://github.com/containers/bubblewrap)**, which gives a
+   program its own view of files, processes and network. Crimson tries the one
+   it brings along, then the installed one.
+2. **Landlock with a system call filter.** This needs no other program, no user
+   namespaces and no privileges: Crimson's own binary starts the solver, gives
+   up its rights first, and stays beside it as a monitor. It needs Linux 5.13
+   or newer on x86-64, with Landlock switched on, as Ubuntu, Debian, Fedora and
+   Arch do.
+
+Both are tried out when Crimson starts, not assumed. A filter on words in input
+files is not used as a boundary anywhere.
+
+A job's process, under both:
 
 - reads `/usr`, the system library folders, `/etc`, `/opt`, and the install
   folder of the tool if it is somewhere else. Private files under `/etc`, such
-  as `/etc/shadow` and private keys, are covered even when Crimson runs as root,
-  and a tool in a private home folder brings in only its own files;
-- writes only to the run's working folder and a private `/tmp`;
-- does not see `/home`, `/root`, `/run`, the rest of the project, or Crimson's
-  state folder;
+  as `/etc/shadow` and private keys, are kept from it even when Crimson runs as
+  root, and a tool in a private home folder brings in only its own files;
+- writes only to the run's working folder and temporary files of its own;
+- cannot read or change anything in `/home`, `/root`, `/run`, the rest of the
+  project, or Crimson's state folder;
 - has no network, not even to 127.0.0.1;
-- gets a small fixed environment, a private HOME, and its own process, IPC and
-  host-name namespaces; no new privileges;
-- is limited in wall time, CPU time and file size (4 GB each). Python adapters
-  are limited to three quarters of the computer's memory, FreeCAD to 12 GB of
-  address space and Gmsh to 16 GB. Other tools have no memory limit.
+- cannot signal, inspect or change a process that is not its own;
+- cannot use system calls that solvers do not need and attacks on the kernel
+  do: mount, new namespaces, `ptrace`, `bpf`, `io_uring`, `userfaultfd`, the
+  kernel's key store, loading kernels or modules, and others. Only C programs
+  built with sanitizers may `ptrace`, among their own processes;
+- gets a small fixed environment, a private HOME, no capabilities and no way to
+  gain privileges, even when Crimson runs as root;
+- is limited as described below.
+
+`crimson doctor --isolation` (the `check_isolation` action) tries all of this
+from the inside, for both ways, and prints what happened. Run it once on your
+computer.
+
+### What differs under Landlock
+
+| | bubblewrap | Landlock |
+| --- | --- | --- |
+| Files outside | Do not exist | Exist but cannot be opened or listed. A program that knows a path can see that it exists, its size and its times |
+| Other processes | Invisible | Cannot be touched, but their names and command lines can be read, as by any user of the computer |
+| Network | A network of its own with only 127.0.0.1 in it | No network sockets at all, so programs that talk to themselves over 127.0.0.1 fail. The names of network interfaces can be read |
+| `/tmp` | Private, in memory | Not writable. `TMPDIR` points into the run folder, and the C library's `tmpfile` is redirected there; a program that insists on `/tmp/name` fails with "Permission denied" |
+| Python's worker processes | Work | Work, through a private stand-in for `/dev/shm` |
+| File owners and extended attributes | As usual | Cannot be changed |
+| A program that leaves things running | Ends with its namespace | The monitor ends them |
+
+Landlock itself does not cover file modes and times, parts of a folder that
+must stay read-only, unix sockets, or, before Linux 6.12, signals. The filter
+sends those calls to the monitor, which checks them and makes the allowed
+changes itself. That is more code of Crimson's own at the boundary than with
+bubblewrap, which is why bubblewrap is preferred.
 
 Some parts get more:
 
@@ -127,35 +163,70 @@ Some parts get more:
 `serial.monitor` opens the serial port in Crimson itself, without a separate
 process.
 
-### When bubblewrap is missing
+### Limits
+
+Every job is limited in wall time, CPU time and file size (4 GB each), in
+memory (three quarters of the computer's, or of the container's around Crimson)
+and to 512 processes at once. Memory and processes are counted over everything
+the job started, five times a second; a job over the limit is stopped, and the
+run says which limit and by how much. A program can pass the memory limit for a
+moment before it is noticed, and if the computer runs out meanwhile, the kernel
+ends the solver first. As a second line, ordinary users get a limit on new
+processes from the kernel too. Python adapters, FreeCAD and Gmsh also have
+limits on address space, which fail a single huge request at once.
+
+Cancel, pause and resume reach every process of a job, also those that changed
+their session, process group or parent. Nothing of a job outlives it, or
+Crimson.
+
+The terminal, kernels and language servers belong to long sessions: the
+terminal and language servers have a limit on file size only, kernels the same
+limits as jobs.
+
+### When neither works
 
 The `sandbox` setting decides:
 
 | Setting | Behaviour |
 | --- | --- |
-| `auto` (default) | Uses bubblewrap if it works. **Otherwise jobs run with process limits only: they can read your files and use the network.** The terminal and language servers refuse to start |
-| `required` | Refuses to run a job without bubblewrap |
-| `off` | Process limits only, everywhere |
+| `auto` (default) | bubblewrap, else Landlock. If neither works, agents cannot run anything; **the owner can, with process limits only, and each log starts with a warning: such a program can read your files and use the network.** The terminal and language servers refuse to start |
+| `required` | Runs only under bubblewrap or Landlock, for everyone |
+| `off` | Process limits only, everywhere, also for agents |
 
-`crimson doctor` prints the isolation in use on its second line, and each
-`run.json` records it. To insist on it:
+`crimson doctor` prints the isolation in use on its second line, and why it is
+not bubblewrap if it is not. Each `run.json` records the same. To insist on
+isolation:
 
 ```sh
 crimson do save_settings --sandbox required    # then restart the server
 ```
 
-Ubuntu 23.10 and newer can restrict unprivileged user namespaces through
-AppArmor, which can stop bubblewrap for ordinary users. The test machine did not
-have that restriction, so check the line on yours.
+Ubuntu 23.10 and newer allow user namespaces only to programs that have an
+AppArmor profile, so a bubblewrap in your home folder does not work there and
+Crimson uses Landlock. To use bubblewrap all the same, an administrator can
+give that one file a profile, with the path that `crimson doctor` shows:
+
+```
+# /etc/apparmor.d/crimson-bwrap, then: sudo apparmor_parser -r /etc/apparmor.d/crimson-bwrap
+abi <abi/4.0>,
+include <tunables/global>
+profile crimson-bwrap /path/to/bwrap flags=(unconfined) {
+  userns,
+}
+```
+
+This was not tried: the test machine has no AppArmor. What was checked there:
+both ways, from the inside; Landlock as an ordinary user without user
+namespaces; and Landlock reduced to what the older versions in Linux 5.13 and
+6.8 offer.
 
 ### What the sandbox does not do
 
-- There is no seccomp filter and no limit on the number of processes. A bug in
-  the Linux kernel could let a program out.
-- Code can use all CPU cores and, without a memory limit, all memory.
+- A bug in the Linux kernel could still let a program out. The filter makes the
+  part of the kernel that a program can reach smaller.
+- Code can use all CPU cores. Two jobs together can use more memory than one may.
 - World-readable files in `/etc`, `/usr` and `/opt` are visible.
-- If Crimson runs as root, sandboxed programs keep root's capabilities. Run it as
-  an ordinary user.
+- Nothing limits how much a job writes in total, only each file.
 - Looking for a tool runs its version command outside the sandbox, with your
   environment.
 
@@ -176,7 +247,8 @@ show or pin the files.
 
 - **Code approved for a kernel can read project files that changed since.** Only
   the cell's own text is fixed by the approval.
-- **Without bubblewrap there is no file or network isolation** (see above).
+- **Where neither bubblewrap nor Landlock works, what the owner runs is not
+  isolated** (see above).
 - **A project with no Git repository** does not stop kernel or terminal code
   creating one with hooks, which your own `git` would later run there.
 - **Run records are not signed.** A project from someone else can contain forged
@@ -185,7 +257,8 @@ show or pin the files.
   `.git/config`. Keep secrets out of project folders.
 - **Sol mode trusts the identity headers on its socket.** That holds for Sol's
   Unix socket. Do not expose it on a TCP port.
-- Nothing limits process counts or total disk use.
+- Nothing limits total disk use, or the memory and processes of the terminal and
+  language servers.
 
 ## Files and the web interface
 

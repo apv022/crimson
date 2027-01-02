@@ -105,7 +105,7 @@ ended session answers `not_found`.
 Terminal: at most 8 at once, the last 256 KiB of output are kept, input is at
 most 256 KiB per request, and a terminal nobody watches or types into is
 closed after 30 minutes. From another device, or through Sol, it is `forbidden`
-until the owner sets `remoteTerminal`. Without bubblewrap it is `unavailable`,
+until the owner sets `remoteTerminal`. Where no isolation works it is `unavailable`,
 unless isolation is switched off.
 
 Language servers: `root` is the project's file URI, and every file the editor

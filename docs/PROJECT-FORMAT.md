@@ -138,9 +138,9 @@ operations also leave helper files in `work/.crimson`.
 | `retryOf`, `rerunOf` | The run that this one repeats |
 | `owner` | The process that runs the job; only while it is active |
 
-`usage` has the wall time, CPU time, peak memory and number of processes. With
-bubblewrap, CPU time and peak memory cover only the outer process and are far
-too low at present; the wall time is right.
+`usage` has the wall time, CPU time, peak memory and number of processes. Peak
+memory is the larger of the biggest single process and the most that all
+processes were seen to use at once.
 
 `crimson do export --run ID --format zip` packs a run into `reports/` (up to
 200 MB); `--format csv` writes its plots and tables.

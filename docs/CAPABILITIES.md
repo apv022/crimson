@@ -282,8 +282,8 @@ These are not operations: they keep no run record.
 | Tool | What it does | Who may use it | Needs |
 | --- | --- | --- | --- |
 | Notebook kernels | Python, Octave and Julia sessions whose variables stay between cells | The owner; agents with approval (risk: code) | The language |
-| Terminal | A shell in the project folder | The owner only | bubblewrap |
-| Language servers | C, C++, Go, Python and Rust in the editor | The owner only | bubblewrap; clangd, gopls, pylsp or rust-analyzer |
+| Terminal | A shell in the project folder | The owner only | Working isolation |
+| Language servers | C, C++, Go, Python and Rust in the editor | The owner only | Working isolation; clangd, gopls, pylsp or rust-analyzer |
 | Git | Status, diff, log, init and commit | The owner and agents | Git |
 
 Not supported: Jupyter kernels and notebook files, and pushing to or pulling

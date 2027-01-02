@@ -190,7 +190,7 @@ func (r *Runner) findBwrap() error {
 			r.bwrap = p
 			return nil
 		}
-		tried = append(tried, p+": "+err.Error())
+		tried = append(tried, p+": "+strings.TrimPrefix(err.Error(), "bwrap: "))
 	}
 	if len(tried) == 0 {
 		return errors.New("bubblewrap (bwrap) is not installed")
@@ -199,7 +199,7 @@ func (r *Runner) findBwrap() error {
 	if b, err := os.ReadFile("/proc/sys/kernel/apparmor_restrict_unprivileged_userns"); err == nil && strings.TrimSpace(string(b)) == "1" {
 		why = "this system's AppArmor settings allow user namespaces only to programs with a profile; "
 	}
-	return fmt.Errorf("bubblewrap does not work here (%s%s)", why, strings.Join(tried, "; "))
+	return fmt.Errorf("bubblewrap does not work here: %s%s", why, strings.Join(tried, "; "))
 }
 
 func (r *Runner) findLandlock() error {
@@ -216,7 +216,7 @@ func (r *Runner) findLandlock() error {
 	r.abi = abi
 	p := &policy{Backend: landlock, Argv: []string{"/bin/true"}, Dir: "/", ABI: abi, Filter: r.landlockRules(false, false), Grants: systemGrants(r.hidden(nil))}
 	if err := trial(p); err != nil {
-		return fmt.Errorf("Landlock does not work here (%w)", err)
+		return fmt.Errorf("Landlock does not work here: %w", err)
 	}
 	return nil
 }

@@ -19,7 +19,7 @@ the Sol app, the command line and agents all use that same core.
    (folders)  checks      |          |
                      operations      |
                           |          |
-                  sandbox (bubblewrap, prlimit)
+                  sandbox (bubblewrap or Landlock)
                           |
         ngspice, Gmsh, CalculiX, OpenFOAM, FreeCAD, Python ...
 ```
@@ -101,21 +101,36 @@ metrics, checks, artifacts with hashes, and the error if there was one.
   match their recorded hashes.
 - A sweep or an optimisation is a parent run whose points are ordinary child
   runs, each with its own inputs, log and record.
-- Cancel sends SIGTERM to the process tree and SIGKILL two seconds later. Pause
-  and resume use SIGSTOP and SIGCONT.
+- Cancel sends SIGTERM to every process of the run and SIGKILL two seconds
+  later. Pause and resume use SIGSTOP and SIGCONT.
 - Stopping the server marks its active runs `interrupted`. After a crash, runs
   whose owner process no longer exists are marked `interrupted` when a server
   starts or the project is opened. Nothing is resumed by itself.
 
-Solvers die with Crimson: bubblewrap and the parent-death signal end them even
-if Crimson is killed.
+Solvers die with Crimson, even if Crimson is killed: the monitor beside each
+one gets a signal then, and ends everything the solver started.
 
 ## Sandbox
 
-Solvers run under bubblewrap, and under `prlimit` for resource limits. They see
-system programs read-only and can write only in the run's working folder. They
-have no network. [SECURITY.md](SECURITY.md) describes this exactly, including
-what happens when bubblewrap is missing.
+Solvers run under bubblewrap, or under Landlock and a system call filter where
+bubblewrap does not work. They see system programs read-only and can write only
+in the run's working folder. They have no network.
+[SECURITY.md](SECURITY.md) describes this exactly, including what happens when
+neither works.
+
+No helper program is needed for this. `internal/sandbox` starts Crimson's own
+binary twice before each program (see `launch_linux.go`). The first is the
+monitor: it adopts processes that lose their parent, ends what is left when the
+program ends, reports the exit, CPU time and peak memory, and under Landlock
+answers the system calls that need a look at their arguments
+(`supervise_linux_amd64.go`). The second sets the limits, gives up its rights
+and turns into the solver or into bubblewrap. Both start in an `init` function,
+so test binaries have them too. The monitor uses about 7 MB, and starting a
+program this way takes some 20 to 40 ms.
+
+To test the second way on a computer where bubblewrap works, set
+`CRIMSON_TEST_ISOLATION=landlock`, and `CRIMSON_TEST_LANDLOCK_ABI=4` to have
+only what Linux 6.8 offers. Neither can switch isolation off.
 
 ## Approvals
 
