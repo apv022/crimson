@@ -28,8 +28,8 @@ length error, `rotation-3d` angular momentum drift. Look at these first.
 Contact, collisions, friction, motors in joints, springs in `linkage`,
 rigid 3-D mechanisms, position in `rotation-3d`, heat conduction in 3-D or in
 shapes other than a slab and a rectangle, properties that depend on
-temperature, radiation, phase change, contact resistance. MuJoCo was considered
-for contact and 3-D mechanisms and is not integrated.
+temperature, radiation, phase change, contact resistance. Contact, motors and 3-D
+mechanisms are in [robotics](robotics.md).
 
 ## Checked against
 

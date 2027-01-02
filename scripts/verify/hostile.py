@@ -7,8 +7,8 @@ message; "bounded" means that it may run,
 but ends, or is cancelled at once, within the memory limit here. "says X"
 means that the run has to name X in its warnings or assumptions. No run folder
 may hold the marker of a file outside the project. Exit status 1 if a case does
-something else. Standard library and NumPy; two minutes, and up to 12 GB of
-memory, because three cases ask for more than any computer has.
+something else. Standard library and NumPy; three minutes. A Crimson from before
+these cases were refused needs up to 12 GB of memory for them.
 """
 import json
 import os

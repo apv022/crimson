@@ -15,13 +15,12 @@ P=/opt/bench-backends/drake/bin/python3
 $P scripts/verify/byhand.py          # reference values derived again, 2 min
 $P scripts/verify/second_engine.py   # Drake and own integrators, 1 min
 $P scripts/verify/bench.py           # accuracy, speed, memory, repeatability, 1 to 2 min
-$P scripts/verify/hostile.py         # hostile files, 2 min, needs 12 GB of memory
+$P scripts/verify/hostile.py         # hostile files, 3 min
 python3 scripts/verify/bites.py --tests   # breaks the physics on purpose, 30 min or more
 ```
 
 `bites.py` works on a copy of the source. The others end with an error if
-a difference is above its bound. `hostile.py` does so today: see
-[Open problems](#open-problems).
+a difference is above its bound.
 
 ## A second engine and own integrators
 
@@ -181,22 +180,25 @@ rest are textbook formulas.
 - **Long runs are bounded.** More than 50 million steps or a day is refused. What is
   allowed can still take long: the limit is two hours. A day at 2 ms, a solver
   with 2 billion iterations and 500 depth cameras were cancelled within 0.2 s.
-- **NaN and infinity** in experiments were all refused. Nearly all in model files too.
+- **NaN and infinity** in experiments and NaN in model files were all refused.
 
-## Open problems
+## Found here and fixed
 
-1. **A model file can take most of the memory.** A 120-byte MJCF with a texture of
+1. **A model file could take most of the memory.** A 120-byte MJCF with a texture of
    50,000 x 50,000, a height field of 30,000 x 30,000 or a user sensor of a billion
-   numbers used 7.4, 10.6 and 7.9 GB before it failed. The limit is three quarters of
-   the computer's memory for each job, and several jobs can run at once.
-2. **An MJCF can switch off contacts without the run saying so.** With
-   `<flag contact="disable"/>` a box falls through the floor, and the run's
-   assumptions still describe contacts. With `gravcomp="1"` it hangs in the air, and
-   they say that gravity is 9.80665 m/s². `experiment.check` has no warning either.
-   A switched-off gravity does get a warning.
-3. **`solref="nan 1"` is accepted** and ends in a run that looks normal.
-4. **Lost energy gets no warning.** The double pendulum above loses 4.8 J with the
-   default integrator. `energy_error` says so, but only to those who look.
+   numbers used 7.4, 10.6 and 7.9 GB before it failed. The reader now refuses a model
+   that asks for more than 32 million numbers this way.
+2. **An MJCF could switch off contacts without the run saying so.** With
+   `<flag contact="disable"/>` a box fell through the floor while the run's assumptions
+   described contacts. With `gravcomp="1"` it hung in the air. Both, and the other
+   flags that remove physics, now give a warning in the check and in the run.
+3. **`solref="nan 1"` was accepted** and ended in a run that looked normal. Now refused.
+4. **Lost energy gave no warning.** A run now warns when its time steps lose or add
+   more than 2 % of the largest kinetic energy. Runs with RK4, rotors or air have no
+   balance and no such warning.
+5. **One wrong reference value**, in `wheel-spin`, above.
+
+All 91 cases of `hostile.py` passed after the fixes.
 
 ## What was not checked
 

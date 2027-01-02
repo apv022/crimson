@@ -2,9 +2,10 @@
 
 ## The current job: the simulation lab
 
-Started 1 January 2027. `master` holds everything that works; the branch
-`wip/simulation-engine` is no longer ahead of it. Nothing is released or
-deployed, and there is no CI: run the commands in AGENTS.md before pushing.
+Built on 1 January 2027 on `master`. Nothing is released or deployed, and there is
+no CI: run the commands in AGENTS.md before pushing. Evidence is in
+[docs/TEST-REPORT.md](docs/TEST-REPORT.md#the-simulation-lab) and
+[docs/verification/simulation.md](docs/verification/simulation.md).
 
 ### The brief, in the owner's order
 
@@ -46,8 +47,8 @@ Go compiler and the Python runtime, all in SI units.
 ### Decisions, and why
 
 - **MuJoCo is the core.** Fastest and smallest of what could be measured, no GPU
-  ([docs/BACKENDS.md](docs/BACKENDS.md)). Drake is the candidate for an
-  independent second check. Gazebo, Webots, Isaac Lab and ROS 2 are not the
+  ([docs/BACKENDS.md](docs/BACKENDS.md)). Drake is the
+  independent second check (`scripts/verify`). Gazebo, Webots, Isaac Lab and ROS 2 are not the
   core; the same page says why.
 - **Elliptic friction cone, `impratio` 10** (`internal/model/emit.go`). The
   default pyramidal cone gave a sliding block a 36 % wrong acceleration at 45°.
@@ -58,22 +59,42 @@ Go compiler and the Python runtime, all in SI units.
 - **Stages are one way.** Two-way coupling of motor, heat and motion happens
   inside `robot.simulate`.
 - **Work on `master`**, at the owner's word of 1 January 2027.
+- **`sol do crimson.*` is the agents' interface** (the owner, 1 January 2027): typed
+  schemas and discovery (`capabilities`, `capability`, `actions`, `file_format`). Keep
+  the CLI commands that exist; do not add one per action.
+- **The arm's controller observes, it does not difference.** Differenced encoder
+  counts kicked the drive, and the chatter lowered the mean current of a motor that
+  holds a load through a lossy gear. That was why two arm studies missed.
+- **A flag or a `gravcomp` in an MJCF is a warning, not an error.** Some models use
+  them on purpose, and the run must say so.
 
-### State on 1 January 2027, evening
+### State
 
-Done and on `master`: the experiment compiler and the URDF, SDF and MJCF readers
-(checked against MuJoCo), `model.inspect`, `experiment.check`, the MuJoCo
-runtime, studies for the robot arm (12), rover (10), quadcopter (11) and model
-import (9), the Lab page, the experiment page, the 3-D view, comparison, live
-telemetry, the `samples` action, reports with stills, the skill
-`robotics-simulation`, and the checks with two Sol nodes and with Raygent driven
-by a scripted model. All 88 example studies and `go test ./...` passed.
+| Part | Where |
+| --- | --- |
+| Readers, compiler, field table of the experiment file | `internal/model` (`format.go` must list every field; a test compares it with the compiler) |
+| `model.inspect`, `experiment.check` | `internal/adapters/lab` |
+| MuJoCo runtime, controllers | `internal/adapters/robotics`, [docs/domains/robotics.md](docs/domains/robotics.md) |
+| Typed inputs, short answers, `samples`, `file_format` | `internal/actions` |
+| Reports with a still of the scene | `internal/report` |
+| Lab page, experiment page, 3-D view, comparison, live plots | `web/js/pages`, `web/js/views`, `web/js/live.js` |
+| Studies: arm 12, rover 10, quadcopter 11, import 9 | `examples` |
+| Skill, tested as written | `skills/robotics-simulation`, `cmd/crimson/skill_test.go` |
+| Checks: pages, Sol, Raygent, second engine | `scripts/ui_check.py`, `sol_check.py`, `raygent_check.py`, `scripts/verify` |
 
 ### Next, most useful first
 
-1. Fix what `scripts/ui_check.py` still finds, and its own stale names.
-2. An independent check of the results by a second engine.
-3. `docs/domains/robotics.md`, the test report, benchmarks and SBOM pages.
+1. The owner's own devices: install on the Anchor (needs their yes), then open a
+   running job on the Pixel. Then Raygent with a real model.
+2. The 3-D view on a real graphics card and in the WebKitGTK window.
+3. Flow and circuits inside a motion. Today they join only before or after it, as
+   stages of a study.
+4. Checks for what one study alone covers: sensor noise, encoder counts, the
+   friction cone; and a study for the current limit and the force sensor.
+5. An optional GPU backend (MuJoCo Warp, [docs/BACKENDS.md](docs/BACKENDS.md)) for
+   many robots at once. Not started.
+6. Sol could carry descriptions, number-or-text types and allowed values in its
+   action schemas and errors. Crimson writes them into the descriptions until then.
 
 ### A test machine
 

@@ -11,7 +11,7 @@ Status: version 0.2.0-dev, in development, Linux only. Nothing has been released
 
 ## What it covers
 
-74 operations in twelve domains. Each one has typed parameters with units and
+76 operations in twelve domains. Each one has typed parameters with units and
 documented limits.
 
 | Domain | Solvers |
@@ -24,7 +24,7 @@ documented limits.
 | Embedded | avr-gcc, simavr, AVRDUDE, Arduino CLI |
 | Systems and co-simulation | OpenModelica, FMPy |
 | Programming | GCC, Make, CMake, Go, Cargo, pytest |
-| Robot simulation (new, unfinished) | MuJoCo |
+| Robots and mechanisms: URDF, SDF and MJCF, motors, sensors, controllers | MuJoCo |
 
 The solvers are optional and installed by you. An operation whose tool is
 missing says which one it needs. [Capabilities](docs/CAPABILITIES.md) lists
@@ -107,15 +107,23 @@ names its reference: a formula, a published benchmark or a stated design goal.
 | [`cavity`](examples/cavity) | Lid-driven cavity against published results | OpenFOAM |
 | [`serial`](examples/serial) | Sensor firmware on a simulated Arduino Uno | avr-gcc, simavr, GCC |
 | [`co-simulation`](examples/co-simulation) | A motor and its warming winding, as one model and as two | OpenModelica, FMPy |
+| [`robot-arm`](examples/robot-arm) | Holding torque, motor heat, a block picked up by friction, and a chain from netlist to stress | MuJoCo; ngspice, Gmsh and CalculiX for the chain |
+| [`mobile-robot`](examples/mobile-robot) | A rover with odometry, gyro drift, a course with lidar, and the steepest slope | MuJoCo |
+| [`quadcopter`](examples/quadcopter) | Hover, steps, wind and a flight on simulated sensors, and where control is lost | MuJoCo |
+| [`model-import`](examples/model-import) | One mechanism in three formats, and a model with missing masses | MuJoCo for some studies |
 
-All 46 studies in them ran without a failed check on the development machine
+All 88 studies in them ran without a failed check on the development machine
 (Ubuntu 24.04, 1 January 2027).
+
+![A rover in its course, with lidar rays](docs/screenshots/lab-rover-dark.png)
 
 ## Documentation
 
 - [Install](docs/INSTALL.md)
 - [Capabilities](docs/CAPABILITIES.md), and notes per domain in
   [docs/domains](docs/domains)
+- [Experiment files](docs/EXPERIMENT-FORMAT.md) and [independent checks of the
+  simulation](docs/verification/simulation.md)
 - [Security](docs/SECURITY.md): what agents can do, the sandbox, and known gaps
 - [Test report](docs/TEST-REPORT.md): what was run and what was not
 - [Measurements](docs/BENCHMARKS.md) against the earlier version

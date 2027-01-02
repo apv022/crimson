@@ -94,6 +94,7 @@ licences.
 | OpenFOAM | 1912, 2412 | GPL-3.0 | Fluid dynamics |
 | OpenModelica | 1.28.0 | OSMC-PL | Modelica |
 | FMPy | 0.3.32 | BSD-2-Clause | FMUs |
+| MuJoCo | 4.2.0 | Apache-2.0 | Robots and mechanisms; its wheel uses NumPy 2.6.0 here |
 | avr-gcc, avr-libc | 7.3.0, 2.0.0 | GPL-3.0 with the runtime exception; BSD-3-Clause | Firmware |
 | simavr | 1.6 | GPL-3.0 | Simulated board, see below |
 | AVRDUDE | 7.1 | GPL-2.0-or-later | Writing firmware |

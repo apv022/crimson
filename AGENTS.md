@@ -18,6 +18,8 @@ and an MCP bridge. Read HANDOFF.md for where the work stands.
   the real tool through the real entry point.
 - Imported files and solver output are untrusted. A `safe` operation must
   never execute code from a project file.
+- Agents use `sol do crimson.*`: give every action a typed schema; do not add a
+  CLI command per action.
 - Keep HANDOFF.md current and push it with every finished step.
 
 ## Layout
@@ -49,5 +51,8 @@ and an MCP bridge. Read HANDOFF.md for where the work stands.
 go build ./... && go vet ./... && go test ./...
 make build desktop sol-app                 # headless, window, Sol app folder
 python3 scripts/run_examples.py            # every example study, real solvers
-go run ./scripts/captable                  # regenerate docs/CAPABILITIES.md tables
+dist/crimson capabilities --json | go run ./scripts/captable docs/CAPABILITIES.md
+python3 scripts/ui_check.py OUT            # the 3-D pages against real runs, in a browser
+python3 scripts/sol_check.py --help        # two Sol nodes; raygent_check.py adds Raygent
+ls scripts/verify                          # second engine, benchmarks, hostile files
 ```

@@ -76,6 +76,32 @@ One tolerance was raised: the cavity's `ghia_v_max` at Re 1000, from 1.5 % to
 2 %, because Ghia's 1982 table is itself that far from finer solutions. The
 reasoning is in the example's README.
 
+## The simulation lab
+
+Added later on 1 January 2027, on the same kind of cloud machine, now with MuJoCo
+4.2.0, Gmsh, CalculiX and the other solvers reinstalled.
+
+| Check | Result |
+| --- | --- |
+| `go test ./...`, 39 packages, and `go vet` | pass |
+| Example studies, 14 projects, from an empty folder | 88 ran, 0 failed, 0 skipped |
+| `scripts/verify/second_engine.py`: Drake 1.60.0 and own integrators | 49 comparisons within their bounds ([details](verification/simulation.md)) |
+| `scripts/verify/byhand.py`: reference values derived again | 53 of 54 agreed; the wrong one is corrected |
+| `scripts/verify/bites.py`: physics broken on purpose | 32 of 32 changes noticed, 30 by a study |
+| `scripts/verify/hostile.py` | 91 of 91 cases refused or bounded, after four fixes |
+| `scripts/ui_check.py`: the 3-D pages in headless Chromium against real runs | 147 of 147 checks |
+| `scripts/sol_check.py`: two Sol nodes on loopback, without Tor | pass: a job started from the second node went on while that node was dead, and its samples and result were read afterwards; the live plot moved at phone width |
+| `scripts/raygent_check.py`: the real Raygent through Sol | pass, **with a scripted model**: it does not show what a real model would choose |
+| Fuzzing of six readers, a minute each | nothing found |
+
+Playback in software rendering on the shared machine: 33 ms between pictures at
+1440 x 900, 95 % below 50 ms.
+
+Not tested: a real robot or motor; a real phone, the owner's Anchor, Tor; a real
+graphics card and the WebKitGTK window for the 3-D view; Raygent with a real
+model; another processor, where the last digits may differ; lidar and depth
+pictures, and the estimator's equations, by independent means.
+
 ## Not tested
 
 - A real Linux desktop, GPU, Wayland or window manager.
