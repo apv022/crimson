@@ -18,6 +18,8 @@ The component lists, licences and sources are in [PACKS-SBOM.md](PACKS-SBOM.md).
   `pack_verify` and `pack_remove` (destructive, so an agent needs approval).
 - A server or Sol app that finds packs in `packs/` beside its program, not
   unpacked yet, unpacks them in the background and says so under Tools.
+  A Sol app installed from the complete folder (`sol app install .`) keeps the pack
+  files too, 1 GB more than `install.sh`, which gives Sol an app without packs.
 - They are in `~/.local/share/crimson/packs`; `CRIMSON_PACKS` names another
   folder. The path may have no spaces and at most about 170 characters.
 - Order of search: the variable of one tool (`CRIMSON_CCX`, ...), the packs, `PATH`,
