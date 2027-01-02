@@ -24,25 +24,24 @@ FMU is harmless.
 
 ## Run
 
+`sol do crimson.capability --operation systems.co-simulation --json` gives the input schema and the metrics.
+Commands are Sol actions. The MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON`
+take the same JSON.
+
 ```sh
-crimson new Cosim --example co-simulation
-crimson run one-model -p Cosim
-crimson do run --project Cosim --operation systems.motor-thermal \
-  --params '{"load":"0.1 N*m","duration":"3000 s"}' --wait 50
-crimson do run --project Cosim --operation systems.export-fmu \
-  --params '{"file":"models/oscillator.mo","model":"Oscillator"}' --wait 50
-crimson run coupled -p Cosim
-```
-
-As arguments of the `run` action (`POST api/v1/actions/run`):
-
-```json
-{"project": "Cosim", "operation": "systems.co-simulation", "params": {
+sol do crimson.project_create --json --args '{"name": "Cosim", "example": "co-simulation"}'
+sol do crimson.run --json --args '{"project": "Cosim", "study": "one-model", "wait": 50}'
+sol do crimson.run --json --args '{"project": "Cosim", "study": "coupled", "wait": 50}'
+sol do crimson.run --json --args '{"project": "Cosim", "operation": "systems.motor-thermal", "wait": 50, "params": {
+  "load": "0.1 N*m", "duration": "3000 s"}}'
+sol do crimson.run --json --args '{"project": "Cosim", "operation": "systems.export-fmu", "wait": 50, "params": {
+  "file": "models/oscillator.mo", "model": "Oscillator"}}'
+sol do crimson.run --json --args '{"project": "Cosim", "operation": "systems.co-simulation", "wait": 50, "params": {
   "components": [{"name": "motor", "file": "models/motor.mo", "model": "Motor"},
                  {"name": "winding", "file": "models/winding.mo", "model": "Winding"}],
   "connections": [{"from": "motor.loss", "to": "winding.loss"},
                   {"from": "winding.temperature", "to": "motor.temperature"}],
-  "stop": "1500 s", "step": "1 s"}}
+  "stop": "1500 s", "step": "1 s"}}'
 ```
 
 `file` may be a `.mo` (exported on the way, a few seconds each) or a `.fmu`.

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/apv022/crimson/internal/actions"
+	"github.com/apv022/crimson/internal/schema"
 	"github.com/apv022/crimson/internal/workspace"
 	"github.com/apv022/sol/sdk/go/sol"
 )
@@ -100,5 +101,94 @@ func TestActionCallers(t *testing.T) {
 	}
 	if code, body = call("read_file", `{"project":"S","path":"b.txt"}`, self); code != 404 {
 		t.Fatal("dry run wrote", code, body)
+	}
+}
+
+// Nothing that Crimson's schemas say is lost on the way to Sol: it is in Sol's
+// schema, or in the action's description, which Sol shows.
+func TestSolSchemaKeepsWhatItCan(t *testing.T) {
+	var same func(where string, in *schema.Schema, out *sol.Schema)
+	same = func(where string, in *schema.Schema, out *sol.Schema) {
+		if out == nil {
+			t.Errorf("%s: missing", where)
+			return
+		}
+		want := in.Type
+		if in.Type == schema.Quantity || in.Type == schema.Any {
+			want = ""
+		}
+		if out.Type != want {
+			t.Errorf("%s: type %q, want %q", where, out.Type, want)
+		}
+		if in.See != "" {
+			return
+		}
+		if len(out.Enum) != len(in.Enum) || len(out.Properties) != len(in.Properties) || (out.Items == nil) != (in.Items == nil) {
+			t.Errorf("%s: choices, properties or items are lost", where)
+		}
+		if !in.Opt && strings.Join(out.Required, " ") != strings.Join(in.Required, " ") {
+			t.Errorf("%s: required %v, want %v", where, out.Required, in.Required)
+		}
+		for k, p := range in.Properties {
+			same(where+"."+k, p, out.Properties[k])
+		}
+		if in.Items != nil {
+			same(where+"[]", in.Items, out.Items)
+		}
+	}
+	m := Manifest("1")
+	for _, s := range m.Actions {
+		a, ok := actions.Get(strings.TrimPrefix(s.Name, ID+"."))
+		if !ok || a.PersonOnly || a.Hidden {
+			t.Errorf("%s must not be offered", s.Name)
+			continue
+		}
+		same(a.Name, a.Params, s.Input)
+		if a.Returns == "" || !strings.Contains(s.Description, "Returns "+a.Returns) {
+			t.Errorf("%s does not say what it returns", a.Name)
+		}
+		// Raygent shows 600 characters of one action and 140 in a list.
+		if n := len([]rune(s.Description)); n > 600 {
+			t.Errorf("%s: the description has %d characters", a.Name, n)
+		}
+	}
+	for _, a := range actions.All() {
+		if _, ok := m.Action(ID + "." + a.Name); ok == (a.PersonOnly || a.Hidden) {
+			t.Errorf("%s: offered %v, owner only %v", a.Name, ok, a.PersonOnly)
+		}
+	}
+	run, _ := m.Action("crimson.run")
+	for _, want := range []string{"sweep: {param*, values, from, to, steps, log}", "goal* min|max|target", "op* <=|>=|<|>|==|within|between", "timeout: a number in s or text with a unit", "crimson.actions with name run"} {
+		if !strings.Contains(run.Description, want) {
+			t.Errorf("no %q in %s", want, run.Description)
+		}
+	}
+	// What Sol checks before Crimson does.
+	for args, good := range map[string]bool{
+		`{"project":"p","operation":"x","timeout":30,"sweep":{"param":"a","values":["1 m",2],"from":"1 mm"}}`: true,
+		`{"project":"p","operation":"x","sweep":{},"optimize":{},"convergence":{}}`:                           true,
+		`{"project":"p","checks":[{"metric":"m","op":"between","value":[1,"2 m"]}]}`:                          true,
+		`{"project":"p","checks":[{"metric":"m","op":"=<","value":1}]}`:                                       false,
+		`{"project":"p","checks":[{"metric":"m","op":"<"}]}`:                                                  false,
+		`{"operation":"x"}`: false,
+	} {
+		if err := run.Input.Validate(json.RawMessage(args)); (err == nil) != good {
+			t.Errorf("%s: %v", args, err)
+		}
+	}
+}
+
+// sol do in a shell is an agent more often than not, and Sol does not always
+// know: the answer is short for everybody who does not ask for all of it.
+func TestShortAnswersThroughSol(t *testing.T) {
+	a, _ := actions.Get("get_run")
+	for body, want := range map[string]string{`{"run":"r"}`: `{"full":false,"run":"r"}`, ``: `{"full":false}`, `null`: `{"full":false}`, `{"full":true}`: `{"full":true}`, `{"full":null}`: `{"full":false}`} {
+		if got, err := short(a, []byte(body)); err != nil || string(got) != want {
+			t.Errorf("%q: %s %v", body, got, err)
+		}
+	}
+	p, _ := actions.Get("projects")
+	if got, _ := short(p, []byte(`{}`)); string(got) != `{}` {
+		t.Errorf("projects takes no full: %s", got)
 	}
 }

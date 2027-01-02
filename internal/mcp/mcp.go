@@ -36,6 +36,11 @@ type Backend interface {
 	Call(ctx context.Context, name string, args json.RawMessage) (any, error)
 }
 
+// Error is a failed call with a code that says what kind of failure it was.
+type Error struct{ Code, Msg string }
+
+func (e *Error) Error() string { return e.Msg }
+
 // ErrNoTool means the name is not a tool.
 var ErrNoTool = errors.New("there is no such tool")
 
@@ -45,7 +50,7 @@ const (
 	prefix       = "crimson_"
 	metaVersion  = "io.modelcontextprotocol/protocolVersion"
 	metaCapable  = "io.modelcontextprotocol/clientCapabilities"
-	instructions = "Crimson is an engineering workbench. Start with crimson_skills (instructions per area; read the one that fits with crimson_skill), crimson_projects and crimson_capabilities. Long runs return at once; poll crimson_get_run with wait, and read curves with crimson_samples. Actions that execute code or delete need the owner's approval and return an approval id."
+	instructions = "Crimson is an engineering workbench. crimson_skills lists instructions per area; read the one that fits with crimson_skill. crimson_capabilities finds an operation by everyday words, crimson_capability gives its input schema, which is params of crimson_run. crimson_file_format gives the schema of an experiment file. Long runs return at once; poll crimson_get_run with wait, and read curves with crimson_samples. Actions that execute code or delete need the owner's approval and return an approval id."
 )
 
 type request struct {
@@ -188,6 +193,11 @@ func handle(ctx context.Context, req request, version string, b Backend) respons
 		text, isError := "", false
 		if err != nil {
 			text, isError = err.Error(), true
+			var coded *Error
+			if errors.As(err, &coded) {
+				b, _ := json.Marshal(map[string]any{"error": map[string]string{"code": coded.Code, "message": coded.Msg}})
+				text = string(b)
+			}
 		} else if raw, err := json.Marshal(out); err != nil {
 			text, isError = "could not encode the result", true
 		} else {

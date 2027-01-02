@@ -2,7 +2,7 @@
 name: data-analysis
 description: Analyse measured data through Crimson. Use to describe CSV or JSON tables, draw histograms and test normality, fit lines, polynomials, planes or a typed nonlinear model with parameter uncertainties, propagate measurement uncertainty with units (GUM and Monte Carlo), and minimise or maximise a formula under constraints.
 license: AGPL-3.0-only
-compatibility: Needs the crimson command and Python 3 with NumPy and SciPy.
+compatibility: Needs Crimson and Python 3 with NumPy and SciPy.
 ---
 
 # Data analysis
@@ -18,26 +18,24 @@ compatibility: Needs the crimson command and Python 3 with NumPy and SciPy.
 | How uncertain is a computed quantity | `data.uncertainty` |
 | Best values for a formula | `data.optimise` |
 
-`crimson capabilities data.fit` lists every parameter.
+`sol do crimson.capability --operation data.fit --json` gives the input schema and the metrics.
 
 ## Commands
 
+Commands are Sol actions. The MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON`
+take the same JSON.
+
 ```sh
-crimson new demo --example curve-fit
-crimson run calibration-line -p demo
-crimson run adsorption-fit -p demo
-crimson do run --project demo --operation data.uncertainty --wait 50 --params '{
+sol do crimson.project_create --json --args '{"name": "demo", "example": "curve-fit"}'
+sol do crimson.run --json --args '{"project": "demo", "study": "calibration-line", "wait": 50}'
+sol do crimson.run --json --args '{"project": "demo", "study": "adsorption-fit", "wait": 50}'
+sol do crimson.run --json --args '{"project": "demo", "operation": "data.uncertainty", "wait": 50, "params": {
   "expression": "P = V^2/R", "unit": "mW", "quantities": [
     {"name": "V", "value": "12 V", "uncertainty": "60 mV"},
-    {"name": "R", "value": "1 kOhm", "uncertainty": "2 %", "distribution": "expanded"}]}'
-```
-
-As the arguments of the `run` action (MCP or HTTP):
-
-```json
-{"project": "demo", "operation": "data.fit", "wait": 50, "params": {
+    {"name": "R", "value": "1 kOhm", "uncertainty": "2 %", "distribution": "expanded"}]}}'
+sol do crimson.run --json --args '{"project": "demo", "operation": "data.fit", "wait": 50, "params": {
   "file": "data/misra1a.csv", "x": "pressure", "y": "volume", "model": "b1*(1 - exp(-b2*x))",
-  "parameters": [{"name": "b1", "start": 500}, {"name": "b2", "start": 0.0001}]}}
+  "parameters": [{"name": "b1", "start": 500}, {"name": "b2", "start": 0.0001}]}}'
 ```
 
 ## Known answers

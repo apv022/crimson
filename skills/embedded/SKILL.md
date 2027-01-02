@@ -7,10 +7,14 @@ description: Compile AVR (Arduino Uno class) firmware in a Crimson project, run 
 
 Prefer simulation. Real devices are only for when the owner asks for them.
 
+Commands are Sol actions. The MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON`
+take the same JSON.
+`sol do crimson.capability --operation avr.simulate --json` gives the input schema and the metrics.
+
 ## Compile
 
 ```sh
-crimson do run --project P --operation avr.build --params '{"dir":"firmware"}' --wait 50
+sol do crimson.run --json --args '{"project": "P", "operation": "avr.build", "wait": 50, "params": {"dir": "firmware"}}'
 ```
 
 Files: `out/firmware.elf` and `out/firmware.hex`. Metrics: `flash_used`,
@@ -20,13 +24,11 @@ under 100 %.
 
 ## Simulate
 
-Action `run` with:
-
-```json
-{"project":"P","operation":"avr.simulate","wait":50,"params":{
-  "dir":"firmware","duration":"12 s",
-  "analog":[{"channel":0,"offset":"0.75 V","amplitude":"50 mV","frequency":"0.5 Hz"}],
-  "pins":["B5"],"input":"?","input_at":"1 s"}}
+```sh
+sol do crimson.run --json --args '{"project": "P", "operation": "avr.simulate", "wait": 50, "params": {
+  "dir": "firmware", "duration": "12 s",
+  "analog": [{"channel": 0, "offset": "0.75 V", "amplitude": "50 mV", "frequency": "0.5 Hz"}],
+  "pins": ["B5"], "input": "?", "input_at": "1 s"}}'
 ```
 
 - Print `name=value` or `name=valueunit` lines (`temp=25.02degC`). Each name
@@ -38,8 +40,14 @@ Action `run` with:
 - Wait for the UART's data register to be empty before sleeping, or the last
   character is lost.
 
-Test case: `crimson new sensor --example serial`, then
-`crimson run sensor -p sensor`. All nine checks pass, with `temp_mean` 24.87 degC
+Test case:
+
+```sh
+sol do crimson.project_create --json --args '{"name": "sensor", "example": "serial"}'
+sol do crimson.run --json --args '{"project": "sensor", "study": "sensor", "wait": 50}'
+```
+
+All nine checks pass, with `temp_mean` 24.87 degC
 (reference 25 ± 0.2), `temp_period` 0.1 s and `pin_b5_frequency` 5 Hz.
 
 What it cannot show: a wrong baud rate, electrical problems, other chips on a

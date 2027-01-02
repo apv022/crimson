@@ -9,15 +9,26 @@ A model file says what the robot is. An experiment file adds the world, motors,
 sensors, control and settings. A study runs an experiment and holds the checks.
 Nothing missing is filled in silently: you get an error that names it.
 
-Every command below is an action. From a shell: `crimson do ACTION --name value`.
-Through Sol: `sol do crimson.ACTION --args '{"name": value}' --json`. Over MCP: the
-tool `crimson_ACTION`. Answers to agents are short; `full` gives everything.
+Every command below is a Sol action, `sol do crimson.ACTION --json --args JSON`. The
+MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON` take the same JSON.
+Answers are short; `"full": true` gives everything.
+
+## Look up what you need
+
+```sh
+sol do crimson.file_format --json --args '{"format": "experiment"}'      # the outline: parts, types, units
+sol do crimson.file_format --json --args '{"format": "experiment", "part": "actuators.dc-motor,sensors.encoder,control.joint-trajectory"}'
+sol do crimson.capability --json --args '{"operation": "robot.simulate"}'  # input schema and metrics
+sol do crimson.actions --json --args '{"name": "run"}'                    # sweep, optimize, checks, then
+```
+
+All of them are JSON Schema. The example below needs none of them.
 
 ## Steps
 
 1. `project_create`, or find the project with `projects`.
-2. Put the model in `models/` with `write_file` (`--text @file` reads a file;
-   meshes as `base64`). Inspect it: operation `model.inspect`.
+2. Put the model in `models/` with `write_file` (meshes as `base64`). Inspect it:
+   operation `model.inspect`.
 3. Write `experiments/NAME.json`. Check it: operation `experiment.check`. Repeat
    until `ready = 1`, and read view 1, which says what decides the result.
 4. `save_study` with checks. Work out each reference value yourself, and name the
@@ -91,9 +102,15 @@ Text that starts with `=` is an expression of the `parameters`. The study:
 }
 ```
 
+With these three in files:
+
 ```sh
-crimson do save_study --project Lever --study lift --definition @study.json
-crimson do run --project Lever --study lift --wait 50
+sol do crimson.project_create --json --args '{"name": "Lever"}'
+sol do crimson.write_file --json --project Lever --path models/lever.urdf --text "$(cat lever.urdf)"
+sol do crimson.write_file --json --project Lever --path experiments/lift.json --text "$(cat lift.json)"
+sol do crimson.run --json --args '{"project": "Lever", "operation": "experiment.check", "params": {"experiment": "experiments/lift.json"}, "wait": 50}'
+sol do crimson.save_study --json --project Lever --study lift --definition "$(cat study.json)"
+sol do crimson.run --json --args '{"project": "Lever", "study": "lift", "wait": 50}'
 ```
 
 Expect `hold_pivot_torque` 4.90332 N*m, `final_motor_current` 1.44215 A and
@@ -104,10 +121,10 @@ Expect `hold_pivot_torque` 4.90332 N*m, `final_motor_current` 1.44215 A and
 Put the value in `overrides` once, then sweep it by its name:
 
 ```sh
-crimson do run --project Lever --operation robot.simulate \
-  --params '{"experiment":"experiments/lift.json","overrides":[{"name":"parameters.load","value":"0.5 kg"}]}' \
-  --sweep '{"param":"overrides[parameters.load].value","values":["0.5 kg","1 kg","2 kg","3 kg"]}' --wait 50
-crimson do get_run --project Lever --run RUN --metrics hold_pivot_torque
+sol do crimson.run --json --args '{"project": "Lever", "operation": "robot.simulate", "wait": 50,
+  "params": {"experiment": "experiments/lift.json", "overrides": [{"name": "parameters.load", "value": "0.5 kg"}]},
+  "sweep": {"param": "overrides[parameters.load].value", "values": ["0.5 kg", "1 kg", "2 kg", "3 kg"]}}'
+sol do crimson.get_run --json --args '{"project": "Lever", "run": "RUN", "metrics": "hold_pivot_torque"}'
 ```
 
 Expect 4.90332, 7.35499, 12.2583 and 17.1616 N*m: g (0.25 m * 1 kg + 0.5 m * load).
@@ -117,7 +134,7 @@ controller type and the controller file cannot be overridden.
 
 ## Pass a load on to a stress analysis
 
-`then` in a study runs further operations. `from` copies a metric into a
+`then` in a study, or in `run`, runs further operations. `from` copies a metric into a
 parameter that already has a nominal value. This study adds to the one above:
 
 ```json
@@ -138,11 +155,11 @@ stages cannot sweep.
 ## Read a run
 
 ```sh
-crimson do samples --project Lever --run RUN                       # what there is, with extremes
-crimson do samples --project Lever --run RUN --channels 'Motor currents/motor, load.z' --points 20
-crimson do samples --project Lever --run RUN --channels pivot --from 0.5 --to 1
-crimson do compare --project Lever --runs RUN1,RUN2                # metrics that differ
-crimson do report --project Lever --title "Lift" --notes "What I found" --runs RUN1,RUN2
+sol do crimson.samples --json --args '{"project": "Lever", "run": "RUN"}'      # what there is, with extremes
+sol do crimson.samples --json --args '{"project": "Lever", "run": "RUN", "channels": "Motor currents/motor, load.z", "points": 20}'
+sol do crimson.samples --json --args '{"project": "Lever", "run": "RUN", "channels": "pivot", "from": 0.5, "to": 1}'
+sol do crimson.compare --json --args '{"project": "Lever", "runs": ["RUN1", "RUN2"]}'      # metrics that differ
+sol do crimson.report --json --args '{"project": "Lever", "title": "Lift", "notes": "What I found", "runs": ["RUN1", "RUN2"]}'
 ```
 
 - `samples` works while the job runs: it then reads the live telemetry, a preview
@@ -156,8 +173,7 @@ crimson do report --project Lever --title "Lift" --notes "What I found" --runs R
 
 `run` without `wait` returns at once. The job belongs to the Crimson server or
 the Sol app and goes on when you, the phone or the connection are gone. If Crimson
-itself stops, the run is `interrupted`, never `succeeded`: use `retry`. Without a
-server (`crimson serve`), a job ends with the command that started it.
+itself stops, the run is `interrupted`, never `succeeded`: use `retry`.
 
 ## Your own controller
 
@@ -171,7 +187,8 @@ operation `robot.simulate-code`. The owner must approve it:
 Poll `approval` with that id; its `run` is the result. The approval covers the exact
 files. Any change to the controller, the model or the experiment voids it, so
 finish editing first. The controller has no network and sees only the run's inputs.
-Prefer a built-in controller: `hold`, `joint-trajectory`, `diff-drive`, `quadrotor`.
+Prefer a built-in controller: `hold`, `joint-trajectory`, `diff-drive`, `quadrotor`. Each
+says what it takes: `file_format` with the part `control.hold`, and so on.
 
 ## Before you trust it
 
@@ -193,12 +210,12 @@ ideal, and the run says so. At most a day of simulated time and 50 million steps
 | --- | --- |
 | has no mass, has a mass but no inertia | add `<inertial>` to the model, or `assume` with a reason you can defend. Do not invent a value: ask |
 | `torque_constant: is required` | it is on the motor's data sheet; a schematic never holds it |
-| unknown field | the message lists the known ones |
+| unknown field, unknown parameter, must be one of | the message lists what is known there; `file_format` and `capability` have the schema |
 | control has no "x" to replace | the override's path is wrong |
 | parameter path ... no item | put the item in `overrides` first |
 | more than 50 million steps | shorten `duration` or raise `timestep` |
 | can give ... above the joint's effort limit | lower `current_limit`, or accept the warning |
-| Python with mujoco, numpy is not available | the owner installs them (`crimson doctor`) |
+| Python with mujoco, numpy is not available | the owner installs them (the `tools` action says how) |
 
 The stress analysis itself: skill `finite-elements`. A motor's circuit: skill `electronics`.
 Control design before the simulation: skill `signals-controls`. Parts: skill `cad`.

@@ -15,23 +15,21 @@ Units: mm, N, MPa, degC, W. Values may carry units (`"4 kN"`, `"3 bar"`).
 | `fem.mesh` | Mesh only, with quality and a table of faces | Gmsh |
 | `fem.gmsh_script` | Mesh a user's .geo file (needs approval: it is code) | Gmsh |
 
+`sol do crimson.capability --operation fem.static --json` gives the input schema and the metrics.
+
 ## Commands
 
+Commands are Sol actions. The MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON`
+take the same JSON.
+
 ```sh
-crimson do run --project P --operation fem.static --wait 55 --params '{
+sol do crimson.run --json --args '{"project": "P", "operation": "fem.static", "wait": 55, "params": {
   "geometry": {"shape": "box", "length": 100, "width": 10, "height": 10},
   "material": {"name": "steel_s235"},
   "supports": [{"on": "side", "side": "x_min"}],
   "loads": [{"kind": "force", "on": "side", "side": "x_max", "force": [0, 0, "-100 N"]}],
   "mesh": {"size": "2.5 mm"},
-  "probes": [{"name": "tip", "point": [100, 5, 5]}]}'
-```
-
-The same as the action `run` (over MCP, or as the body of
-`POST api/v1/actions/run`):
-
-```json
-{"project": "P", "operation": "fem.static", "wait": 55, "params": {"mesh": {"size": "2.5 mm"}, "probes": [{"name": "tip", "point": [100, 5, 5]}]}}
+  "probes": [{"name": "tip", "point": [100, 5, 5]}]}}'
 ```
 
 ## Choosing faces

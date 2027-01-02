@@ -17,23 +17,19 @@ A bare number is in the unit the capability shows.
 | `cad.measure_mesh` | Measure an STL file | nothing |
 | `cad.openscad` | Render a .scad program (needs approval) | OpenSCAD |
 
-`crimson capabilities cad.part` prints every parameter.
+`sol do crimson.capability --operation cad.part --json` gives the input schema and the metrics.
 
 ## Commands
 
+Commands are Sol actions. The MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON`
+take the same JSON.
+
 ```sh
-crimson do run --project P --operation cad.part --wait 55 --params '{
+sol do crimson.run --json --args '{"project": "P", "operation": "cad.part", "wait": 55, "params": {
   "features": [
     {"kind": "box", "width": 40, "depth": 30, "height": 10},
     {"operation": "cut", "kind": "cylinder", "diameter": 12, "height": 20}],
-  "fillet_radius": 4}'
-```
-
-The same as the action `run` (over MCP, or as the body of
-`POST api/v1/actions/run`):
-
-```json
-{"project": "P", "operation": "cad.part", "wait": 55, "params": {"features": [{"kind": "sphere", "diameter": 10}]}}
+  "fillet_radius": 4}}'
 ```
 
 Placing: `anchor` is the point of a primitive that goes to `position`:
@@ -84,5 +80,5 @@ slightly small.
 - "nothing is left": a cut or intersect removed everything; check positions.
 - "holds surfaces but no closed solid": the STEP file has only faces. Export it
   as a solid from the source program.
-- "FreeCAD is not available": see `crimson doctor` for how to install it.
+- "FreeCAD is not available": the `tools` action says how to install it.
 - OpenSCAD errors come back as diagnostics with the line number.

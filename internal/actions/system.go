@@ -20,6 +20,8 @@ type ActionInfo struct {
 	Effect     string         `json:"effect"`
 	PersonOnly bool           `json:"ownerOnly,omitempty"`
 	Input      map[string]any `json:"input,omitempty"`
+	// Description is summary and returns in one text, for other protocols.
+	Description string `json:"-"`
 }
 
 // Capability describes one operation and whether it can run here.
@@ -46,7 +48,7 @@ func Actions(person bool) []ActionInfo {
 		if a.PersonOnly && !person {
 			continue
 		}
-		out = append(out, ActionInfo{Name: a.Name, Summary: a.Summary, Returns: a.Returns, Effect: a.Effect, PersonOnly: a.PersonOnly, Input: a.Params.JSONSchema()})
+		out = append(out, ActionInfo{Name: a.Name, Summary: a.Summary, Returns: a.Returns, Description: a.Description(), Effect: a.Effect, PersonOnly: a.PersonOnly, Input: a.Params.JSONSchema()})
 	}
 	return out
 }

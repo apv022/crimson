@@ -21,20 +21,16 @@ can run them without approval.
 | Heat through a wall | `physics.heat-1d` |
 | Heat in a plate | `physics.heat-2d` |
 
-`crimson capabilities OPERATION` prints every parameter, default and metric.
+`sol do crimson.capability --operation physics.pendulum --json` gives the input schema and the metrics.
 
 ## Run
 
+Commands are Sol actions. The MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON`
+take the same JSON.
+
 ```sh
-crimson do run --project Bench --operation physics.pendulum \
-  --params '{"angle":"90 deg","duration":"60 s"}' --wait 50
-```
-
-The same as arguments of the `run` action (`POST api/v1/actions/run`):
-
-```json
-{"project": "Bench", "operation": "physics.pendulum",
- "params": {"angle": "90 deg", "duration": "60 s"}, "wait": 50}
+sol do crimson.run --json --args '{"project": "Bench", "operation": "physics.pendulum", "wait": 50,
+  "params": {"angle": "90 deg", "duration": "60 s"}}'
 ```
 
 Expect `period` 2.367842 s and `period_error` below 1e-6.
@@ -42,9 +38,9 @@ Expect `period` 2.367842 s and `period_error` below 1e-6.
 A linkage. Rod lengths are the start distances:
 
 ```sh
-crimson do run --project Bench --operation physics.linkage --params '{
-  "points":[{"name":"p","fixed":true,"x":0,"y":0},{"name":"bob","mass":"2 kg","x":1,"y":0}],
-  "rods":[{"a":"p","b":"bob"}],"duration":"2 s","dt":"1 ms"}' --wait 50
+sol do crimson.run --json --args '{"project": "Bench", "operation": "physics.linkage", "wait": 50, "params": {
+  "points": [{"name": "p", "fixed": true, "x": 0, "y": 0}, {"name": "bob", "mass": "2 kg", "x": 1, "y": 0}],
+  "rods": [{"a": "p", "b": "bob"}], "duration": "2 s", "dt": "1 ms"}}'
 ```
 
 Expect `max_force_p_bob` 58.86 N, which is 3 m g.
@@ -91,7 +87,7 @@ equilibrium, so weight does not appear.
 
 | Message | Do |
 | --- | --- |
-| Python ... is not available | install NumPy and SciPy (`crimson doctor`); `mass-spring` works without them |
+| Python ... is not available | the owner installs NumPy and SciPy (the `tools` action says how); `mass-spring` works without them |
 | over the limit of 100000 samples | raise `dt`; it sets the output spacing only |
 | initial velocities would stretch rod | give both ends velocities at right angles to the rod |
 | steady temperature is not defined | fix a temperature or use convection on one edge, or set `"mode": "transient"` |

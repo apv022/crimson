@@ -6,18 +6,17 @@ description: Build and test source code in a Crimson project with Go, C or C++ (
 # Programming in Crimson
 
 Operations: `go.build`, `go.test`, `cc.build`, `make.build`, `cmake.build`,
-`python.test`, `cargo.build`, `cargo.test`, `code.reproducible`. See
-`crimson capabilities go.test` for the parameters of one, and
-`docs/domains/programming.md` for limits.
+`python.test`, `cargo.build`, `cargo.test`, `code.reproducible`.
+`sol do crimson.capability --operation go.test --json` gives the input schema and the metrics.
 
 ## Run
 
-```sh
-crimson do run --project P --operation go.test --params '{"dir":"tool"}' --wait 50
-```
+Commands are Sol actions. The MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON`
+take the same JSON.
 
-The same as an action: `run` with
-`{"project":"P","operation":"go.test","params":{"dir":"tool"},"wait":50}`.
+```sh
+sol do crimson.run --json --args '{"project": "P", "operation": "go.test", "wait": 50, "params": {"dir": "tool"}}'
+```
 
 - `dir` is a folder in the project, not the project's root. It is copied, so
   a build never changes the project.
@@ -25,7 +24,7 @@ The same as an action: `run` with
   `{"status":"pending","approval":"ap-..."}`: tell the owner and poll the
   `approval` action. Do not try another route.
 - `wait` is at most 55 seconds. Without it, or when the run is not done, use
-  `crimson result RUN -p P`.
+  `get_run` with its id and `wait`.
 
 ## Read the result
 
@@ -49,7 +48,7 @@ Example of a failing Go test:
 check and sweep.
 
 ```sh
-crimson do run --project P --operation cc.build --params '{"dir":"app","run":true}' --wait 50
+sol do crimson.run --json --args '{"project": "P", "operation": "cc.build", "wait": 50, "params": {"dir": "app", "run": true}}'
 ```
 
 Test case: a program that sums 1/n² for n up to 100000 must report between

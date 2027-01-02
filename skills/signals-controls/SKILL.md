@@ -2,7 +2,7 @@
 name: signals-controls
 description: Analyse signals and control loops through Crimson. Use for Bode diagrams, step and impulse responses, poles and zeros, gain and phase margins, state-space models, PID simulation with dead time, actuator limits and sampling, digital filter design and filtering of recorded signals, FFT spectra, harmonic distortion and power spectral density.
 license: AGPL-3.0-only
-compatibility: Needs the crimson command and Python 3 with NumPy and SciPy.
+compatibility: Needs Crimson and Python 3 with NumPy and SciPy.
 ---
 
 # Signals and controls
@@ -16,25 +16,22 @@ compatibility: Needs the crimson command and Python 3 with NumPy and SciPy.
 | Remove noise or a band from a signal | `signals.filter` |
 | Which frequencies are in a signal | `signals.spectrum` |
 
-`crimson capabilities signals.pid` lists every parameter.
+`sol do crimson.capability --operation signals.pid --json` gives the input schema and the metrics.
 
 ## Commands
 
+Commands are Sol actions. The MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON`
+take the same JSON.
+
 ```sh
-crimson new demo
-crimson do run --project demo --operation signals.system --wait 50 \
-  --params '{"system": "2/(s*(s+1)*(s+2))"}'
-crimson do run --project demo --operation signals.pid --wait 50 \
-  --params '{"plant": "1/s", "kp": 1, "ki": 0, "delay": "1 s", "duration": "40 s"}'
-crimson do run --project demo --operation signals.spectrum --wait 50 \
-  --params '{"signal": "3*sin(2*pi*50*t) + 0.3*sin(2*pi*150*t)", "window": "rectangular"}'
-```
-
-As the arguments of the `run` action (MCP or HTTP), filtering a file:
-
-```json
-{"project": "demo", "operation": "signals.filter", "wait": 50, "params": {
-  "file": "data/log.csv", "column": "voltage", "cutoff": "80 Hz", "order": 4, "zero_phase": true}}
+sol do crimson.project_create --json --args '{"name": "demo"}'
+sol do crimson.run --json --args '{"project": "demo", "operation": "signals.system", "wait": 50, "params": {"system": "2/(s*(s+1)*(s+2))"}}'
+sol do crimson.run --json --args '{"project": "demo", "operation": "signals.pid", "wait": 50, "params": {
+  "plant": "1/s", "kp": 1, "ki": 0, "delay": "1 s", "duration": "40 s"}}'
+sol do crimson.run --json --args '{"project": "demo", "operation": "signals.spectrum", "wait": 50, "params": {
+  "signal": "3*sin(2*pi*50*t) + 0.3*sin(2*pi*150*t)", "window": "rectangular"}}'
+sol do crimson.run --json --args '{"project": "demo", "operation": "signals.filter", "wait": 50, "params": {
+  "file": "data/log.csv", "column": "voltage", "cutoff": "80 Hz", "order": 4, "zero_phase": true}}'
 ```
 
 Signal files need a time column (`t [s]`, `time [ms]`) or a sampling `rate`.

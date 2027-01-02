@@ -176,14 +176,18 @@ func parseArgs(a *actions.Action, words []string) (map[string]any, error) {
 	return args, nil
 }
 
-func report(err error) error {
+// codeOf is the kind of a failure, as the server or the core in this process
+// gave it.
+func codeOf(err error) string {
 	var se *serverError
-	code := ""
 	if errors.As(err, &se) {
-		code = se.code
-	} else {
-		code = actions.Code(err)
+		return se.code
 	}
+	return actions.Code(err)
+}
+
+func report(err error) error {
+	code := codeOf(err)
 	_ = json.NewEncoder(os.Stderr).Encode(map[string]any{"error": map[string]string{"code": code, "message": err.Error()}})
 	return &exitErr{exitError, ""}
 }
@@ -668,7 +672,7 @@ type backend struct{ c conn }
 func (b backend) Tools(context.Context) ([]mcp.Tool, error) {
 	var out []mcp.Tool
 	for _, a := range actions.Actions(false) {
-		out = append(out, mcp.Tool{Name: a.Name, Description: a.Summary, InputSchema: a.Input})
+		out = append(out, mcp.Tool{Name: a.Name, Description: a.Description, InputSchema: a.Input})
 	}
 	return out, nil
 }
@@ -683,7 +687,11 @@ func (b backend) Call(ctx context.Context, name string, raw json.RawMessage) (an
 			return nil, errors.New("arguments must be a JSON object")
 		}
 	}
-	return b.c.call(ctx, name, args)
+	out, err := b.c.call(ctx, name, args)
+	if err != nil {
+		return nil, &mcp.Error{Code: codeOf(err), Msg: err.Error()}
+	}
+	return out, nil
 }
 
 // cmdMCP always acts as an agent: the bridge exists for models.

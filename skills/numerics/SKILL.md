@@ -2,7 +2,7 @@
 name: numerics
 description: Do mathematics with real solvers through Crimson. Use for linear systems, eigenvalues and natural frequencies, least squares, ordinary differential equations, roots, definite integrals, symbolic derivatives, integrals and equation solving, and for running Python, Octave or Julia scripts and persistent kernels.
 license: AGPL-3.0-only
-compatibility: Needs the crimson command and Python 3 with NumPy and SciPy; SymPy for symbolic math. Octave, Julia and Maxima are optional.
+compatibility: Needs Crimson and Python 3 with NumPy and SciPy; SymPy for symbolic math. Octave, Julia and Maxima are optional.
 ---
 
 # Numerics
@@ -20,26 +20,25 @@ compatibility: Needs the crimson command and Python 3 with NumPy and SciPy; SymP
 | An exact derivative, integral or solution | `math.symbolic` |
 | Anything else | `script.python`, `script.octave`, `script.julia` (need the owner's approval) |
 
-`crimson capabilities math.ode` lists every parameter. For curve fits and
-measured data use the data-analysis skill.
+`sol do crimson.capability --operation math.ode --json` gives the input schema and the metrics.
+For curve fits and measured data use the data-analysis skill.
 
 ## Commands
 
+Commands are Sol actions. The MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON`
+take the same JSON.
+
 ```sh
-crimson new demo --example linear-system
-crimson run displacements -p demo
-crimson do run --project demo --operation math.ode --wait 50 --params '{
-  "equations": "x'"''"' = -k/m*x - c/m*x'"'"'", "initial": {"x": "10 mm"},
-  "constants": {"k": "200 N/m", "m": "2 kg", "c": 4}, "end": "1.5 s", "units": {"x": "mm"}}'
-```
-
-The same call as the arguments of the `run` action (MCP or HTTP):
-
-```json
+sol do crimson.project_create --json --args '{"name": "demo", "example": "linear-system"}'
+sol do crimson.run --json --args '{"project": "demo", "study": "displacements", "wait": 50}'
+sol do crimson.run --json --args - <<'EOF'
 {"project": "demo", "operation": "math.ode", "wait": 50, "params": {
   "equations": "x'' = -k/m*x - c/m*x'", "initial": {"x": "10 mm"},
   "constants": {"k": "200 N/m", "m": "2 kg", "c": 4}, "end": "1.5 s", "units": {"x": "mm"}}}
+EOF
 ```
+
+JSON that holds a `'` is easiest on standard input, as here.
 
 Expected: `x_end` = -1.42309 mm, `x_dot_max` = 0.062905 (in m/s, shown without a unit).
 
@@ -57,12 +56,11 @@ Expected: `x_end` = -1.42309 mm, `x_dot_max` = 0.062905 (in m/s, shown without a
 ## Persistent kernels
 
 `kernel_run` keeps variables between calls (`python`, `octave`, `julia`).
-The session lives in the running server or app; without one, each `crimson do`
-starts from nothing. With `crimson serve` running:
+The session lives in the running Sol app or server.
 
 ```sh
-crimson do kernel_run --project demo --language python --code 'x = 20'
-crimson do kernel_run --project demo --language python --code 'x + 1'
+sol do crimson.kernel_run --json --args '{"project": "demo", "language": "python", "code": "x = 20"}'
+sol do crimson.kernel_run --json --args '{"project": "demo", "language": "python", "code": "x + 1"}'
 ```
 
 The second prints 21. The project folder is the working folder and is

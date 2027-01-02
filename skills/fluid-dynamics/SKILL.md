@@ -18,31 +18,30 @@ flow. Say so; do not present the laminar operations as a substitute.
 
 ## Commands
 
+`sol do crimson.capability --operation cfd.cavity --json` gives the input schema and the metrics.
+Commands are Sol actions. The MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON`
+take the same JSON.
+
 ```sh
-crimson doctor                                 # is OpenFOAM found, and which version
-crimson new flow --example cavity              # project with nine ready studies
-crimson run re-100 -p flow                     # about 2 s
-crimson run grid-convergence -p flow           # about 30 s
-crimson result RUN -p flow                     # metrics, checks, list of views
-crimson do run --project flow --operation cfd.channel \
-  --params '{"height":"2 mm","speed":"10 mm/s","cells":20}' --wait 55
-crimson do view --project flow --run RUN --index 3
-```
-
-The same as an action (HTTP `POST api/v1/actions/run`, or the MCP tool):
-
-```json
-{"project": "flow", "operation": "cfd.cavity",
- "params": {"re": 400, "cells": 128, "tolerance": 1e-6}, "wait": 55}
+sol do crimson.tools --json                    # is OpenFOAM found, and which version
+sol do crimson.project_create --json --args '{"name": "flow", "example": "cavity"}'   # nine ready studies
+sol do crimson.run --json --args '{"project": "flow", "study": "re-100", "wait": 55}'            # about 2 s
+sol do crimson.run --json --args '{"project": "flow", "study": "grid-convergence", "wait": 55}'  # about 30 s
+sol do crimson.get_run --json --args '{"project": "flow", "run": "RUN"}'      # metrics, checks, list of views
+sol do crimson.view --json --args '{"project": "flow", "run": "RUN", "index": 3}'
+sol do crimson.run --json --args '{"project": "flow", "operation": "cfd.channel", "wait": 55,
+  "params": {"height": "2 mm", "speed": "10 mm/s", "cells": 20}}'
+sol do crimson.run --json --args '{"project": "flow", "operation": "cfd.cavity", "wait": 55,
+  "params": {"re": 400, "cells": 128, "tolerance": 1e-6}}'
 ```
 
 A grid study:
 
-```json
-{"project": "flow", "operation": "cfd.cavity",
- "params": {"re": 100, "tolerance": 1e-8, "vtk": false},
- "sweep": {"param": "cells", "values": [32, 64, 128]},
- "convergence": {"metric": "u_min", "size": "n"}}
+```sh
+sol do crimson.run --json --args '{"project": "flow", "operation": "cfd.cavity", "wait": 55,
+  "params": {"re": 100, "tolerance": 1e-8, "vtk": false},
+  "sweep": {"param": "cells", "values": [32, 64, 128]},
+  "convergence": {"metric": "u_min", "size": "n"}}'
 ```
 
 `wait` is at most 55 s. If the run is still going, read it later with

@@ -2,7 +2,7 @@
 name: electronics
 description: Simulate circuits with ngspice and inspect KiCad files through Crimson. Use for bias points, DC sweeps, transients, filters, resonance and -3 dB points, for reading a SPICE .cir netlist, for summarising a .kicad_pcb or .kicad_sch file, and for KiCad ERC and DRC reports.
 license: AGPL-3.0-only
-compatibility: Needs the crimson command. Circuit analyses need ngspice; kicad.erc and kicad.drc need kicad-cli 8 or newer. The other KiCad operations need nothing.
+compatibility: Needs Crimson. Circuit analyses need ngspice; kicad.erc and kicad.drc need kicad-cli 8 or newer. The other KiCad operations need nothing.
 ---
 
 # Electronics
@@ -21,25 +21,23 @@ compatibility: Needs the crimson command. Circuit analyses need ngspice; kicad.e
 | Parts and nets of one schematic sheet | `kicad.schematic` |
 | Rule checks | `kicad.drc`, `kicad.erc` |
 
-`crimson capabilities circuit.tran` lists every parameter.
+`sol do crimson.capability --operation circuit.tran --json` gives the input schema and the metrics.
 
 ## Commands
 
+Commands are Sol actions. The MCP tool `crimson_ACTION` and `crimson do ACTION --json JSON`
+take the same JSON.
+
 ```sh
-crimson new demo --example rlc
-crimson run step-response -p demo
-crimson do run --project demo --operation circuit.op --wait 50 --params '{
+sol do crimson.project_create --json --args '{"name": "demo", "example": "rlc"}'
+sol do crimson.run --json --args '{"project": "demo", "study": "step-response", "wait": 50}'
+sol do crimson.run --json --args '{"project": "demo", "operation": "circuit.op", "wait": 50, "params": {
   "components": [
     {"ref": "V1", "kind": "V", "n1": "in", "n2": "0", "value": "12 V"},
     {"ref": "R1", "kind": "R", "n1": "in", "n2": "out", "value": "2k"},
-    {"ref": "R2", "kind": "R", "n1": "out", "n2": "0", "value": "1k"}]}'
-```
-
-The same call as the arguments of the `run` action (MCP or HTTP):
-
-```json
-{"project": "demo", "operation": "circuit.tran", "wait": 50,
- "params": {"netlist": "circuits/rlc.cir", "stop": "3 ms", "step": "0.5 us"}}
+    {"ref": "R2", "kind": "R", "n1": "out", "n2": "0", "value": "1k"}]}}'
+sol do crimson.run --json --args '{"project": "demo", "operation": "circuit.tran", "wait": 50, "params": {
+  "netlist": "circuits/rlc.cir", "stop": "3 ms", "step": "0.5 us"}}'
 ```
 
 ## Components
