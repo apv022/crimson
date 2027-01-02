@@ -50,6 +50,6 @@ export async function compare(ctx) {
     // Runs with a 3-D scene play together: the first one solid, the others as ghosts.
     const moving = [];
     for (const id of ids) { const o = await loadScene(project, id, { signal: ctx.signal }); if (o.view && moving.push(o) === 6) break; }
-    if (moving.length > 1) motion.replaceWith(viewPanel({ ...moving[0].view, title: "Side by side in 3-D" }, { project, run: moving[0].rec.id, rec: moving[0].rec, ghosts: moving.slice(1).map(o => o.rec.id), signal: ctx.signal, wheel: false }));
+    if (moving.length > 1) motion.replaceWith(viewPanel({ ...moving[0].view, title: "The motions over one another" }, { project, run: moving[0].rec.id, rec: moving[0].rec, ghosts: moving.slice(1).map(o => o.rec.id), signal: ctx.signal, wheel: false }));
   } catch (e) { if (e.name !== "AbortError") fill(body, problem(e)); }
 }

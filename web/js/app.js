@@ -174,7 +174,7 @@ function tabbar() {
   on("route approvals project", () => {
     const p = current() || memory.get("last", ""), n = ctx?.route.name, c = state.approvals.length;
     const it = (href, ic, t, cur, count) => h("a", { href, "aria-current": cur ? "page" : null, "aria-label": count ? `${t}, ${count} waiting` : null }, h("span.tab-icon", icon(ic), count > 0 && h("span.count", count)), h("span", t));
-    fill(el, p ? [it(`#/p/${p}`, "home", "Project", n === "overview"), it(`#/p/${p}/runs`, "pulse", "Runs", n === "runs" || n === "run")] : it("#/", "folder", "Projects", n === "home"),
+    fill(el, p ? [it(`#/p/${p}`, "home", "Project", n === "overview"), it(`#/p/${p}/lab`, "mesh", "Lab", n === "lab"), it(`#/p/${p}/runs`, "pulse", "Runs", n === "runs" || n === "run")] : it("#/", "folder", "Projects", n === "home"),
       it("#/approvals", "shield", "Approvals", n === "approvals", c), h("button", { type: "button", onclick: current() ? side : openPalette }, h("span.tab-icon", icon("menu")), h("span", "Browse")));
   });
   return el;

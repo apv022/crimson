@@ -47,6 +47,7 @@ export function viewPanel(view, ctx = {}) {
     if (!KINDS[view.type]) throw new Error(`This version of the page cannot show a “${view.type}” view.`);
     if (!["image", "text"].includes(view.type) && !view[view.type]) throw new Error("The view has no data.");
     v = KINDS[view.type](view, ctx);
+    ctx.onview?.(v);
   } catch (e) { return h("div.view", problem(e)); }
   const name = `${slug(view.title)}${ctx.run ? "-" + ctx.run.slice(-6) : ""}`, project = ctx.project || state.id;
   const TYPES = { png: "image/png", svg: "image/svg+xml", csv: "text/csv" };
