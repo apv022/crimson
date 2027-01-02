@@ -130,6 +130,9 @@ func started(cmd *exec.Cmd) {
 	}
 }
 
+// shared is the folder that stands in for /dev/shm under Landlock.
+func (p *policy) shared() string { return p.Tmp + "/.shm" }
+
 func readPolicy() (*policy, error) {
 	f := os.NewFile(fdPolicy, "policy")
 	defer f.Close()
@@ -255,6 +258,9 @@ func (p *policy) supervised() (r report, err error) {
 			killBelow()
 			time.Sleep(time.Millisecond)
 		}
+	}
+	if p.Backend == "landlock" && p.Tmp != "" {
+		_ = os.RemoveAll(p.shared())
 	}
 	var ru syscall.Rusage
 	if err := syscall.Getrusage(syscall.RUSAGE_CHILDREN, &ru); err == nil {

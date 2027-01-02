@@ -292,3 +292,43 @@ exit 0`}})
 		}
 	})
 }
+
+// Python's worker processes need shared memory and a socket of their own.
+func TestPythonWorkers(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if p := "/opt/crimson-modules/solvers/bin/python3"; err != nil || isFile(p) {
+		py = p // new enough to use a fork server
+	}
+	if !isFile(py) {
+		t.Skip("no python3")
+	}
+	each(t, func(t *testing.T, r *Runner) {
+		dir := t.TempDir()
+		put(t, filepath.Join(dir, "w.py"), `import multiprocessing as mp, concurrent.futures as cf, sys
+from multiprocessing import shared_memory
+def f(x): return x * x
+def g(name):
+    m = shared_memory.SharedMemory(name); m.buf[0] = 7; m.close()
+if __name__ == '__main__':
+    for how in mp.get_all_start_methods():
+        c = mp.get_context(how)
+        with c.Pool(3) as p: assert sum(p.map(f, range(100))) == 328350
+        m = shared_memory.SharedMemory(create=True, size=64)
+        q = c.Process(target=g, args=(m.name,)); q.start(); q.join(); assert m.buf[0] == 7; m.close(); m.unlink()
+        with cf.ProcessPoolExecutor(2, mp_context=c) as p: assert list(p.map(f, [3])) == [9]
+        print('ok', how)
+    with mp.Manager() as m: d = m.dict(a=1); assert d['a'] == 1
+    print('done', mp.get_start_method())
+`, 0o644)
+		res, out := run(t, r, Cmd{Path: py, Args: []string{"w.py"}, Dir: dir}, Limits{})
+		if res.ExitCode != 0 || !strings.Contains(out, "done") {
+			t.Fatalf("%+v\n%s", res, out)
+		}
+		t.Log(strings.TrimSpace(out))
+	})
+}
+
+func isFile(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.Mode().IsRegular()
+}

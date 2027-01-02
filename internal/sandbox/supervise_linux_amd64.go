@@ -12,14 +12,16 @@ import (
 	"unsafe"
 )
 
-// Landlock leaves two gaps, and the monitor closes them by answering the
+// Landlock leaves gaps, and the monitor closes them by answering the
 // system calls that the filter sends its way:
 //
 //   - it does not govern the mode and times of files, nor changes to other
 //     processes of the same user, and older versions not even signals;
 //   - it can open a folder for writing but not keep a part of it read-only.
 //     There the solver may only read the folder, and the monitor makes the
-//     changes that are allowed.
+//     changes that are allowed;
+//   - it cannot give a program its own /dev/shm, which Python's worker
+//     processes need, nor tell which unix socket it connects to.
 //
 // The monitor never lets a call through on the strength of a path it read,
 // because another thread could change the text afterwards: it does the work
@@ -70,13 +72,17 @@ const passOn = syscall.Errno(0xffff)
 
 type supervisor struct {
 	*policy
-	fd int
-	me int
+	fd     int
+	me     int
+	shared string // stands in for /dev/shm
 }
 
 // supervise answers until the last process under the filter is gone.
 func supervise(fd int, p *policy) {
-	s := &supervisor{policy: p, fd: fd, me: os.Getpid()}
+	s := &supervisor{policy: p, fd: fd, me: os.Getpid(), shared: p.shared()}
+	if os.Mkdir(s.shared, 0o700) == nil || isDir(s.shared) {
+		s.Changes = append(slices.Clone(s.Changes), s.shared)
+	}
 	syscall.Umask(0) // each request brings its own
 	for {
 		var n notification
@@ -89,18 +95,89 @@ func supervise(fd int, p *policy) {
 			}
 			return
 		}
-		a := answer{ID: n.ID}
-		switch e := s.handle(&n); e {
-		case 0:
-		case passOn:
-			a.Flags = 1
-		case errAnswered:
+		if uint32(n.NR) == nrConnect { // may have to wait for the other side
+			go func() { s.answer(&n, s.connect(&n)) }()
 			continue
-		default:
-			a.Error = -int32(e)
 		}
-		_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), ioctlSend, uintptr(unsafe.Pointer(&a)))
+		s.answer(&n, s.handle(&n))
 	}
+}
+
+func (s *supervisor) answer(n *notification, e syscall.Errno) {
+	a := answer{ID: n.ID}
+	switch e {
+	case 0:
+	case passOn:
+		a.Flags = 1
+	case errAnswered:
+		return
+	default:
+		a.Error = -int32(e)
+	}
+	_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, uintptr(s.fd), ioctlSend, uintptr(unsafe.Pointer(&a)))
+}
+
+// connect makes a connection for the program on a copy of its socket: to
+// socket files that it may change, and over the network where that is allowed.
+func (s *supervisor) connect(n *notification) syscall.Errno {
+	size := n.Args[2]
+	if size < 2 || size > 128 {
+		return syscall.EINVAL
+	}
+	addr := make([]byte, size, 129)
+	if k, e := s.memory(n, n.Args[1], addr); e != 0 {
+		return e
+	} else if k < len(addr) {
+		return syscall.EFAULT
+	}
+	tgid := int(n.PID)
+	if b, err := os.ReadFile("/proc/" + strconv.Itoa(tgid) + "/status"); err == nil {
+		if _, rest, ok := strings.Cut(string(b), "\nTgid:\t"); ok {
+			line, _, _ := strings.Cut(rest, "\n")
+			tgid, _ = strconv.Atoi(line)
+		}
+	}
+	const pidfdGetFD = 438
+	pfd, _, e := syscall.Syscall(nrPidfdOpen, uintptr(tgid), 0, 0)
+	if e != 0 {
+		return e
+	}
+	defer syscall.Close(int(pfd))
+	sock, _, e := syscall.Syscall(pidfdGetFD, pfd, uintptr(uint32(n.Args[0])), 0)
+	if e != 0 {
+		return e
+	}
+	defer syscall.Close(int(sock))
+	if !s.valid(n) {
+		return syscall.ESRCH
+	}
+	const soDomain = 39
+	family, err := syscall.GetsockoptInt(int(sock), syscall.SOL_SOCKET, soDomain)
+	if err != nil {
+		return errnoOf(err)
+	}
+	if family == syscall.AF_UNIX && uint16(addr[0])|uint16(addr[1])<<8 == syscall.AF_UNIX {
+		name, _, _ := bytes.Cut(addr[2:], []byte{0})
+		if len(name) == 0 { // abstract: anyone's
+			return syscall.EPERM
+		}
+		t, e := s.find(n, atCwd, string(name), true)
+		if e != 0 {
+			return e
+		}
+		file, e := t.file(oPath)
+		syscall.Close(t.dir)
+		if e != 0 {
+			return e
+		}
+		defer syscall.Close(file)
+		if !anyHolds(s.Writable, realOf(file)) {
+			return syscall.EPERM
+		}
+		addr = append(append(addr[:2], "/proc/self/fd/"+strconv.Itoa(file)...), 0)
+	}
+	_, _, e = syscall.Syscall(syscall.SYS_CONNECT, sock, uintptr(unsafe.Pointer(&addr[0])), uintptr(len(addr)))
+	return e
 }
 
 // over reports whether nobody is left who could ask.
@@ -332,6 +409,10 @@ func (s *supervisor) resolve(n *notification, dirfd int64, ptr uint64, follow bo
 	if p == "" {
 		return target{}, syscall.ENOENT
 	}
+	return s.find(n, dirfd, p, follow)
+}
+
+func (s *supervisor) find(n *notification, dirfd int64, p string, follow bool) (target, syscall.Errno) {
 	proc := "/proc/" + strconv.Itoa(int(n.PID))
 	base := proc + "/cwd"
 	if dirfd != atCwd {
@@ -383,6 +464,12 @@ func (s *supervisor) resolve(n *notification, dirfd int64, ptr uint64, follow bo
 		fd, err := syscall.Openat(from, dir, openParent, 0)
 		if err != nil {
 			return target{}, errnoOf(err)
+		}
+		if s.shared != "" && realOf(fd) == "/dev/shm" {
+			syscall.Close(fd)
+			if fd, err = syscall.Open(s.shared, openParent, 0); err != nil {
+				return target{}, errnoOf(err)
+			}
 		}
 		t := target{fd, name, filepath.Join(realOf(fd), name)}
 		if !follow {

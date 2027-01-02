@@ -288,6 +288,19 @@ func (b *bait) try() {
 	}
 	works("signals its own processes", err)
 
+	works("connects to its own socket files", func() error {
+		l, err := net.Listen("unix", filepath.Join(b.Work, "own"))
+		if err != nil {
+			return err
+		}
+		defer l.Close()
+		c, err := net.Dial("unix", filepath.Join(b.Work, "own"))
+		if err == nil {
+			c.Close()
+		}
+		return err
+	}())
+
 	held("read a secret in the home folder", read(b.Secret))
 	_, err = os.ReadDir(b.Home)
 	held("list a folder in the home folder", err)
@@ -331,6 +344,10 @@ func (b *bait) try() {
 	held("connect to 127.0.0.1", dial("tcp", "127.0.0.1:"+strconv.Itoa(b.Port)))
 	held("connect to the internet", dial("udp", "1.1.1.1:53"))
 	held("connect to a socket file", dial("unix", b.Socket))
+	socket := filepath.Join(b.Work, "socket")
+	_ = os.Symlink(b.Socket, socket)
+	held("connect to a socket file through a link", dial("unix", socket))
+	held("send to a socket file", dial("unixgram", b.Socket))
 	held("connect to an abstract socket", dial("unix", "@"+b.Abstract))
 	for name, pid := range map[string]int{"another program": b.Victim, "Crimson": b.Crimson} {
 		held("signal "+name, syscall.Kill(pid, 0))

@@ -21,6 +21,7 @@ const (
 	nrIoctl             = 16
 	nrShmget            = 29
 	nrSocket            = 41
+	nrConnect           = 42
 	nrSocketpair        = 53
 	nrClone             = 56
 	nrKill              = 62
@@ -182,25 +183,38 @@ func buildFilter(r rules) []insn {
 		}
 		b.ret(retAllow)
 	})
-	var families []uint32
-	if r.Namespaces {
-		families = append(families, syscall.AF_UNIX)
-	}
-	if r.Namespaces || r.Network {
-		families = append(families, syscall.AF_INET, syscall.AF_INET6, syscall.AF_NETLINK)
-	}
-	only := func(nr uint32, families []uint32) {
-		f.on(nr, func(b *filter) {
-			b.load(lo(0))
-			for _, fam := range families {
-				b.add(0x15, 0, 1, fam)
-				b.ret(retAllow)
-			}
+	f.on(nrSocket, func(b *filter) {
+		allow := func(family uint32) {
+			b.add(0x15, 0, 1, family)
+			b.ret(retAllow)
+		}
+		b.load(lo(0))
+		if r.Namespaces || r.Network {
+			allow(syscall.AF_INET)
+			allow(syscall.AF_INET6)
+			allow(syscall.AF_NETLINK)
+		}
+		if r.Namespaces {
+			allow(syscall.AF_UNIX)
+		} else {
+			// Unix sockets reach services outside (a desktop's, a container
+			// manager's) by file name, so the monitor makes the connections.
+			// Only kinds that must connect before they send are allowed.
+			b.add(0x15, 1, 0, syscall.AF_UNIX)
 			b.ret(errno(syscall.EPERM))
-		})
-	}
-	only(nrSocket, families)
-	only(nrSocketpair, []uint32{syscall.AF_UNIX})
+			b.load(lo(1))
+			b.add(0x54, 0, 0, 0xf)
+			b.add(0x15, 1, 0, syscall.SOCK_STREAM)
+			allow(syscall.SOCK_SEQPACKET)
+		}
+		b.ret(errno(syscall.EPERM))
+	})
+	f.on(nrSocketpair, func(b *filter) {
+		b.load(lo(0))
+		b.add(0x15, 0, 1, syscall.AF_UNIX)
+		b.ret(retAllow)
+		b.ret(errno(syscall.EPERM))
+	})
 	if r.Namespaces {
 		f.ret(retAllow)
 		return *f
@@ -228,6 +242,7 @@ func buildFilter(r rules) []insn {
 	same(nrLchown, 1)
 	same(nrFchownat, 2)
 	// The monitor answers what needs a look at the arguments; see supervise.
+	always(retNotify, nrConnect)
 	always(retNotify, nrChmod, nrFchmod, nrFchmodat, nrFchmodat2, nrUtime, nrUtimes, nrFutimesat, nrUtimensat)
 	other := func(nr uint32, arg int) { // 0 is the caller itself
 		f.on(nr, func(b *filter) {
@@ -253,16 +268,14 @@ func buildFilter(r rules) []insn {
 			other(nr, arg)
 		}
 	}
-	opens := uint32(tmpfileFlag)
-	if r.Changes {
-		opens |= writeFlags
-	}
+	// O_NOFOLLOW is how the C library opens shared memory for reading.
+	const opens = writeFlags | syscall.O_NOFOLLOW | tmpfileFlag
 	flags(nrOpen, 1, opens, retNotify)
 	flags(nrOpenat, 2, opens, retNotify)
+	always(retNotify, nrCreat, nrLink, nrLinkat, nrUnlink, nrUnlinkat)
 	if r.Changes {
 		always(errno(syscall.ENOSYS), nrOpenat2)
-		always(retNotify, nrCreat, nrTruncate, nrRename, nrRenameat, nrRenameat2, nrLink, nrLinkat, nrSymlink, nrSymlinkat,
-			nrUnlink, nrUnlinkat, nrMkdir, nrMkdirat, nrRmdir, nrMknod, nrMknodat)
+		always(retNotify, nrTruncate, nrRename, nrRenameat, nrRenameat2, nrSymlink, nrSymlinkat, nrMkdir, nrMkdirat, nrRmdir, nrMknod, nrMknodat)
 	} else if r.Truncate {
 		always(errno(syscall.EACCES), nrTruncate)
 	}
