@@ -130,6 +130,6 @@ func TestRoboticsSkillAsWritten(t *testing.T) {
 	if chain["status"] != "succeeded" {
 		t.Fatalf("chain: %v", chain["error"])
 	}
-	near(chain, "sim.equivalent_tip_load", 9.847, 1e-4)
-	near(chain, "stress.wall_sxx", -0.8753, 1e-3)
+	near(chain, "sim.equivalent_tip_load", 9.8642, 1e-4)
+	near(chain, "stress.wall_sxx", -0.87682, 1e-3)
 }

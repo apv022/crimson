@@ -66,7 +66,7 @@ model but has no mass`. The experiment declares it, with a reason:
     "reason": "a solid ball of 3 cm radius"}],
   "actuators": [{"name": "motor", "joint": "pivot", "type": "dc-motor", "resistance": "1.1 ohm",
     "torque_constant": "0.068 N*m/A", "gear": 50, "voltage": "24 V", "current_limit": "8 A"}],
-  "sensors": [{"name": "encoder", "type": "encoder", "joint": "pivot", "counts_per_rev": 8192}],
+  "sensors": [{"name": "encoder", "type": "encoder", "joint": "pivot", "counts_per_rev": 65536}],
   "control": {"type": "joint-trajectory", "rate": "500 Hz", "mode": "computed-torque", "bandwidth": "4 Hz",
     "settle": "1 s", "tool": "load", "equivalent_load": {"joint": "pivot", "lever": "0.5 m"},
     "waypoints": [{"time": "0 s", "joints": {"pivot": "-60 deg"}}, {"time": "1 s", "joints": {"pivot": "0 deg"}}]},
@@ -130,8 +130,8 @@ parameter that already has a nominal value. This study adds to the one above:
   "from": [{"param": "loads[tip].force.2", "stage": "sim", "metric": "equivalent_tip_load"}]}]
 ```
 
-Expect `equivalent_tip_load` 9.847 N (statics gives 9.807 N, the motion adds the
-rest) and `wall_sxx` -0.8753 MPa; the beam formula F*400*15/67500 mm gives 0.8753.
+Expect `equivalent_tip_load` 9.864 N (statics gives 9.807 N, the motion adds the
+rest) and `wall_sxx` -0.8768 MPa; the beam formula F*400*15/67500 mm gives 0.8768.
 The coupling is one way: the bar stays rigid in the simulation. A study with
 stages cannot sweep.
 
