@@ -78,25 +78,40 @@ func isDir(p string) bool {
 	return err == nil && st.IsDir()
 }
 
-// hideArgs covers what a job must not see although a folder around it is
-// visible. base and bound are the visible folders.
-func (r *Runner) hideArgs(bound []string) []string {
-	var args []string
-	visible := func(p string) bool {
-		return slices.ContainsFunc(append([]string{"/usr", "/etc", "/opt"}, bound...), func(b string) bool { return within(p, b) })
-	}
+// hidden lists what a job must not see although a folder around it is
+// visible. bound are the visible folders besides the system's.
+func (r *Runner) hidden(bound []string) []string {
+	out := slices.Concat(r.privFiles, r.privDirs)
+	return append(out, r.hiddenIn(bound)...)
+}
+
+func (r *Runner) hiddenIn(bound []string) []string {
+	var out []string
 	for _, h := range r.Hide {
-		if visible(h) && isDir(h) {
-			args = append(args, "--tmpfs", h)
+		if slices.ContainsFunc(append([]string{"/usr", "/etc", "/opt"}, bound...), func(b string) bool { return within(h, b) }) && isDir(h) {
+			out = append(out, h)
 		}
 	}
 	for _, b := range bound {
 		for _, name := range []string{"credentials", "credentials.toml"} { // Cargo's registry tokens
 			if p := filepath.Join(b, name); filepath.Base(b) == ".cargo" {
 				if st, err := os.Lstat(p); err == nil && st.Mode().IsRegular() {
-					args = append(args, "--ro-bind", "/dev/null", p)
+					out = append(out, p)
 				}
 			}
+		}
+	}
+	return out
+}
+
+// hideArgs covers those in bubblewrap.
+func (r *Runner) hideArgs(bound []string) []string {
+	var args []string
+	for _, h := range r.hiddenIn(bound) {
+		if isDir(h) {
+			args = append(args, "--tmpfs", h)
+		} else {
+			args = append(args, "--ro-bind", "/dev/null", h)
 		}
 	}
 	return args
