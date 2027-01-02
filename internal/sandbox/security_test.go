@@ -251,3 +251,44 @@ t('proc', lambda: write('/proc/self/cwd/../'+os.path.basename(p)+'/.git/config',
 		}
 	})
 }
+
+// Git works in a repository whose settings and hooks are read-only, as in the
+// terminal.
+func TestGitWithProtectedHooks(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	each(t, func(t *testing.T, r *Runner) {
+		project, home := t.TempDir(), t.TempDir()
+		if out, err := exec.Command(git, "init", "-q", project).CombinedOutput(); err != nil {
+			t.Fatal(string(out))
+		}
+		cmd, err := r.Interactive(Interactive{Path: "/bin/sh", Dir: project, Home: home, Writable: true,
+			Protect: []string{filepath.Join(project, ".git", "config"), filepath.Join(project, ".git", "hooks")},
+			Args: []string{"-c", `export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@b GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@b
+set -e
+for i in 1 2 3; do echo $i > f$i; git add f$i; git commit -qm "c$i"; done
+git checkout -q -b other; git mv f1 g1; git commit -qam moved; git gc -q; git stash list; git log --oneline | wc -l
+set +e; git config user.name evil && echo CHANGED; echo x > .git/hooks/post-commit && echo CHANGED; mv .git/hooks .git/h2 && echo CHANGED; mv .git g && echo CHANGED
+exit 0`}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		cmd.Stdout, cmd.Stderr = &out, &out
+		done, err := StartInteractive(cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code := <-done; code != 0 && !strings.Contains(out.String(), "4\n") {
+			t.Fatalf("exit %d: %s", code, out.String())
+		}
+		if strings.Contains(out.String(), "CHANGED") || !strings.Contains(out.String(), "4\n") {
+			t.Fatal(out.String())
+		}
+		if b, err := exec.Command(git, "-C", project, "fsck", "--strict").CombinedOutput(); err != nil {
+			t.Fatal(string(b))
+		}
+	})
+}

@@ -79,8 +79,8 @@ func (r *Runner) Interactive(i Interactive) (*exec.Cmd, error) {
 			bind = "--bind"
 		}
 		args = append(args, bind, i.Dir, i.Dir)
-		for _, p := range i.Protect {
-			args = append(args, "--ro-bind-try", p, p)
+		if i.Writable {
+			args = append(args, protectArgs([]string{i.Dir}, i.Protect)...)
 		}
 		for _, p := range i.Hide {
 			if strings.HasPrefix(p, i.Dir+string(filepath.Separator)) {

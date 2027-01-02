@@ -104,6 +104,33 @@ func (r *Runner) hiddenIn(bound []string) []string {
 	return out
 }
 
+// protectArgs keeps parts of writable folders read-only. The folders on the
+// way to them become mount points too: otherwise one could be moved aside and
+// replaced.
+func protectArgs(dirs, protect []string) []string {
+	var args []string
+	done := map[string]bool{}
+	for _, p := range protect {
+		for _, d := range dirs {
+			if p == d || !within(p, d) {
+				continue
+			}
+			rel, _ := filepath.Rel(d, filepath.Dir(p))
+			at := d
+			for _, name := range strings.Split(rel, "/") {
+				if at = filepath.Join(at, name); at != d && !done[at] && isDir(at) {
+					done[at] = true
+					args = append(args, "--bind", at, at)
+				}
+			}
+		}
+	}
+	for _, p := range protect {
+		args = append(args, "--ro-bind-try", p, p)
+	}
+	return args
+}
+
 // hideArgs covers those in bubblewrap.
 func (r *Runner) hideArgs(bound []string) []string {
 	var args []string

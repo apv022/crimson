@@ -430,9 +430,7 @@ func (r *Runner) Start(ctx context.Context, c Cmd, lim Limits, onLine func(strea
 			args = append(args, "--bind", p, p)
 			args = append(args, r.hideArgs([]string{p})...)
 		}
-		for _, p := range c.Protect {
-			args = append(args, "--ro-bind-try", p, p)
-		}
+		args = append(args, protectArgs(c.Writable, c.Protect)...)
 		for _, d := range c.Devices {
 			args = append(args, "--dev-bind", d.Path, d.As)
 		}
