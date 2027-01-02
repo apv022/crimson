@@ -115,6 +115,7 @@ refused, Sol offer every action.
 | Compare, parameter sweeps, chains | `compare`; `run` with `sweep`, `optimize`, `convergence` or `then` |
 | Project settings, open a folder, remove a project | `project_trust`, `project_open`, `project_forget` |
 | Agents: level, projects, limits, tokens | `agents`, `agent_set`, `agent_token`, `agent_revoke` |
+| Solver packs: unpack, verify, delete | `packs`, `pack_install`, `pack_verify`, `pack_remove` |
 | Earlier versions of files | `file_history`, `read_file` with `version`, `file_restore` |
 
 Theme, side bar width and open folders are kept in the browser and are nobody
@@ -128,6 +129,7 @@ else's business.
 | `token` | `agent_token`, `agent_revoke`, `agents` |
 | `skills` | `skills` and `skill`. `install` writes them as files on the computer that runs the command |
 | `licenses` | `licenses` |
+| `setup` | `pack_install`, `packs`, `pack_verify` |
 | `version`, `help` | `tools` has the version |
 | `mcp` | The way in for MCP clients, always as an agent |
 | `app`, `serve`, `stop`, `sol`, `sol-install` | No action: they start and stop the program that answers the actions, or install it. Who runs them has a shell as the owner |
