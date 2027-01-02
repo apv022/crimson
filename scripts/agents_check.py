@@ -134,6 +134,14 @@ try:
         page.get_by_text("Put back notes/plan.md").wait_for()
         check("the owner's text is back", call(owner, "read_file", project=a, path="notes/plan.md")["text"] == "The owner's plan\n")
 
+        print("code that an agent wrote")
+        call(token, "write_file", project=a, path="scripts/a.py", text="print(1)\n")
+        call(token, "save_study", project=a, study="a", definition={"format": "crimson-study/1", "title": "A", "operation": "script.python", "params": {"file": "scripts/a.py"}})
+        page.evaluate("h => { location.hash = h }", f"#/p/{a}/study/a")
+        page.get_by_text("An agent was the last to write").wait_for()
+        check("the study page names the files", page.get_by_role("link", name="scripts/a.py", exact=True).count() > 0 and page.get_by_role("link", name="studies/a.json", exact=True).count() > 0)
+        page.screenshot(path=OUT / "study.png")
+
         print("revoke")
         go(page, "#/agents")
         page.locator("details.agent", has_text="second").locator("summary").click()
