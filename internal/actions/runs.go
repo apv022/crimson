@@ -554,7 +554,11 @@ func Compare(p *project.Project, ids []string) (*Comparison, error) {
 		cols = append(cols, op.Column{Name: labels[i]})
 	}
 	// Against the first run: the largest change, in the metric's unit and in per cent.
-	cols = append(cols, op.Column{Name: "largest difference"}, op.Column{Name: "relative to the first", Unit: "%"})
+	name := "difference"
+	if len(recs) > 2 {
+		name = "largest difference"
+	}
+	cols = append(cols, op.Column{Name: name}, op.Column{Name: "relative to the first", Unit: "%"})
 	var rows [][]any
 	for _, n := range order {
 		row := []any{n, names[n]}

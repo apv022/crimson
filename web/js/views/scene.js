@@ -259,6 +259,7 @@ export function sceneView(view, ctx = {}) {
     side.hidden = !parts && !cards.length;
     root.dataset.side = side.hidden ? "off" : "on";
     if (parts) tree.select();
+    if (V.posing) requestAnimationFrame(hands.chose);
     dirty();
   };
   V.select = i => { V.selected = i; refresh(); };

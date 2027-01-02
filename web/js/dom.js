@@ -120,7 +120,7 @@ export function num(v, digits = 5) {
   if (!isFinite(v)) return "–";
   if (v === 0) return "0";
   const a = Math.abs(v);
-  if (a < 1e-4 || a >= 1e7) return v.toExponential(Math.max(0, digits - 1)).replace(/\.?0+e/, "e").replace("e+", "e").replace("e", "×10^").replace(/\^(-?\d+)$/, (_, e) => sup(e));
+  if (a < 1e-4 || a >= 1e7) return v.toExponential(Math.max(0, digits - 1)).replace(/\.?0+e/, "e").replace("e+", "e").replace("e", "×10^").replace(/\^(-?\d+)$/, (_, e) => sup(e)).replace(/^-/, "−");
   const s = v.toPrecision(digits);
   return (s.includes("e") ? String(+s) : s.includes(".") ? s.replace(/\.?0+$/, "") : s).replace("-", "−");
 }

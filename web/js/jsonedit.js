@@ -34,8 +34,14 @@ const child = (n, key) => key && typeof key === "object" ? n.items?.find(x => x.
 /** Like JSON.stringify with two spaces, but short lists of numbers stay on one line. */
 const print = (v, pad) => JSON.stringify(v, null, 2).replace(/\[[\s\d.,eE+-]*\]/g, a => JSON.stringify(JSON.parse(a)).replace(/,/g, ", ")).replace(/\n/g, "\n" + pad);
 
-/** The text with value at path. Objects that are missing on the way are added. */
+/** The text with value at path; undefined takes a member out. Objects that are missing on the way are added. */
 export function setAt(text, path, value) {
+  if (value === undefined) {
+    const up = path.slice(0, -1).reduce((n, k) => n && child(n, k), parse(text)), list = up?.members, i = list ? list.findLastIndex(m => m.key === path.at(-1)) : -1;
+    if (i < 0) return text;
+    const from = i ? list[i - 1].end : up.start + 1, to = i ? list[i].end : list[i + 1]?.at ?? up.end - 1;
+    return text.slice(0, from) + (i || list.length === 1 ? "" : text.slice(from, list[0].at)) + text.slice(to);
+  }
   let n = parse(text);
   for (let d = 0; d < path.length; d++) {
     const next = child(n, path[d]);

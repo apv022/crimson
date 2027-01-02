@@ -30,9 +30,19 @@ export function posing(V) {
     return h("div.scene-joint", h("span.field-label", j.name, h("span.opt", j.range ? `${tidy(lo * s, slide ? 4 : 1)} to ${tidy(hi * s, slide ? 4 : 1)}${slide ? " m" : "°"}` : "no limits")), r,
       number("", `Joint ${j.name}, value`, () => of(j) * s, v => { V.pose.joints[j.name] = within(j, v / s); }, u, slide ? 0.01 : 1, slide ? 4 : 2));
   };
-  const placer = b => h("fieldset.scene-free", h("legend", b.name, iconButton("fit", `Show the arrows of ${b.name}`, () => V.select(b.i))),
+  const placers = new Map();
+  /** One thing that can be placed anywhere. Opening it chooses it, which shows its arrows. */
+  const placer = b => {
+    const where = h("span.muted"), d = h("details.scene-free", { open: loose.length < 3 }, h("summary", { onclick: () => { if (!d.open) V.select(b.i); } }, b.name, where), h("div", numbers(b)));
+    fields.push(() => { where.textContent = at(b).p.map(x => tidy(x, 3)).join(", ") + " m"; });
+    placers.set(b.i, d);
+    return d;
+  };
+  const numbers = b => [
     ["x", "y", "z"].map((a, i) => number(a, b.name, () => at(b).p[i], v => { const w = at(b), p = [...w.p]; p[i] = v; V.pose.bodies[b.name] = { p, q: w.q }; }, "m", 0.01, 4)),
-    ["roll", "pitch", "yaw"].map((a, i) => number(a, b.name, () => toRPY(at(b).q)[i] * DEG, v => { const w = at(b), e = toRPY(w.q); e[i] = v / DEG; V.pose.bodies[b.name] = { p: [...w.p], q: fromRPY(e) }; }, "deg", 1, 2)));
+    ["roll", "pitch", "yaw"].map((a, i) => number(a, b.name, () => toRPY(at(b).q)[i] * DEG, v => { const w = at(b), e = toRPY(w.q); e[i] = v / DEG; V.pose.bodies[b.name] = { p: [...w.p], q: fromRPY(e) }; }, "deg", 1, 2))];
+  /** Point out the numbers of the chosen thing. */
+  const chose = () => { for (const [i, f] of placers) { f.dataset.on = String(i === V.selected); if (i === V.selected) f.open = true; } placers.get(V.selected)?.scrollIntoView({ block: "nearest" }); };
   const card = () => {
     fields = [];
     const foot = h("div.row"), some = () => Object.keys(V.pose.joints).length + Object.keys(V.pose.bodies).length > 0;
@@ -92,5 +102,5 @@ export function posing(V) {
     }
     return null;
   };
-  return { possible: turning.length + loose.length > 0, turning, loose, card, grab, arrows, arrowAt };
+  return { chose, possible: turning.length + loose.length > 0, turning, loose, card, grab, arrows, arrowAt };
 }

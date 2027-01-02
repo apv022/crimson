@@ -14,6 +14,8 @@ const quantity = v => typeof v === "number" ? withUnit(num(v), "s") : v;
 const about = d => [d.model?.file?.split("/").pop(), d.control?.type && d.control.type !== "none" ? d.control.type.replace(/-/g, " ") : "no controller", d.sensors?.length && `${d.sensors.length} ${d.sensors.length === 1 ? "sensor" : "sensors"}`, d.simulation?.duration && quantity(d.simulation.duration)].filter(Boolean).join(", ");
 
 export default function lab(ctx) {
+  const path = ctx.route.args.join("/");
+  if (path) return import("./experiment.js").then(m => m.default(ctx, path));
   const project = ctx.route.project, known = new Map(); // path -> {size, data | error}
   ctx.title("Lab");
   const warn = h("div"), experiments = h("ul.rows.lab-rows"), models = h("ul.rows.lab-rows"), results = h("section.study-results", { "aria-label": "Newest result" });
@@ -45,13 +47,12 @@ export default function lab(ctx) {
 
   const draw = () => {
     const ops = state.operations.length > 0, sim = operation("robot.simulate"), lacks = sim?.missing?.length;
-    fill(warn, lacks > 0 && h("div.alert", { data: { tone: "warn" } }, icon("warning"), h("div", h("p", `Simulating needs ${toolNames(sim.missing)}. Checking and inspecting work without it.`), h("a", { href: "#/tools" }, "How to install it"))));
+    fill(warn, lacks > 0 && h("div.alert", { data: { tone: "warn" } }, icon("warning"), h("div", h("p", `Simulating needs ${toolNames(sim.missing)}. Setting up, checking and inspecting work without it.`), h("a", { href: "#/tools" }, "How to install it"))));
     const ex = files(f => isExperiment(f.path)), mo = files(f => isModel(f.path) && !f.path.startsWith("runs/"));
     fill(experiments, ex.map(f => {
       const k = known.get(f.path), d = k?.data, name = d?.title || f.name;
-      return h("li", h("div.row-text", h("b", h("a", { href: `#/p/${project}/file/${f.path}` }, name)), h("span.muted.small", k?.error || (d ? about(d) : "…")), d?.description && h("span.muted.small.clamp", d.description)), !k?.error && h("div.row",
-        ops && does("experiment.check") && run("Check", name, "check", () => start(project, "experiment.check", { experiment: f.path }, `Check: ${name}`), "", { quiet: true }),
-        ops && does("experiment.check") && run("Inspect in 3-D", name, "mesh", () => start(project, "experiment.check", { experiment: f.path }, `Inspect: ${name}`), "scene"),
+      return h("li", h("div.row-text", h("b", h("a", { href: k?.error ? `#/p/${project}/file/${f.path}` : `#/p/${project}/lab/${f.path}` }, name)), h("span.muted.small", k?.error || (d ? about(d) : "…")), d?.description && h("span.muted.small.clamp", d.description)), !k?.error && h("div.row",
+        h("a.ui-button", { href: `#/p/${project}/lab/${f.path}`, "aria-label": `Set up: ${name}`, data: { size: "sm" } }, icon("settings"), "Set up"),
         sim && run("Simulate", name, "run", () => simulate(project, f.path), "", { primary: true, disabled: lacks > 0 || null })));
     }), !ex.length && h("li.none", "An experiment links a model, a world, motors, sensors and a controller. Make one from a model below, or start a new project from the robot arm, mobile robot or quadcopter example."));
     fill(models, mo.map(f => h("li", h("div.row-text", h("b", h("a", { href: `#/p/${project}/file/${f.path}` }, f.name)), h("span.muted.small", f.path)), h("div.row",
@@ -67,12 +68,12 @@ export default function lab(ctx) {
   const soon = () => { clearTimeout(timer); timer = setTimeout(() => !ctx.signal.aborted && draw(), 30); };
   /** The smallest valid experiment; the check then says what is still open. */
   const create = async model => {
-    const title = await askText({ title: "New experiment", label: "Title", value: `${model.split("/").pop().replace(/\.\w+$/, "").replace(/[-_]/g, " ")} drop test`, hint: `Uses ${model}, a ground and gravity, and no controller. Edit the file to add motors, sensors and control.`, ok: "Create" });
+    const title = await askText({ title: "New experiment", label: "Title", value: `${model.split("/").pop().replace(/\.\w+$/, "").replace(/[-_]/g, " ")} drop test`, hint: `Uses ${model}, a ground and gravity, and no controller. Add motors, sensors and control in the file itself.`, ok: "Create" });
     if (!title) return;
     const path = `experiments/${slug(title)}.json`;
     try {
       await action("write_file", { project, path, create_only: true, text: JSON.stringify({ format: "crimson-experiment/1", title, model: { file: model }, world: { gravity: [0, 0, -9.80665], ground: { friction: 0.8 } }, control: { type: "none" }, simulation: { duration: "5 s", timestep: "1 ms", record_rate: "50 Hz", seed: 1 } }, null, 2) + "\n" });
-      location.hash = `#/p/${project}/file/${path}`;
+      location.hash = `#/p/${project}/lab/${path}`;
     } catch (e) { toast(e.message, { tone: "danger" }); }
   };
 
@@ -82,6 +83,6 @@ export default function lab(ctx) {
     h("section", h("h2", "Experiments"), experiments), h("section", h("h2", "Robot models"), models), h("section", h("h2", "Results"), recent.el)), results));
   draw();
   const first = newest();
-  if (first) { want = first.id; show(first.id); } else fill(results, empty("mesh", "No result yet", "Check, inspect or simulate an experiment. The result appears here."));
+  if (first) { want = first.id; show(first.id); } else fill(results, empty("mesh", "No result yet", "Set up an experiment and simulate it. The result appears here."));
   ctx.keys = { cancel: () => { const s = state.runs.get(shown); if (s && running(s.status)) act.cancel(project, shown); } };
 }

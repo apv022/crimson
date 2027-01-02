@@ -35,7 +35,7 @@
   --ui-button-pad-sm: 10px;
   --ui-font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, Cantarell, sans-serif;
 }
-@media (pointer: coarse) { :root { --ui-control: 42px; --ui-button-h: 42px; --ui-button-h-sm: 38px; } }
+@media (pointer: coarse) { :root { --ui-control: 44px; --ui-button-h: 44px; --ui-button-h-sm: 44px; } .ui-icon-button { min-width: 44px; } }
 
 html, body { height: 100%; }
 body { font-size: 13px; line-height: 1.45; overflow: hidden; }
@@ -87,7 +87,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--ui-border); border-radius: 4px; 
 .ui-switch::before { width: 14px; height: 14px; }
 .ui-switch:checked { background: var(--fill); border-color: var(--fill); }
 .ui-switch:checked::before { background: #fff; translate: 14px 0; }
-@media (pointer: coarse) { .ui-input, .ui-select, .ui-textarea { font-size: 16px; } .ui-select.mini { font-size: 13px; min-height: 38px; } }
+@media (pointer: coarse) { .ui-input, .ui-select, .ui-textarea { font-size: 16px; } .ui-select.mini { font-size: 13px; min-height: 44px; } }
 .ui-menu { font-size: 13px; min-width: 190px; }
 .menu-wrap { display: inline-flex; min-width: 0; }
 .ui-dialog-header h2 { font-size: 15px; }
@@ -301,7 +301,7 @@ ul.plain .ui-icon { width: 14px; height: 14px; margin-top: 2px; color: var(--ui-
 .seg > :hover { color: var(--ui-text); }
 .seg > [aria-checked="true"], .seg > [aria-pressed="true"], .seg > [aria-current="true"] { background: var(--ui-surface); color: var(--ui-text); box-shadow: 0 1px 2px #0003; }
 .seg > .off { opacity: .6; }
-@media (pointer: coarse) { .seg > * { min-height: 36px; } }
+@media (pointer: coarse) { .seg > * { min-height: 44px; } .sec > summary { min-height: 44px; } }
 .rule { padding: 9px 0; border-bottom: 1px solid var(--ui-border); display: flex; flex-direction: column; gap: 6px; }
 .rule-main { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px 10px; }
 .rule-more { display: flex; gap: 10px; align-items: flex-end; }
@@ -329,6 +329,7 @@ ul.plain .ui-icon { width: 14px; height: 14px; margin-top: 2px; color: var(--ui-
 .study-results { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
 .results-head { display: flex; align-items: center; gap: 12px; min-height: 45px; padding: 0 14px; color: var(--ui-muted); font-size: 12px; }
 .results-head h2 { color: var(--ui-text); }
+.results-head .seg { align-self: center; }
 
 /* ---------- approvals, activity ---------- */
 .approval { padding: 14px 16px; border: 1px solid var(--ui-border); border-radius: 9px; background: var(--ui-surface); display: flex; flex-direction: column; gap: 9px; }
@@ -363,7 +364,7 @@ ul.plain .ui-icon { width: 14px; height: 14px; margin-top: 2px; color: var(--ui-
   .only-narrow { display: inline-flex !important; }
   .only-wide { display: none; }
   .topbar { height: 48px; gap: 4px; }
-  .switcher { max-width: 48vw; height: 40px; }
+  .switcher { max-width: 48vw; height: 44px; }
   .brand, .find, .inbox { display: none; }
   .no-project .brand { display: flex; }
   .frame, .no-side .frame { grid-template-columns: minmax(0, 1fr); position: relative; }
@@ -372,8 +373,8 @@ ul.plain .ui-icon { width: 14px; height: 14px; margin-top: 2px; color: var(--ui-
   .drawer .sidebar { translate: 0 0; visibility: visible; }
   .drawer .shade { display: block; position: fixed; inset: 0; z-index: 19; background: var(--ui-scrim); }
   .grip { display: none; }
-  .sidebar nav a, .side-list a, .tree [role="treeitem"], .sidebar summary { min-height: 40px; }
-  .side-tools .ui-button { min-height: 40px; width: 40px; }
+  .sidebar nav a, .side-list a, .tree [role="treeitem"], .sidebar summary { min-height: 44px; }
+  .side-tools .ui-button { min-height: 44px; width: 44px; }
   .ui-toasts { inset-block-end: calc(61px + var(--ui-inset-bottom)); }
   .tabbar { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding-bottom: var(--ui-inset-bottom); background: var(--ui-surface); border-top: 1px solid var(--ui-border); }
   .tabbar > * { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 52px; border: 0; background: none; color: var(--ui-muted); font-size: 11px; font-weight: 550; text-decoration: none; }
