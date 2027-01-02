@@ -1,0 +1,61 @@
+# What goes into Crimson's packs. packs.py resolves this into lock.json (exact
+# files and hashes) and builds from the lock alone. docs/PACKS.md explains it.
+version = "2027.1"
+
+# --- upstream packages --------------------------------------------------------
+
+[conda]
+tools = ["patchelf", "zstd"]
+solvers = ["python=3.14", "numpy", "scipy", "sympy", "matplotlib-base", "fmpy", "pytest", "octave", "octave-control", "octave-signal", "gnuplot", "ngspice", "gmsh", "calculix", "freecad", "maxima", "bubblewrap", "git"]
+
+[wheels.mujoco]
+version = "4.2.0"
+file = "py3-none-any"
+
+[wheels.mujoco-core]
+version = "4.2.0"
+file = "cp314-cp314-manylinux.*x86_64"
+
+[extra.solvers]
+wheels = ["mujoco", "mujoco-core"]
+libdirs = ["lib/python3.14/site-packages/mujoco"]  # its plugins count on Python having loaded the library
+
+# --- packs ---------------------------------------------------------------------
+
+[[pack]]
+name = "core"
+tree = "solvers"
+title = "Core solvers"
+summary = "Python with NumPy, SciPy, SymPy and Matplotlib, GNU Octave, Maxima, ngspice, Gmsh, CalculiX, MuJoCo, FMPy, gnuplot, git and bubblewrap."
+packages = [
+  "python", "python_abi", "numpy", "scipy", "sympy", "mpmath", "gmpy2", "matplotlib-base", "contourpy", "cycler", "fonttools", "kiwisolver", "packaging", "pillow", "pyparsing",
+  "python-dateutil", "six", "munkres", "pytest", "iniconfig", "pluggy", "pygments", "fmpy-base", "attrs", "lark", "lxml", "msgpack-python", "jinja2", "markupsafe", "nbformat", "python-fastjsonschema",
+  "jsonschema", "jsonschema-specifications", "referencing", "rpds-py", "traitlets", "jupyter_core", "platformdirs", "typing_extensions", "mujoco", "mujoco-core",
+  "octave", "octave-control", "octave-signal", "gnuplot", "fontconfig", "font-ttf-dejavu-sans-mono", "font-ttf-ubuntu",
+  "ngspice-exe", "gmsh", "calculix", "maxima", "ecl", "bubblewrap",
+]
+files = ["bin/git", "share/git-core/templates/*", "share/terminfo/78/xterm*", "share/terminfo/6c/linux", "share/terminfo/64/dumb"]
+drop = [
+  # for building other programs, or for reading
+  "include/*", "*.a", "*.la", "*/pkgconfig/*", "*/cmake/*", "*.h", "*.hpp", "*.pxd", "*.pyx", "*.pyi", "*.f90", "*.c", "*.cpp", "share/man/*", "share/info/*", "share/doc/*", "share/gtk-doc/*", "share/gettext/*", "share/locale/*", "share/bash-completion/*",
+  "share/zsh/*", "share/emacs/*", "share/applications/*", "share/mime/*", "share/icons/*", "share/metainfo/*", "share/appdata/*", "etc/conda/*", "etc/pixi/*", "bin/.*", "*/tests/*", "*/test/*", "*/testing/tests/*", "*.opt-1.pyc", "*.opt-2.pyc", "*/__pycache__/*",
+  # Python's own parts that no study uses
+  "lib/python3.14/idlelib/*", "lib/python3.14/tkinter/*", "lib/python3.14/turtle*", "lib/python3.14/ensurepip/*", "lib/python3.14/config-3*", "lib/python3.14/lib-dynload/_tkinter*", "lib/python3.14/lib-dynload/_test*", "bin/idle*", "bin/python3*-config", "bin/2to3*",
+  # windows and editors
+  "*/mpl_toolkits/axes_grid1/tests/*", "*/fmpy/gui/*", "bin/fmpy-gui", "*/fmpy/cswrapper/*", "libexec/gnuplot/*", "bin/xmaxima", "share/maxima/*/xmaxima/*", "share/maxima/*/doc/*", "share/maxima/*/tests/*", "share/maxima/*/demo/*", "share/maxima/*/src/*",
+  "libexec/octave/*/exec/*/octave-gui", "libexec/octave/*/exec/*/octave-svgconvert", "bin/octave", "bin/octave-11*", "bin/mkoctfile*", "bin/octave-config*", "share/octave/*/etc/tests/*", "lib/octave/*/oct/*/__init_qt__*", "lib/octave/*/oct/*/__init_fltk__*", "lib/octave/*/oct/*/__init_gnuplot__.tst",
+  "lib/octave/*/oct/*/audiodevinfo*", "lib/octave/*/oct/*/audioread*",
+  "lib/ecl-*/ecl", "lib/gmsh.jl", "lib/liboctgui*", "lib/libgmsh.so*", "bin/onelab.py", "bin/fc-*",
+]
+modules = ["numpy", "scipy", "sympy", "mpmath", "matplotlib", "pytest", "fmpy", "mujoco"]
+
+[pack.tools]
+python = { path = "bin/python3", package = "python", check = ["-I", "-c", "import numpy, scipy.linalg, sympy, mujoco"] }
+octave = { path = "bin/octave-cli", package = "octave", check = ["--version"] }
+gnuplot = { path = "bin/gnuplot", package = "gnuplot", check = ["--version"] }
+ngspice = { path = "bin/ngspice", package = "ngspice-exe", check = ["-v"] }
+gmsh = { path = "bin/gmsh", package = "gmsh", check = ["--version"] }
+calculix = { path = "bin/ccx", package = "calculix", check = ["-v"] }
+maxima = { path = "bin/maxima", package = "maxima", check = ["--version"] }
+git = { path = "bin/git", package = "git", check = ["--version"] }
+bwrap = { path = "bin/bwrap", package = "bubblewrap", check = ["--version"] }

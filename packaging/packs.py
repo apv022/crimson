@@ -36,7 +36,7 @@ def lock(): return json.loads((HERE / "lock.json").read_text())
 def solve(name, specs):
     """Asks micromamba which conda-forge packages meet specs."""
     mm = os.environ.get("MICROMAMBA") or shutil.which("micromamba") or sys.exit("set MICROMAMBA to a micromamba program")
-    env = {**os.environ, "MAMBA_ROOT_PREFIX": str(WORK / "mamba"), "CONDA_OVERRIDE_GLIBC": "2.28", "CONDA_OVERRIDE_CUDA": ""}
+    env = {**os.environ, "MAMBA_ROOT_PREFIX": str(WORK / "mamba"), "CONDA_OVERRIDE_GLIBC": "2.28", "CONDA_OVERRIDE_CUDA": "", "CONDA_OVERRIDE_ARCHSPEC": "x86_64"}
     r = subprocess.run([mm, "create", "--dry-run", "-y", "--json", "--override-channels", "-c", "conda-forge", "-p", str(WORK / "nowhere"), *specs], env=env, capture_output=True, text=True)
     try: links = json.loads(r.stdout)["actions"]["LINK"]
     except (ValueError, KeyError): sys.exit(f"{name}: no solution\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}")
@@ -385,7 +385,9 @@ def closure(tree, start, libdirs, host_ok):
     keep, todo, missing = set(), sorted(start), {}
     def add(rel):
         while rel not in keep:
-            keep.add(rel); p = tree.root / rel
+            p = tree.root / rel
+            if p.is_dir() and not p.is_symlink(): return
+            keep.add(rel)
             if p.is_symlink():
                 rel = os.path.normpath(os.path.join(os.path.dirname(rel), os.readlink(p)))
                 if not os.path.lexists(tree.root / rel): return
@@ -458,7 +460,7 @@ def prepare(r, l, name):
     link_conda(tree, l["conda"][name])
     py = next((p["version"].rsplit(".", 1)[0] for p in l["conda"][name] if p["name"] == "python"), None)
     for w in r.get("extra", {}).get(name, {}).get("wheels", []): link_wheel(tree, l["wheels"][w], py)
-    return tree, ["lib"], True
+    return tree, ["lib", *r.get("extra", {}).get(name, {}).get("libdirs", [])], True
 
 
 def bytecode(tree, keep):
@@ -476,7 +478,9 @@ def bytecode(tree, keep):
     for r in py:
         for old in (tree.root / r).parent.glob(f"__pycache__/{Path(r).stem}.cpython-*.pyc"): old.unlink()
     out = run(exe, "-I", "-B", script, input="\n".join(py), cwd=tree.root, capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0"}).stdout.split("\n")
-    made = {o for o in out if o}
+    # Marshalled texts carry their length, so a path in them cannot be shortened
+    # in place: Python compiles those few files itself.
+    made = {o for o in out if o and PREFIX.encode() not in (tree.root / o).read_bytes()}
     for o in made: tree.owner[o] = tree.owner.get(re.sub(r"__pycache__/([^/]+?)\.cpython-\d+\.pyc$", r"\1.py", o), "")
     return made
 
@@ -508,13 +512,18 @@ def cmd_build(args):
     out = Path(args[0]); out.mkdir(parents=True, exist_ok=True)
     r, l = recipe(), lock()
     WORK.mkdir(parents=True, exist_ok=True); cmd_fetch(None)
-    shared, trees, index = {}, {}, {}  # shared: hash -> (pack, path) of files in packs that others may refer to
+    only, known = set(args[1:]), HERE.parent / "internal/packs/known.json"
+    index = json.loads(known.read_text()) if known.exists() else {}
+    index = {n: v for n, v in index.items() if n in {p["name"] for p in r["pack"]}}
+    shared, trees = {}, {}  # shared: hash -> (pack, path) of files in packs that others may refer to
     for pack in r["pack"]:
         name = pack["name"]
+        if only and name not in only:
+            if any(name in p.get("requires", []) for p in r["pack"] if p["name"] in only): shared.update({h: (name, f) for h, f in json.loads((WORK / f"shared-{name}.json").read_text()).items()})
+            continue
         if pack["tree"] not in trees:
             say("linking", pack["tree"]); trees[pack["tree"]] = prepare(r, l, pack["tree"])
             octave_packages(trees[pack["tree"]][0])
-            taken = set()
         tree, libdirs, host_ok = trees[pack["tree"]]
         for src, dst in pack.get("copy", {}).items():
             tree.write(dst, (HERE / src).read_bytes(), "crimson", 0o755 if dst.startswith("bin/") else 0o644)
@@ -525,7 +534,10 @@ def cmd_build(args):
         keep.discard("")
         keep = {k for k in keep if not match(k, pack.get("drop_last", []))}
         index[name] = write(out, r, pack, tree, keep, {h: v for h, v in shared.items() if v[0] in pack.get("requires", [])}, shared)
-    (out / "packs.json").write_text(json.dumps(index, indent=1, sort_keys=True) + "\n")
+        (WORK / f"shared-{name}.json").write_text(json.dumps({h: v[1] for h, v in shared.items() if v[0] == name}))
+        # Crimson installs only the packs that it was built with.
+        known.parent.mkdir(parents=True, exist_ok=True)
+        known.write_text(json.dumps(index, indent=1, sort_keys=True) + "\n")
 
 
 def write(out, r, pack, tree, keep, have, shared):
@@ -538,7 +550,7 @@ def write(out, r, pack, tree, keep, have, shared):
             n = 2
             while rel in keep and (tree.root / rel).read_bytes() != f.read_bytes(): rel = f"share/licenses/{o}/{n}-{f.name}"; n += 1
             tree.write(rel, f.read_bytes(), o); keep.add(rel)
-    mark = PREFIX.encode()
+    mark, glibc = PREFIX.encode(), (2, 17)
     for rel in sorted(keep):
         p = tree.root / rel
         if p.is_symlink():
@@ -549,6 +561,7 @@ def write(out, r, pack, tree, keep, have, shared):
         e = {"p": rel, "s": len(data), "h": hashlib.sha256(data).hexdigest()}
         if p.stat().st_mode & 0o111: e["x"] = 1
         if mark in data: e["r"] = "octave" if rel.endswith("/octave_packages") else "bin" if b"\0" in data else "text"
+        if data[:4] == b"\x7fELF" and not pack.get("own_libc"): glibc = max([glibc, *((2, int(v)) for v in re.findall(rb"\0GLIBC_2\.(\d+)(?=[.\0])", data))])
         size += len(data)
         if e["h"] in own: e["same"] = own[e["h"]]
         elif e["h"] in have and len(data) > 4096: e["from"], e["same"] = have[e["h"]]
@@ -561,8 +574,8 @@ def write(out, r, pack, tree, keep, have, shared):
     for id, t in pack.get("tools", {}).items():
         if t["path"] not in keep: sys.exit(f"{name}: the program {t['path']} of {id} is not in the pack")
         v = t.get("version") or versions[t["package"]]
-        tools[id] = {"path": t["path"], "version": re.sub(r"^\d+:|[+-].*$", "", v) if "version" not in t else v, **({"env": t["env"]} if "env" in t else {})}
-    manifest = {"format": "crimson-pack/1", "name": name, "version": version, "title": pack["title"], "summary": pack["summary"], "arch": "linux-amd64", "glibc": "" if not pack.get("glibc") else pack["glibc"],
+        tools[id] = {"path": t["path"], "version": re.sub(r"^\d+:|[+-].*$", "", v) if "version" not in t else v, **{k: t[k] for k in ("env", "check") if k in t}}
+    manifest = {"format": "crimson-pack/1", "name": name, "version": version, "title": pack["title"], "summary": pack["summary"], "arch": "linux-amd64", "glibc": "" if pack.get("own_libc") else "%d.%d" % glibc,
                 "requires": pack.get("requires", []), "prefix": PREFIX, "size": size, "tools": tools, "modules": pack.get("modules", []),
                 "components": [{k: v for k, v in tree.parts[o].items() if k != "licenses"} for o in owners], "files": files}
     text = json.dumps(manifest, separators=(",", ":"), sort_keys=True).encode()
@@ -578,7 +591,7 @@ def write(out, r, pack, tree, keep, have, shared):
     z.stdin.close()
     if z.wait(): sys.exit("zstd failed")
     tmp.rename(path)
-    info = {"file": path.name, "sha256": sha(path), "id": hashlib.sha256(text).hexdigest()[:12], "packed": path.stat().st_size, "unpacked": size, "files": len(files), "components": len(owners)}
+    info = {"file": path.name, "sha256": sha(path), "id": hashlib.sha256(text).hexdigest(), "version": version, "title": pack["title"], "summary": pack["summary"], "requires": pack.get("requires", []), "tools": sorted(tools), "packed": path.stat().st_size, "unpacked": size, "files": len(files), "components": len(owners)}
     say(f"{name}: {info['packed'] / 1e6:.0f} MB packed, {size / 1e6:.0f} MB unpacked ({sum(e['s'] for e in files if e.get('from')) / 1e6:.0f} MB shared with other packs), {len(files)} files of {len(owners)} packages")
     return info
 
