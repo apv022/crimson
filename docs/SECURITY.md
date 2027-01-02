@@ -124,6 +124,11 @@ Some parts get more:
 | Git actions | Read or write the project. Nothing a repository's configuration names is run; repositories that define filters, and `.git` files (worktrees, submodules), are refused |
 | `avr.flash` | One serial device |
 
+Solver packs are programs, so only those whose manifest hash is built into this
+Crimson are unpacked: neither an agent nor a file in a project can bring its
+own. Every file is checked, nothing is written outside the packs folder, and
+deleting a pack needs approval when an agent asks. See [PACKS.md](PACKS.md).
+
 `serial.monitor` opens the serial port in Crimson itself, without a separate
 process.
 

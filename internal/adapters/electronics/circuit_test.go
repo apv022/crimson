@@ -370,6 +370,22 @@ func TestBadCircuits(t *testing.T) {
 	}
 }
 
+// The analog code models are files of their own beside ngspice, and a start
+// file names them: an installation can lose them without anything else failing.
+func TestCodeModels(t *testing.T) {
+	b := spice(t)
+	b.file("circuits/model.cir", `XSPICE gain block
+V1 in 0 1.5
+A1 in out amp
+.model amp gain(gain=4 in_offset=0.25)
+Rl out 0 1k
+.tran 1u 10u
+.end
+`)
+	r := b.ok("circuit.deck", `{"netlist":"circuits/model.cir"}`)
+	near(t, r, "final_v_out", 4*(1.5+0.25), 1e-9)
+}
+
 func TestNetlistFile(t *testing.T) {
 	b := spice(t)
 	b.file("circuits/amp.cir", `Common emitter stage

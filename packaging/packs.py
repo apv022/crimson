@@ -741,6 +741,14 @@ def cmd_notices(args):
             out.append(f"| {cell(c['name'])} | {cell(c['version'])} | {cell(c['license'])} | {cell(c['download'])} sha256:{c['sha256']} | {cell(src)} |")
         out.append("")
     Path(args[1]).write_text("\n".join(out))
+    doc = HERE.parent / "docs/PACKS.md"
+    text, rows = doc.read_text(), ""
+    for name in sorted(index, key=lambda n: (n != "core", n)):
+        m, k = manifest_of(packs / index[name]["file"]), index[name]
+        rows += f"| `{name}` | {m['summary']}{' Needs ' + ', '.join(m['requires']) + '.' if m['requires'] else ''} | {k['packed'] / 1e6:.0f} MB | {k['unpacked'] / 1e6:.0f} MB | {m['glibc'] or 'its own'} |\n"
+    total = [sum(k[w] for k in index.values()) / 1e9 for w in ("packed", "unpacked")]
+    rows += f"| all | {sum(k['components'] for k in index.values())} components | {total[0]:.2f} GB | {total[1]:.2f} GB | |\n"
+    doc.write_text(re.sub(r"(<!-- packs -->\n).*?(<!-- /packs -->)", lambda g: g.group(1) + "| Pack | Holds | File | Unpacked | glibc |\n| --- | --- | --- | --- | --- |\n" + rows + g.group(2), text, flags=re.S))
 
 
 if __name__ == "__main__":
