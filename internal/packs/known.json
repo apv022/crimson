@@ -17,6 +17,22 @@
   "unpacked": 335343940,
   "version": "2027.1"
  },
+ "cfd": {
+  "components": 21,
+  "file": "cfd-2027.1.pack",
+  "files": 928,
+  "id": "e7768c4e4770c72475964553450608e95acf53c6ae313bc3ad1afe83f4671a34",
+  "packed": 136431525,
+  "requires": [],
+  "sha256": "08aedca9a879173f00a87c2647b91b87a9ffe5812b1fe01aaa92813dfb761a68",
+  "summary": "OpenFOAM v2412 with its meshing tools, solvers and functions, on one computer.",
+  "title": "Fluid dynamics",
+  "tools": [
+   "openfoam"
+  ],
+  "unpacked": 568731473,
+  "version": "2027.1"
+ },
  "core": {
   "components": 166,
   "file": "core-2027.1.pack",

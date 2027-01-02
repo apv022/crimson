@@ -6,6 +6,8 @@ version = "2027.1"
 
 [conda]
 tools = ["patchelf", "zstd"]
+openfoam = ["openfoam"]
+omc = ["openmodelica-omc"]
 solvers = ["python=3.14", "numpy", "scipy", "sympy", "matplotlib-base", "fmpy", "pytest", "octave", "octave-control", "octave-signal", "gnuplot", "ngspice", "gmsh", "calculix", "freecad", "maxima", "bubblewrap", "git"]
 
 [wheels.mujoco]
@@ -97,3 +99,14 @@ keep = ["lib/python3.14/site-packages/packaging/*.py", "lib/python3.14/site-pack
 
 [pack.tools]
 freecad = { path = "bin/freecadcmd", package = "freecad", check = ["-c", "import Part, MeshPart, Import; print(Part.makeBox(1, 2, 3).Volume)"], says = "6.0" }
+
+[[pack]]
+name = "cfd"
+tree = "openfoam"
+title = "Fluid dynamics"
+summary = "OpenFOAM v2412 with its meshing tools, solvers and functions, on one computer."
+packages = ["openfoam"]
+drop = ["include/*", "tutorials/*", "wmake/*", "platforms/*", "src/*", "applications/*", "doc/*", "man/*", "*/man/*", "share/doc/*", "*.a", "*.H", "*.C", "*.h", "etc/conda/*", "bin/tools/*", "META-INFO/*", "modules/*"]
+
+[pack.tools]
+openfoam = { path = "bin/blockMesh", package = "openfoam", env = ["WM_PROJECT_VERSION=v2412"], check = ["-help"] }
