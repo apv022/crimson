@@ -102,9 +102,26 @@ def plan(cfg, names, start):
     return at
 
 
+JOINTS = ("base_yaw", "shoulder", "elbow", "wrist")
+
+
+def drives_along(name, times):
+    """Drive torques for the planned motion of an arm experiment: the links, the
+    rotors behind the gears, viscous and dry friction."""
+    e, chain = experiment("robot-arm", name), Chain(f"{EXAMPLES}/robot-arm/models/arm.urdf")
+    act = {a["name"]: a for a in e["actuators"]}
+    rotor = [si(act[n]["rotor_inertia"]) * act[n]["gear"] ** 2 for n in JOINTS]
+    wet, dry = ([si(act[n][k]) for n in JOINTS] for k in ("viscous_friction", "coulomb_friction"))
+    at, out = plan(e["control"], JOINTS, {k: si(v) for k, v in e["initial"]["joints"].items()}), []
+    for t in times:
+        q, v, a = at(t)
+        out.append(chain.torque(q, v, a) + np.multiply(rotor, a) + np.multiply(wet, v) + np.multiply(dry, np.sign(np.round(v, 12))))
+    return np.array(out)
+
+
 def arm():
     path = f"{EXAMPLES}/robot-arm/models/arm.urdf"
-    chain, out = Chain(path), []
+    out = []
     e = experiment("robot-arm", "hold-level")
     act = {a["name"]: a for a in e["actuators"]}
 
@@ -141,20 +158,9 @@ def arm():
     reach = lambda share: brentq(lambda t: s.sol(t)[1] - share * s.y[1, -1], 1e-4, 0.299)
     out.append(("motor-step", "rise_time", reach(0.9) - reach(0.1)))
 
-    # Planned motions, with the drives' own inertia and friction.
-    names = ("base_yaw", "shoulder", "elbow", "wrist")
-    arm = [si(act[n]["rotor_inertia"]) * act[n]["gear"] ** 2 for n in names]
-    visc = [si(act[n]["viscous_friction"]) for n in names]
-    dry = [0.3, 0.3, 0.15, 0.04]
-
-    def drive(name, times):
-        e = experiment("robot-arm", name)
-        at = plan(e["control"], names, {k: si(v) for k, v in e["initial"]["joints"].items()})
-        rows = []
-        for t in times:
-            q, v, a = at(t)
-            rows.append(chain.torque(q, v, a) + np.multiply(arm, a) + np.multiply(visc, v) + np.multiply(dry, np.sign(np.round(v, 12))))
-        return np.array(rows)
+    # Planned motions.
+    names = JOINTS
+    drive = drives_along
     carry = drive("carry", np.arange(0, 11.5005, 0.01))
     out.append(("carry", "rms_shoulder_drive_torque", sqrt((carry[:, 1] ** 2).mean())))
     out.append(("carry", "rms_elbow_drive_torque", sqrt((carry[:, 2] ** 2).mean())))

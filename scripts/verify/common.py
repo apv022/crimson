@@ -4,12 +4,14 @@ state folder of its own and reads what its runs recorded.
 Nothing here computes physics, and nothing in this folder imports MuJoCo or
 Crimson's own simulation code.
 """
+import atexit
 import csv
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 
 import numpy as np
@@ -30,6 +32,14 @@ class Crimson:
         self.work = work or tempfile.mkdtemp(prefix="crimson-verify-")
         self.env = dict(os.environ, CRIMSON_HOME=f"{self.work}/home", CRIMSON_PROJECTS=f"{self.work}/projects")
         self.made = set()
+
+    def serve(self):
+        """A server of its own, so that jobs outlive the command that starts them
+        and can be cancelled. It ends with this script."""
+        self.server = subprocess.Popen([BINARY, "serve", "--quiet", "--listen", "127.0.0.1:0"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        atexit.register(self.server.terminate)
+        while not os.path.exists(f"{self.work}/home/server.json"):
+            time.sleep(0.05)
 
     def do(self, action, **args):
         out = subprocess.run([BINARY, "do", action, "--json", "@-"], input=json.dumps(args), capture_output=True, text=True, env=self.env)

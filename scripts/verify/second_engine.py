@@ -12,11 +12,10 @@ import sys
 import xml.etree.ElementTree as ET
 
 import numpy as np
-from byhand import rover_numbers
+from byhand import JOINTS, rover_numbers
 from common import EXAMPLES, G, Crimson, experiment, si, table, urdf_links
 from scipy.integrate import solve_ivp
 
-JOINTS = ("base_yaw", "shoulder", "elbow", "wrist")
 rows, late = [], []
 
 
@@ -225,6 +224,25 @@ def quadcopter(c):
     t = c.simulate(p, "experiments/draught.json", {"control.state": "truth", "simulation.record_rate": 1000, "simulation.duration": 13}).telemetry()
     far, turned = compare(t, 10000, 12000, wind=4.0, k_air=0.5 * 1.225 * 80e-4)
     note("quadcopter, draught", "place in the first 2 s of a 4 m/s wind", far, "m", 2e-2, "")
+
+    # The IMU without noise, against the recorded motion: turning rate and
+    # specific force at the place of the sensor, from second differences.
+    quiet = {f"sensors.imu.{k}": 0 for k in ("gyro_noise", "accel_noise", "gyro_bias", "accel_bias")}
+    t = c.simulate(p, "experiments/mission.json", {**quiet, "control.state": "truth", "simulation.record_rate": 1000, "simulation.duration": 8}).telemetry()
+    h, at = 1e-3, np.array([0, 0, 9.5e-3])
+    k = np.arange(4000, 8000)
+    R = np.array([mat(quat(*a)) for a in zip(*(t[f"quad {x}"][3998:8001] for x in ("roll", "pitch", "yaw")))])
+    place = np.column_stack([t[f"quad {x}"][3998:8001] for x in "xyz"]) + R @ at
+    acc = (place[2:] - 2 * place[1:-1] + place[:-2]) / h**2 + [0, 0, G]
+    force = np.einsum("nji,nj->ni", R[1:-1], acc)
+    d = np.einsum("nji,njk->nik", R[:-2], R[2:])
+    turning = np.column_stack([d[:, 2, 1] - d[:, 1, 2], d[:, 0, 2] - d[:, 2, 0], d[:, 1, 0] - d[:, 0, 1]]) / (4 * h)
+    read = lambda what: np.column_stack([t[f"sensor imu {what} {x}"] for x in "xyz"])
+    gyro, accel = read("gyro")[3999:8000], read("accel")[3999:8000]
+    note("IMU, mission without noise", f"turning rate (up to {abs(gyro).max():.2f} rad/s)", abs(gyro - turning).max(), "rad/s", 5e-2, "")
+    for late_by in (0, 1):
+        gap = np.sqrt(np.mean((accel[late_by:] - force[:len(force) - late_by]) ** 2))
+        note("IMU, mission without noise", f"specific force, RMS, read as {late_by} step(s) old", gap, "m/s2", 5e-2, "")
 
 
 def rover(c):
