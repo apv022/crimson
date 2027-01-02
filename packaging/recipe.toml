@@ -18,6 +18,18 @@ file = "py3-none-any"
 version = "4.2.0"
 file = "cp314-cp314-manylinux.*x86_64"
 
+[archives.modelica-standard-library]
+version = "4.1.0"
+url = "https://github.com/modelica/ModelicaStandardLibrary/releases/download/v4.1.0/ModelicaStandardLibrary_v4.1.0.zip"
+source = "https://github.com/modelica/ModelicaStandardLibrary/archive/refs/tags/v4.1.0.tar.gz"
+license = "BSD-3-Clause"
+home = "https://github.com/modelica/ModelicaStandardLibrary"
+
+[[extra.omc.archives]]
+name = "modelica-standard-library"
+to = "lib/omlibrary/"
+drop = ["*/Resources/helpOM/*", "*/Resources/Documentation/*", "*/Resources/Images/*", "*/Resources/Library/win*", "*/Resources/Library/darwin*", "*/Resources/Library/linux32/*", "*.dll", "*.lib", "ModelicaTest*", "ObsoleteModelica*"]
+
 [extra.solvers]
 wheels = ["mujoco", "mujoco-core"]
 libdirs = ["lib/python3.14/site-packages/mujoco"]  # its plugins count on Python having loaded the library
@@ -109,4 +121,22 @@ packages = ["openfoam"]
 drop = ["include/*", "tutorials/*", "wmake/*", "platforms/*", "src/*", "applications/*", "doc/*", "man/*", "*/man/*", "share/doc/*", "*.a", "*.H", "*.C", "*.h", "etc/conda/*", "bin/tools/*", "META-INFO/*", "modules/*"]
 
 [pack.tools]
-openfoam = { path = "bin/blockMesh", package = "openfoam", env = ["WM_PROJECT_VERSION=v2412"], check = ["-help"] }
+openfoam = { path = "bin/blockMesh", package = "openfoam", env = ["WM_PROJECT_DIR={pack}", "WM_PROJECT_VERSION=v2412"], check = ["-help"] }
+
+[[pack]]
+name = "modelica"
+tree = "omc"
+title = "Modelica"
+summary = "OpenModelica's compiler and simulation libraries, with the C compiler, linker and make that it builds models with."
+packages = ["openmodelica-omc", "gcc_impl_linux-64", "libgcc-devel_linux-64", "binutils_impl_linux-64", "ld_impl_linux-64", "sysroot_linux-64", "kernel-headers_linux-64", "make", "zip", "modelica-standard-library"]
+files = ["lib/libgcc_s.so*", "lib/libgomp*", "lib/libstdc++.so*", "lib/libz.so*", "lib/libcurl.so*"]
+absent = ["libfreebl3.so"]  # of a file that programs are only linked against
+links = { "bin/gcc" = "x86_64-conda-linux-gnu-gcc", "bin/cc" = "x86_64-conda-linux-gnu-gcc", "bin/ar" = "x86_64-conda-linux-gnu-ar", "bin/ld" = "x86_64-conda-linux-gnu-ld" }
+drop = [
+  "share/man/*", "share/info/*", "share/locale/*", "share/doc/*", "etc/conda/*", "*/sysroot/usr/share/*", "*/sysroot/usr/sbin/*", "*/sysroot/sbin/*", "*/sysroot/usr/bin/*", "*/sysroot/usr/libexec/*", "*/sysroot/var/*", "*/sysroot/*/gconv/*", "*/sysroot/usr/lib64/lib*_p.a", "*/sysroot/usr/lib64/audit/*", "*/sysroot/usr/lib64/locale/*", "lib/lib*san.so*",
+  "*/cc1obj*", "*/cc1plus", "*/lto1", "*/liblto_plugin.a", "*/plugin/*", "*/install-tools/*", "*san*.a", "*san*.o", "*/finclude/*", "lib/gcc/*/libstdc++*", "*/include/c++/*", "bin/*-g++", "bin/*-c++", "bin/*-gprof", "bin/*-dwp", "bin/*-lto-dump",
+  "lib/omedit/*", "*/OMSimulatorGui*", "bin/OMSimulator*", "bin/OMEdit*", "*/libSimulationRuntimeRust*", "*/omc/cpp/*", "include/omc/cpp/*", "include/c++/*",
+]
+
+[pack.tools]
+omc = { path = "bin/omc", package = "openmodelica-omc", check = ["--version"] }

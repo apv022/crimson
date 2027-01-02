@@ -54,6 +54,15 @@ def wheel(name, version, want):
             "source": [{"url": s["url"], "sha256": s["digests"]["sha256"]} for s in d["urls"] if s["packagetype"] == "sdist"], "home": (info.get("project_urls") or {}).get("Source", "") or info.get("home_page") or ""}
 
 
+def archive(name, a):
+    """A release archive, by its address."""
+    tmp = WORK / "archive.tmp"; WORK.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(a["url"]) as r, open(tmp, "wb") as f: shutil.copyfileobj(r, f)
+    p = {"name": name, "version": a["version"], "url": a["url"], "sha256": sha(tmp), "size": tmp.stat().st_size, "license": a["license"], "home": a["home"], "source": [{"url": a.get("source", a["url"])}]}
+    cached(p).parent.mkdir(parents=True, exist_ok=True); tmp.rename(cached(p))
+    return p
+
+
 def apt(suite):
     """An apt configuration of its own, so that the lock does not depend on this computer."""
     root = WORK / "apt"
@@ -93,11 +102,13 @@ def debs(suite, packages):
 
 def cmd_lock(only):
     r, old = recipe(), lock() if (HERE / "lock.json").exists() else {}
-    out = {k: dict(old.get(k, {})) for k in ("conda", "wheels", "debs")}
+    out = {k: dict(old.get(k, {})) for k in ("conda", "wheels", "archives", "debs")}
     for name, specs in r["conda"].items():
         if not only or name in only: out["conda"][name] = solve(name, specs)
     for name, w in r.get("wheels", {}).items():
         if not only or name in only: out["wheels"][name] = wheel(name, w["version"], w["file"])
+    for name, a in r.get("archives", {}).items():
+        if not only or name in only: out["archives"][name] = archive(name, a)
     for name, d in r.get("debs", {}).items():
         if not only or name in only: out["debs"][name] = debs(d["suite"], d["packages"])
     (HERE / "lock.json").write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
@@ -124,7 +135,7 @@ def fetch(p):
     return path
 
 
-def everything(l): return [*(p for e in l["conda"].values() for p in e), *l["wheels"].values(), *(p for e in l["debs"].values() for p in e)]
+def everything(l): return [*(p for e in l["conda"].values() for p in e), *l["wheels"].values(), *l["archives"].values(), *(p for e in l["debs"].values() for p in e)]
 
 
 def cmd_fetch(_):
@@ -322,6 +333,17 @@ def link_wheel(tree, w, py):
     tree.parts[w["name"]] = {"name": w["name"], "version": w["version"], "license": w["license"], "home": w["home"], "download": w["url"], "sha256": w["sha256"], "source": w["source"], "recipe": "", "licenses": licenses}
 
 
+def link_archive(tree, a, to, drop):
+    """A zip archive, unpacked into one folder of the tree."""
+    licenses = []
+    with zipfile.ZipFile(fetch(a)) as z:
+        for i in sorted(z.infolist(), key=lambda i: i.filename):
+            if i.is_dir() or not safe(i.filename) or match(i.filename, drop): continue
+            tree.write(to + i.filename, z.read(i), a["name"])
+            if re.search(r"(^|/)(LICEN[CS]E|COPYING)[^/]*$", i.filename, re.I): licenses.append(tree.root / (to + i.filename))
+    tree.parts[a["name"]] = {"name": a["name"], "version": a["version"], "license": a["license"], "home": a["home"], "download": a["url"], "sha256": a["sha256"], "source": a["source"], "recipe": "", "licenses": licenses}
+
+
 def link_debs(tree, packages):
     """Debian packages in a tree that brings its own C library: programs name the
     loader in the pack and look for libraries beside themselves."""
@@ -380,6 +402,30 @@ def elf(path):
         return [text(v) for t, v in tags if t == 1], [x for t, v in tags if t in (15, 29) for x in text(v).split(":") if x], interp
 
 
+def wanted(path):
+    """The symbol versions that an ELF file wants from its libraries."""
+    with open(path, "rb") as f:
+        h = f.read(64)
+        if h[:6] != b"\x7fELF\x02\x01": return []
+        shoff, shsize, shnum = struct.unpack_from("<Q", h, 40)[0], *struct.unpack_from("<HH", h, 58)
+        f.seek(shoff); sh = f.read(shsize * shnum)
+        sec = [struct.unpack_from("<IIQQQQIIQQ", sh, i * shsize) for i in range(shnum if len(sh) == shsize * shnum else 0)]
+        out = []
+        for s in sec:
+            if s[1] != 0x6ffffffe: continue  # SHT_GNU_verneed
+            f.seek(s[4]); d = f.read(s[5]); f.seek(sec[s[6]][4]); names = f.read(sec[s[6]][5])
+            at = 0
+            while True:
+                _, count, _, aux, after = struct.unpack_from("<HHIII", d, at)
+                a = at + aux
+                for _ in range(count):
+                    _, _, _, name, step = struct.unpack_from("<IHHII", d, a)
+                    out.append(names[name:names.index(b"\0", name)].decode()); a += step
+                if not after: break
+                at += after
+        return out
+
+
 def closure(tree, start, libdirs, host_ok):
     """Adds the libraries that the programs in start load, and theirs."""
     keep, todo, missing = set(), sorted(start), {}
@@ -421,7 +467,7 @@ def select(tree, pack, libdirs, host_ok):
     """The files of a pack: packages kept whole, chosen files, and what they load."""
     drop, whole = pack.get("drop", []), set(pack.get("packages", []))
     for n in whole - set(tree.parts): sys.exit(f"{pack['name']}: no package {n} in the tree {tree.name}")
-    start = {r for r, o in tree.owner.items() if (o in whole or match(r, pack.get("files", []))) and not match(r, drop) or match(r, pack.get("keep", []))}
+    start = {r for r, o in tree.owner.items() if (o in whole or match(r, [*pack.get("files", []), *pack.get("links", {})])) and not match(r, drop) or match(r, pack.get("keep", []))}
     for g in pack.get("files", []):
         if not any(fnmatch.fnmatchcase(r, g) for r in start): sys.exit(f"{pack['name']}: nothing matches {g}")
     keep, missing = closure(tree, start, libdirs, host_ok)
@@ -460,6 +506,7 @@ def prepare(r, l, name):
     link_conda(tree, l["conda"][name])
     py = next((p["version"].rsplit(".", 1)[0] for p in l["conda"][name] if p["name"] == "python"), None)
     for w in r.get("extra", {}).get(name, {}).get("wheels", []): link_wheel(tree, l["wheels"][w], py)
+    for a in r.get("extra", {}).get(name, {}).get("archives", []): link_archive(tree, l["archives"][a["name"]], a["to"], a.get("drop", []))
     for c in r.get("patch", []):
         if c["tree"] != name: continue
         f = tree.root / c["file"]
@@ -533,6 +580,8 @@ def cmd_build(args):
         tree, libdirs, host_ok = trees[pack["tree"]]
         for src, dst in pack.get("copy", {}).items():
             tree.write(dst, (HERE / src).read_bytes(), "crimson", 0o755 if dst.startswith("bin/") else 0o644)
+        for rel, target in pack.get("links", {}).items():
+            (tree.root / rel).unlink(missing_ok=True); os.symlink(target, tree.root / rel); tree.owner[rel] = tree.owner[os.path.normpath(os.path.join(os.path.dirname(rel), target))]
         for rel, cmd in pack.get("make", {}).items():
             run(HERE / cmd, tree.root, tree.root / rel, tool("patchelf"), PREFIX); tree.owner[rel] = "crimson"
         keep = select(tree, pack, libdirs, host_ok)
@@ -567,7 +616,7 @@ def write(out, r, pack, tree, keep, have, shared):
         e = {"p": rel, "s": len(data), "h": hashlib.sha256(data).hexdigest()}
         if p.stat().st_mode & 0o111: e["x"] = 1
         if mark in data: e["r"] = "octave" if rel.endswith("/octave_packages") else "bin" if b"\0" in data else "text"
-        if data[:4] == b"\x7fELF" and not pack.get("own_libc"): glibc = max([glibc, *((2, int(v)) for v in re.findall(rb"\0GLIBC_2\.(\d+)(?=[.\0])", data))])
+        if data[:4] == b"\x7fELF" and not pack.get("own_libc"): glibc = max([glibc, *((2, int(m.group(1))) for v in wanted(p) if (m := re.match(r"GLIBC_2\.(\d+)", v)))])
         if e["h"] in own: e["same"] = own[e["h"]]
         elif e["h"] in have and len(data) > 4096: e["from"], e["same"] = have[e["h"]]
         else: blobs.append(rel); own[e["h"]] = rel; size += len(data)
