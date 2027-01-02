@@ -422,18 +422,20 @@ func (s *Store) Remove(name, version string) ([]string, error) {
 	defer unlock()
 	s.forget()
 	list := s.List()
+	chosen := func(p Installed) bool { return p.Name == name && (version == "" || version == filepath.Base(p.Dir)) }
+	for _, p := range list {
+		for _, q := range list {
+			if chosen(p) && p.Active && q.Active && slices.Contains(q.Requires, name) {
+				return nil, fmt.Errorf("the %s pack needs %s: remove %s first", q.Name, name, q.Name)
+			}
+		}
+	}
 	var gone []string
 	for _, p := range list {
-		folder := filepath.Base(p.Dir)
-		if p.Name != name || version != "" && version != folder {
+		if !chosen(p) {
 			continue
 		}
 		if p.Active {
-			for _, q := range list {
-				if q.Active && slices.Contains(q.Requires, name) {
-					return nil, fmt.Errorf("the %s pack needs %s: remove %s first", q.Name, name, q.Name)
-				}
-			}
 			if err := s.activate(name, ""); err != nil {
 				return nil, err
 			}
@@ -441,7 +443,7 @@ func (s *Store) Remove(name, version string) ([]string, error) {
 		if err := s.discard(p.Dir); err != nil {
 			return gone, err
 		}
-		gone = append(gone, folder)
+		gone = append(gone, filepath.Base(p.Dir))
 	}
 	s.forget()
 	if len(gone) == 0 {

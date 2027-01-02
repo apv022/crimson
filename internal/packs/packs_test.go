@@ -221,7 +221,7 @@ func TestInstallUpgradeRemove(t *testing.T) {
 		t.Error(err)
 	}
 	if gone, err := s.Prune(); err != nil || len(gone) != 1 {
-		t.Error(gone, err)
+		t.Error(gone, err, leftovers(s), s.Statuses()[0])
 	}
 	for _, n := range []string{"extra", "core"} {
 		if _, err := s.Remove(n, ""); err != nil {
