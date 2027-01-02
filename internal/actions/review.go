@@ -3,6 +3,7 @@ package actions
 import (
 	"encoding/json"
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -16,8 +17,16 @@ import (
 
 const (
 	previewBytes = 8 << 10
+	previewCode  = 32 << 10
 	previewFiles = 8
 )
+
+// codeFiles are shown first and at greater length: a robot has dozens of mesh
+// files, and the one script among them is what the owner has to read.
+var codeFiles = map[string]bool{".py": true, ".m": true, ".jl": true, ".c": true, ".cc": true, ".cpp": true, ".h": true, ".hpp": true, ".ino": true,
+	".go": true, ".rs": true, ".sh": true, ".mo": true, ".mos": true, ".mac": true, ".f90": true, ".s": true}
+
+func isCode(file string) bool { return codeFiles[strings.ToLower(path.Ext(file))] }
 
 // check validates a call that would start a job, without starting it.
 func (c *Core) check(call *Call) error {
@@ -91,6 +100,7 @@ func (c *Core) review(p *project.Project, call *Call) (inputs map[string]string,
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
+	sort.SliceStable(paths, func(i, j int) bool { return isCode(paths[i]) && !isCode(paths[j]) })
 	for i, path := range paths {
 		if i >= previewFiles {
 			text, cut := clip(strings.Join(paths[i:], "\n"))
@@ -102,17 +112,23 @@ func (c *Core) review(p *project.Project, call *Call) (inputs map[string]string,
 			previews = append(previews, workspace.Preview{Path: path, Text: "(binary or large file)"})
 			continue
 		}
-		text, cut := clip(string(b))
+		size := previewBytes
+		if isCode(path) {
+			size = previewCode
+		}
+		text, cut := clipTo(string(b), size)
 		previews = append(previews, workspace.Preview{Path: path, Text: text, Truncated: cut})
 	}
 	return plan.Inputs, previews, req.Fingerprint(), nil
 }
 
-func clip(s string) (string, bool) {
-	if len(s) <= previewBytes {
+func clip(s string) (string, bool) { return clipTo(s, previewBytes) }
+
+func clipTo(s string, size int) (string, bool) {
+	if len(s) <= size {
 		return s, false
 	}
-	cut := previewBytes
+	cut := size
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}

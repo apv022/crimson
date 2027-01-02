@@ -69,8 +69,17 @@ func value(s *schema.Schema, word string) (any, error) {
 	if err := json.Unmarshal([]byte(trimmed), &v); err == nil {
 		return v, nil
 	}
+	if kind == schema.Array && s.Items != nil && s.Items.Type == schema.String {
+		list := []any{}
+		for _, w := range strings.Split(trimmed, ",") {
+			if w = strings.TrimSpace(w); w != "" {
+				list = append(list, w)
+			}
+		}
+		return list, nil
+	}
 	if kind == schema.Object || kind == schema.Array {
-		return nil, fmt.Errorf("expected JSON, got %q", word)
+		return nil, fmt.Errorf("expected JSON, got %q (@file reads it from a file, @- from standard input)", word)
 	}
 	return word, nil
 }
@@ -202,7 +211,13 @@ func cmdDo(ctx context.Context, words []string) error {
 			args["project"] = p
 		}
 	}
-	raw, err := c.call(ctx, name, args)
+	// An agent reads the answer itself and gets the short form unless it asks;
+	// a person's answer is complete.
+	ask := args
+	if !c.agent() {
+		ask = wantFull(name, args)
+	}
+	raw, err := c.call(ctx, name, ask)
 	if err != nil {
 		return report(err)
 	}
@@ -217,6 +232,8 @@ func cmdDo(ctx context.Context, words []string) error {
 	switch {
 	case strings.HasPrefix(probe.Format, "crimson-run/") && !jobs.Terminal(probe.Status):
 		run = probe.ID
+	case a.Params.Properties["wait"] != nil && a.Effect != actions.Read && probe.Run != "" && !jobs.Terminal(probe.Status):
+		run = probe.Run
 	case name == "approve" && probe.Run != "":
 		var ap struct{ Project, Run string }
 		_ = json.Unmarshal(raw, &ap)
@@ -227,8 +244,14 @@ func cmdDo(ctx context.Context, words []string) error {
 		if err != nil {
 			return report(err)
 		}
-		if name != "approve" {
+		switch {
+		case name == "approve":
+		case probe.Format != "":
 			raw, _ = json.Marshal(rec)
+		default:
+			if raw, err = c.call(ctx, "get_run", map[string]any{"project": project, "run": run}); err != nil {
+				return report(err)
+			}
 		}
 	}
 	var v any
@@ -438,7 +461,7 @@ func cmdShort(ctx context.Context, name string, words []string) error {
 		if *noWait && !c.remote() {
 			return usageError("--no-wait needs a running server (crimson serve or crimson app)")
 		}
-		raw, err := c.call(ctx, "run", args)
+		raw, err := c.call(ctx, "run", wantFull("run", args))
 		if err != nil {
 			return report(err)
 		}

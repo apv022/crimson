@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/apv022/crimson/internal/checks"
@@ -70,12 +71,12 @@ func (m *Manager) submitPipeline(req Request) (*Record, error) {
 	l.cancel = cancel
 	m.publish(l)
 	m.wg.Add(1)
-	go m.chain(ctx, l, req)
+	go m.chain(ctx, l, req, spec)
 	return l.snapshot(), nil
 }
 
 // chain runs the stages one after another. It holds no job slot.
-func (m *Manager) chain(ctx context.Context, l *live, req Request) {
+func (m *Manager) chain(ctx context.Context, l *live, req Request, spec op.Spec) {
 	defer m.wg.Done()
 	defer close(l.done)
 	defer m.unregister(l)
@@ -93,7 +94,7 @@ func (m *Manager) chain(ctx context.Context, l *live, req Request) {
 	var err error
 	for i := 0; i < total && err == nil && ctx.Err() == nil; i++ {
 		var c *Record
-		id, title := study.FirstStage, l.rec.Title
+		id, title := study.FirstStage, spec.Title
 		if i > 0 {
 			st := req.Then[i-1]
 			id = st.ID
@@ -129,7 +130,7 @@ func (m *Manager) chain(ctx context.Context, l *live, req Request) {
 		}
 		children = append(children, c)
 		done[id] = c
-		rows = append(rows, []any{id, c.Operation, c.Status, c.ID, fmt.Sprint(links)})
+		rows = append(rows, []any{id, c.Operation, c.Status, c.ID, strings.Join(links, "; ")})
 		for name, mt := range c.Metrics {
 			res.Set(id+"."+name, mt)
 		}

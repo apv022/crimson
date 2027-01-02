@@ -3,6 +3,8 @@ package actions
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,6 +34,11 @@ func init() {
 	}
 	op.Register(op.Func{S: spec("act.safe", op.Safe), F: run})
 	op.Register(op.Func{S: spec("act.code", op.Code), F: run})
+	op.Register(op.Func{S: op.Spec{ID: "act.linked", Domain: "test", Title: "Linked", Risk: op.Code, Params: schema.Obj(schema.R("list", schema.FilePath("List")))}, F: run,
+		L: func(read func(string) ([]byte, error), params map[string]any) ([]string, error) {
+			b, err := read(params["list"].(string))
+			return strings.Fields(string(b)), err
+		}})
 }
 
 func newCore(t *testing.T) *Core {
@@ -110,9 +117,15 @@ func TestWorkflow(t *testing.T) {
 	if st["status"] != "fail" {
 		t.Fatalf("requirement %v", st)
 	}
-	cmp := do(t, c, agent, "compare", map[string]any{"project": id, "runs": []any{r1["run"], r2["run"]}})
+	cmp := do(t, c, agent, "compare", map[string]any{"project": id, "runs": []any{r1["run"], r2["run"]}, "full": true})
 	if len(cmp["views"].([]any)) != 2 {
 		t.Fatalf("compare %v", cmp)
+	}
+	// 0.3 m and 0.4 m squared: the change is 0.07 m^2, or 7/9 of the first.
+	table := cmp["views"].([]any)[0].(map[string]any)["table"].(map[string]any)
+	row := table["rows"].([]any)[0].([]any)
+	if d, r := row[4].(float64), row[5].(float64); row[0] != "square" || row[1] != "m^2" || math.Abs(d-0.07) > 1e-12 || math.Abs(r-700.0/9) > 1e-9 {
+		t.Fatalf("differences %v", row)
 	}
 	exp := do(t, c, agent, "export", map[string]any{"project": id, "run": r1["run"]})
 	text := do(t, c, agent, "read_file", map[string]any{"project": id, "path": exp["path"]})["text"].(string)
@@ -128,6 +141,28 @@ func TestWorkflow(t *testing.T) {
 	over := do(t, c, agent, "project", map[string]any{"project": "Beam test"})
 	if len(over["runs"].([]any)) != 2 {
 		t.Fatalf("overview %v", over)
+	}
+}
+
+// A page and an agent may edit the same file; the one that read an older
+// version is refused instead of undoing the other's work.
+func TestWriteFileOnlyIfUnchanged(t *testing.T) {
+	c := newCore(t)
+	id := do(t, c, person, "project_create", map[string]any{"name": "Two writers"})["id"].(string)
+	do(t, c, person, "write_file", map[string]any{"project": id, "path": "a.json", "text": "1"})
+	was := do(t, c, person, "read_file", map[string]any{"project": id, "path": "a.json"})["sha256"]
+	now := do(t, c, agent, "write_file", map[string]any{"project": id, "path": "a.json", "text": "2", "if_sha256": was})["sha256"]
+	_, err := tryDo(c, person, "write_file", map[string]any{"project": id, "path": "a.json", "text": "3", "if_sha256": was})
+	var e *Error
+	if !errors.As(err, &e) || e.Code != "conflict" {
+		t.Fatalf("an old version was accepted: %v", err)
+	}
+	f := do(t, c, person, "read_file", map[string]any{"project": id, "path": "a.json"})
+	if f["text"] != "2" || f["sha256"] != now {
+		t.Fatalf("file %v", f)
+	}
+	if _, err := tryDo(c, person, "write_file", map[string]any{"project": id, "path": "new.json", "text": "3", "if_sha256": was}); err == nil {
+		t.Fatal("a file that does not exist cannot be unchanged")
 	}
 }
 

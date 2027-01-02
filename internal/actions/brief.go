@@ -2,12 +2,16 @@ package actions
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/apv022/crimson/internal/checks"
 	"github.com/apv022/crimson/internal/jobs"
+	"github.com/apv022/crimson/internal/jsonx"
 	"github.com/apv022/crimson/internal/op"
+	"github.com/apv022/crimson/internal/project"
 	"github.com/apv022/crimson/internal/schema"
 )
 
@@ -38,32 +42,28 @@ type RunBrief struct {
 
 func (r *RunBrief) runID() string { return r.Run }
 
-const briefLines = 60
+// A robot run reports about a hundred metrics, which fit; views and files are
+// cut earlier.
+const (
+	briefMetrics = 120
+	briefOthers  = 24
+)
 
 func num(f float64) string { return strconv.FormatFloat(f, 'g', 6, 64) }
 
-// Brief summarizes a record.
-func Brief(r *jobs.Record) *RunBrief {
+// Brief summarizes a record. only, when given, picks metrics by name or
+// pattern ("peak_*, tool_error_max").
+func Brief(r *jobs.Record, only string) *RunBrief {
 	b := &RunBrief{Run: r.ID, Status: r.Status, Check: r.Check, Title: r.Title}
 	if r.Error != nil {
 		b.Error = r.Error.Message
 	}
 	add := func(format string, a ...any) { b.Summary = append(b.Summary, fmt.Sprintf(format, a...)) }
+	if !jobs.Terminal(r.Status) {
+		add("%s", strings.TrimSpace(fmt.Sprintf("%.0f %% done. %s", 100*r.Progress, r.Message)))
+	}
 	for _, c := range r.Checks {
 		add("check %s: %s, got %s, expected %s", c.Status, c.Name, c.Actual, c.Expected)
-	}
-	names := make([]string, 0, len(r.Metrics))
-	for n := range r.Metrics {
-		names = append(names, n)
-	}
-	slices.Sort(names)
-	for _, n := range names {
-		m := r.Metrics[n]
-		if m.Text != "" {
-			add("%s = %s", n, m.Text)
-			continue
-		}
-		add("%s", strings.TrimSpace(n+" = "+num(float64(m.Value))+" "+m.Unit))
 	}
 	for _, w := range r.Warnings {
 		add("warning: %s", w)
@@ -75,19 +75,175 @@ func Brief(r *jobs.Record) *RunBrief {
 		}
 		add("%s", strings.TrimSpace(d.Severity+" "+where+": "+d.Message))
 	}
-	for _, v := range r.Views {
+	names := make([]string, 0, len(r.Metrics))
+	chain := r.Kind == "pipeline" && only == ""
+	if chain && len(r.Metrics) > 0 {
+		add("stages below; get_run of a stage's run has its %d metrics, or metrics=\"sim.peak_*\" here", len(r.Metrics))
+	}
+	for n := range r.Metrics {
+		if !chain && matchesAny(only, n) {
+			names = append(names, n)
+		}
+	}
+	slices.Sort(names)
+	for i, n := range names {
+		if i == briefMetrics {
+			add("%d more metrics; pick some with get_run metrics=\"%s*\"", len(names)-i, n[:min(len(n), 4)])
+			break
+		}
+		add("%s", metricLine(n, r.Metrics[n]))
+	}
+	if only != "" {
+		if len(names) == 0 && len(r.Children) == 0 {
+			add("no metric matches %q", only)
+		}
+		return b
+	}
+	for i, v := range r.Views {
+		if i == briefOthers {
+			add("%d more views", len(r.Views)-i)
+			break
+		}
 		add("view %d: %s (%s)", v.Index, v.Title, v.Type)
 	}
-	for _, a := range r.Artifacts {
+	for i, a := range r.Artifacts {
+		if i == briefOthers {
+			add("%d more files", len(r.Artifacts)-i)
+			break
+		}
 		add("file %s (%d bytes)", a.Path, a.Bytes)
 	}
-	if n := len(r.Children); n > 0 {
-		add("%d child runs; see runs or compare", n)
-	}
-	if len(b.Summary) > briefLines {
-		b.Summary = append(b.Summary[:briefLines], "more: call get_run with full=true")
+	// What the numbers rest on belongs in whatever is said about them.
+	for i, a := range r.Assumptions {
+		if i == 12 {
+			add("%d more assumptions; get_run with full=true", len(r.Assumptions)-i)
+			break
+		}
+		add("assumes: %s", a)
 	}
 	return b
+}
+
+func metricLine(name string, m op.Metric) string {
+	if m.Text != "" {
+		return name + " = " + m.Text
+	}
+	return strings.TrimSpace(name + " = " + num(float64(m.Value)) + " " + m.Unit)
+}
+
+// matchesAny reports whether name fits one of the comma separated patterns;
+// no pattern fits everything.
+func matchesAny(patterns, name string) bool {
+	if strings.TrimSpace(patterns) == "" {
+		return true
+	}
+	for _, p := range strings.Split(patterns, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		if ok, _ := path.Match(p, name); ok || !strings.ContainsAny(p, "*?[") && strings.Contains(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// briefParts adds a line for each run that a sweep, search or chain is made
+// of, with the metrics that its checks look at (or those asked for).
+func briefParts(b *RunBrief, p *project.Project, r *jobs.Record, only string) {
+	told := false
+	for i, id := range r.Children {
+		if i == 60 {
+			b.Summary = append(b.Summary, fmt.Sprintf("%d more runs", len(r.Children)-i))
+			return
+		}
+		c, err := jobs.ReadRecord(p, id)
+		if err != nil {
+			continue
+		}
+		line := id
+		if c.Point != nil {
+			line = fmt.Sprintf("%v, run %s", c.Point.Value, id)
+		}
+		line += ": " + c.Status
+		if c.Check != "" {
+			line += ", check " + c.Check
+		}
+		if c.Error != nil {
+			line += ", " + c.Error.Message
+		}
+		var names []string
+		for n := range c.Metrics {
+			if only != "" && matchesAny(only, n) || only == "" && slices.ContainsFunc(c.Checks, func(k checks.Outcome) bool { return k.Metric == n }) {
+				names = append(names, n)
+			}
+		}
+		slices.Sort(names)
+		for _, n := range names[:min(len(names), 8)] {
+			line += "; " + metricLine(n, c.Metrics[n])
+		}
+		b.Summary = append(b.Summary, line)
+		told = told || len(names) > 0
+	}
+	if !told && jobs.Terminal(r.Status) {
+		b.Summary = append(b.Summary, "no checks here say which metrics matter; get_run with metrics=\"name,other_*\" shows them for every run")
+	}
+}
+
+// briefCompare is a comparison as one line per metric that differs, or that
+// was asked for.
+func briefCompare(full *Comparison, only string) map[string]any {
+	var runs, lines []string
+	for _, r := range full.Runs {
+		l := r.ID + ": " + r.Title + ", " + r.Status
+		if r.Check != "" {
+			l += ", check " + r.Check
+		}
+		runs = append(runs, l)
+	}
+	same := 0
+	for _, v := range full.Views {
+		if v.Table == nil {
+			continue
+		}
+		for _, row := range v.Table.Rows {
+			// The last two columns are the largest change and its share in %.
+			n := len(row)
+			name, unit, values, diff, share := fmt.Sprint(row[0]), fmt.Sprint(row[1]), row[2:n-2], row[n-2], row[n-1]
+			if only == "" && diff == jsonx.Float(0) {
+				same++
+				continue
+			}
+			if !matchesAny(only, name) {
+				continue
+			}
+			var parts []string
+			for _, x := range values {
+				switch x := x.(type) {
+				case jsonx.Float:
+					parts = append(parts, num(float64(x)))
+				case nil:
+					parts = append(parts, "none")
+				default:
+					parts = append(parts, fmt.Sprint(x))
+				}
+			}
+			line := label(name, unit) + ": " + strings.Join(parts, " | ")
+			if d, ok := diff.(jsonx.Float); ok && d != 0 {
+				line += " (" + num(float64(d))
+				if r, ok := share.(jsonx.Float); ok {
+					line += ", " + strconv.FormatFloat(float64(r), 'g', 3, 64) + " %"
+				}
+				line += ")"
+			}
+			lines = append(lines, line)
+		}
+	}
+	out := map[string]any{"runs": runs, "metrics": lines, "note": "values in the order of runs; in brackets the largest change from the first run. full=true adds overlaid plots"}
+	if same > 0 {
+		out["same"] = same
+	}
+	return out
 }
 
 // runResult shapes a run for its caller.
@@ -95,7 +251,14 @@ func runResult(c *Call, r *jobs.Record) any {
 	if wantsFull(c) {
 		return r
 	}
-	return Brief(r)
+	only := str(c.Args, "metrics")
+	b := Brief(r, only)
+	if len(r.Children) > 0 {
+		if p, err := openArg(c); err == nil {
+			briefParts(b, p, r, only)
+		}
+	}
+	return b
 }
 
 // briefParams writes an operation's parameters as one line each.

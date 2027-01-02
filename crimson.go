@@ -23,6 +23,12 @@ var webFS embed.FS
 //go:embed all:examples
 var examplesFS embed.FS
 
+//go:embed skills
+var skillsFS embed.FS
+
+// Skills holds the agent skills, one folder each (docs/ADAPTERS.md).
+func Skills() fs.FS { s, _ := fs.Sub(skillsFS, "skills"); return s }
+
 // Version is set at build time with -ldflags "-X github.com/apv022/crimson.Version=...".
 var Version = "0.2.0-dev"
 

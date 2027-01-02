@@ -45,7 +45,7 @@ const (
 	prefix       = "crimson_"
 	metaVersion  = "io.modelcontextprotocol/protocolVersion"
 	metaCapable  = "io.modelcontextprotocol/clientCapabilities"
-	instructions = "Crimson is an engineering workbench. Start with crimson_capabilities and crimson_projects. Long runs return at once; poll crimson_get_run with wait. Actions that execute code or delete need the owner's approval and return an approval id."
+	instructions = "Crimson is an engineering workbench. Start with crimson_skills (instructions per area; read the one that fits with crimson_skill), crimson_projects and crimson_capabilities. Long runs return at once; poll crimson_get_run with wait, and read curves with crimson_samples. Actions that execute code or delete need the owner's approval and return an approval id."
 )
 
 type request struct {

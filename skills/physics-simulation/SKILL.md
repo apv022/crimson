@@ -1,6 +1,6 @@
 ---
 name: physics-simulation
-description: Simulate mechanics and heat conduction with Crimson and check the result against exact solutions. Use for masses, springs and dampers, resonance and natural frequencies, projectiles with drag, pendulums at any amplitude, double pendulums and rod linkages, planar rigid bodies, spinning or tumbling bodies in space, and steady or transient heat conduction in a slab or rectangle. Not for contact, collisions, stress analysis or fluid flow.
+description: Simulate mechanics and heat conduction with Crimson and check the result against exact solutions. Use for masses, springs and dampers, resonance and natural frequencies, projectiles with drag, pendulums at any amplitude, double pendulums and rod linkages, planar rigid bodies, spinning or tumbling bodies in space, and steady or transient heat conduction in a slab or rectangle. Not for contact, collisions, robots with motors and controllers (use robotics-simulation), stress analysis or fluid flow.
 ---
 
 # Physics simulation
@@ -82,7 +82,7 @@ Metrics, plots, an animation for the mechanics operations, a field for
 
 ## Limits
 
-No contact, collisions or joint friction. A double pendulum is chaotic: trust
+No contact, collisions or joint friction; the skill `robotics-simulation` has them. A double pendulum is chaotic: trust
 its energy and the first seconds, not its position after a long time. Heat
 properties are constant. Displacements in `mass-spring` are measured from
 equilibrium, so weight does not appear.

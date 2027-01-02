@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 
 	"github.com/apv022/crimson/internal/checks"
 	"github.com/apv022/crimson/internal/jobs"
+	"github.com/apv022/crimson/internal/op"
 	"github.com/apv022/crimson/internal/project"
 	"github.com/apv022/crimson/internal/report"
 	"github.com/apv022/crimson/internal/schema"
@@ -66,6 +68,28 @@ type RequirementStatus struct {
 	Detail *checks.Outcome `json:"outcome,omitempty"`
 }
 
+// withStages returns a run's metrics, and for a chain also name as the study's
+// own run or else its first other stage reported it.
+func withStages(r *jobs.Record, name string) map[string]op.Metric {
+	if _, ok := r.Metrics[name]; ok || r.Kind != "pipeline" {
+		return r.Metrics
+	}
+	var at []string
+	for n := range r.Metrics {
+		if strings.HasSuffix(n, "."+name) {
+			at = append(at, n)
+		}
+	}
+	slices.Sort(at)
+	if slices.Contains(at, study.FirstStage+"."+name) {
+		at = []string{study.FirstStage + "." + name}
+	}
+	if len(at) == 0 {
+		return r.Metrics
+	}
+	return map[string]op.Metric{name: r.Metrics[at[0]]}
+}
+
 // requirementStatus evaluates each requirement against the newest successful
 // single run of its study.
 func requirementStatus(p *project.Project, runs []jobs.Summary) ([]RequirementStatus, error) {
@@ -77,7 +101,10 @@ func requirementStatus(p *project.Project, runs []jobs.Summary) ([]RequirementSt
 		rec, seen := latest[r.Study]
 		if !seen {
 			for _, x := range runs { // newest first
-				if x.Study == r.Study && x.Status == jobs.Succeeded && x.Kind == "" {
+				// A chain reports the metrics of its stages as "sim.name". Its
+				// stages are runs of the same study, and none has them all.
+				stage := x.Point != nil && x.Point.Param == "stage"
+				if x.Study == r.Study && x.Status == jobs.Succeeded && !stage && (x.Kind == "" || x.Kind == "pipeline") {
 					rec, _ = jobs.ReadRecord(p, x.ID)
 					break
 				}
@@ -85,7 +112,7 @@ func requirementStatus(p *project.Project, runs []jobs.Summary) ([]RequirementSt
 			latest[r.Study] = rec
 		}
 		if rec != nil {
-			o := checks.Evaluate(r, rec.Metrics)
+			o := checks.Evaluate(r, withStages(rec, r.Metric))
 			s.Status, s.Actual, s.Run, s.Detail = o.Status, o.Actual, rec.ID, &o
 		}
 		out = append(out, s)

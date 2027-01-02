@@ -18,9 +18,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/apv022/crimson/internal/checks"
 	"github.com/apv022/crimson/internal/jobs"
+	"github.com/apv022/crimson/internal/jsonx"
 	"github.com/apv022/crimson/internal/op"
 	"github.com/apv022/crimson/internal/project"
 	"github.com/apv022/crimson/internal/safepath"
@@ -109,7 +111,7 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 	if id := str(call.Args, "study"); id != "" {
 		s, err := study.Load(p, id)
 		if err != nil {
-			return nil, Errorf("not_found", "%v", err)
+			return nil, noStudy(p, err)
 		}
 		req = jobs.FromStudy(p, s, call.Actor)
 	} else {
@@ -120,6 +122,9 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 	}
 	if v := str(call.Args, "operation"); v != "" {
 		req.Operation = v
+	}
+	if _, ok := op.Get(req.Operation); !ok {
+		return nil, noOperation(req.Operation)
 	}
 	if v, ok := call.Args["params"].(map[string]any); ok && len(v) > 0 {
 		if req.Study == "" || req.Operation != "" && len(req.Params) == 0 {
@@ -186,6 +191,34 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 		req.Timeout = time.Duration(t * float64(time.Second))
 	}
 	return &req, nil
+}
+
+// noStudy names the studies there are.
+func noStudy(p *project.Project, err error) error {
+	list, lerr := study.List(p)
+	if lerr != nil || len(list) == 0 {
+		return Errorf("not_found", "%v; the project has no studies yet (save_study)", err)
+	}
+	var ids []string
+	for _, s := range list[:min(len(list), 20)] {
+		ids = append(ids, s.ID)
+	}
+	return Errorf("not_found", "%v; there are: %s", err, strings.Join(ids, ", "))
+}
+
+// noOperation points at the operations that an unknown one may have meant.
+func noOperation(id string) error {
+	domain, _, _ := strings.Cut(id, ".")
+	var near []string
+	for _, o := range op.All() {
+		if n := o.Spec().ID; strings.HasPrefix(n, domain+".") || strings.Contains(n, id) {
+			near = append(near, n)
+		}
+	}
+	if len(near) == 0 {
+		return Errorf("not_found", "there is no operation %q; the capabilities action lists them", id)
+	}
+	return Errorf("not_found", "there is no operation %q; near it: %s", id, strings.Join(near[:min(len(near), 20)], ", "))
 }
 
 func checksOf(c *Core, p *project.Project, old *jobs.Record) []checks.Check {
@@ -333,7 +366,7 @@ func init() {
 		}})
 
 	register(&Action{Name: "get_run", Summary: "A run: status, metrics, checks, views and files, with provenance when full.", Quiet: true,
-		Params: schema.Obj(projectParam, runParam, waitField, fullField),
+		Params: schema.Obj(projectParam, runParam, waitField, fullField, schema.F("metrics", schema.Str("Only these metrics").Doc("In the short form: names or patterns separated by commas, such as peak_*,tool_error"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -387,22 +420,33 @@ func init() {
 			return map[string]any{"samples": samples, "next": next}, nil
 		}})
 
-	register(&Action{Name: "view", Summary: "One result view (plot, table, mesh, field, animation or 3-D scene). max_points thins long series for previews.", Quiet: true,
-		Params: schema.Obj(projectParam, runParam, schema.F("index", schema.Int("View").With(0).AtLeast(0)), schema.F("max_points", schema.Int("Points per series").With(2000).Range(0, 1_000_000))),
+	register(&Action{Name: "view", Summary: "One result view (plot, table, mesh, field, animation or 3-D scene). Agents get a description of large kinds, unless full. samples reads single curves.", Quiet: true,
+		Params: schema.Obj(projectParam, runParam, schema.F("index", schema.Int("View").With(0).AtLeast(0)), schema.F("max_points", schema.Int("Points per series").Doc("Thins long series; 0 keeps all. Without it 2000, and 100 in the short form for agents").Range(0, 1_000_000)), fullField),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
 				return nil, err
 			}
-			v, err := jobs.LoadView(p, str(c.Args, "run"), int(c.Args["index"].(float64)), int(c.Args["max_points"].(float64)))
+			full := wantsFull(c)
+			points := 2000
+			if !full {
+				points = 100
+			}
+			if n, ok := c.Args["max_points"].(float64); ok {
+				points = int(n)
+			}
+			v, err := jobs.LoadView(p, str(c.Args, "run"), int(c.Args["index"].(float64)), points)
 			if err != nil {
 				return nil, Errorf("not_found", "%v", err)
+			}
+			if !full {
+				return briefView(v), nil
 			}
 			return v, nil
 		}})
 
-	register(&Action{Name: "artifact", Summary: "Read a file a run produced (text or base64, up to 4 MB).", Quiet: true,
-		Params: schema.Obj(projectParam, runParam, schema.R("path", schema.Str("File"))),
+	register(&Action{Name: "artifact", Summary: "Read a file a run produced (text or base64, up to 4 MB). offset and limit read a part of it; agents get 32 KiB at a time.", Quiet: true,
+		Params: schema.Obj(projectParam, runParam, schema.R("path", schema.Str("File")), schema.F("offset", schema.Int("First byte").With(0).AtLeast(0)), schema.F("limit", schema.Int("Bytes").Range(1, 4<<20))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -416,10 +460,35 @@ func init() {
 			if err != nil {
 				return nil, Errorf("bad_request", "%v (download it from the web page instead)", err)
 			}
-			if strings.ContainsRune(string(b), 0) || !validUTF8(b) {
-				return map[string]any{"base64": base64.StdEncoding.EncodeToString(b)}, nil
+			out := map[string]any{}
+			text := !strings.ContainsRune(string(b), 0) && validUTF8(b)
+			size, limit := len(b), 4<<20
+			if !c.Actor.IsPerson() {
+				limit = 32 << 10
 			}
-			return map[string]any{"text": string(b)}, nil
+			if n, ok := c.Args["limit"].(float64); ok {
+				limit = int(n)
+			}
+			from := min(int(c.Args["offset"].(float64)), size)
+			to := min(from+limit, size)
+			if text {
+				// Cut between characters.
+				for from > 0 && from < size && !utf8.RuneStart(b[from]) {
+					from--
+				}
+				for to < size && to > from && !utf8.RuneStart(b[to]) {
+					to--
+				}
+			}
+			if b = b[from:to]; to < size || from > 0 {
+				out["size"], out["next"] = size, to
+			}
+			if text {
+				out["text"] = string(b)
+			} else {
+				out["base64"] = base64.StdEncoding.EncodeToString(b)
+			}
+			return out, nil
 		}})
 
 	register(&Action{Name: "cancel", Effect: Write, Summary: "Stop a queued or running job.", Params: schema.Obj(projectParam, runParam),
@@ -470,8 +539,9 @@ func init() {
 			return map[string]any{"deleted": str(c.Args, "run")}, nil
 		}})
 
-	register(&Action{Name: "compare", Summary: "Compare runs: metrics side by side and matching plots overlaid.", Quiet: true,
-		Params: schema.Obj(projectParam, schema.R("runs", schema.ArrayOf("Run ids", schema.Str("Run")))),
+	register(&Action{Name: "compare", Summary: "Compare runs: metrics side by side and, when full, matching plots overlaid.", Quiet: true,
+		Params: schema.Obj(projectParam, schema.R("runs", schema.ArrayOf("Run ids", schema.Str("Run"))), fullField,
+			schema.F("metrics", schema.Str("Only these metrics").Doc("In the short form: names or patterns separated by commas"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -481,7 +551,11 @@ func init() {
 			for _, v := range c.Args["runs"].([]any) {
 				ids = append(ids, v.(string))
 			}
-			return Compare(p, ids)
+			full, err := Compare(p, ids)
+			if err != nil || wantsFull(c) {
+				return full, err
+			}
+			return briefCompare(full, str(c.Args, "metrics")), nil
 		}})
 
 	register(&Action{Name: "export", Effect: Write, Summary: "Export a run into reports/: its plotted data as CSV, or the whole run as a zip.",
@@ -552,12 +626,12 @@ func Compare(p *project.Project, ids []string) (*Comparison, error) {
 		labels[i] = fmt.Sprintf("%s · %s", r.Title, r.ID[max(0, len(r.ID)-6):])
 		cols = append(cols, op.Column{Name: labels[i]})
 	}
-	cols = append(cols, op.Column{Name: "max difference"})
+	// Against the first run: the largest change, in the metric's unit and in per cent.
+	cols = append(cols, op.Column{Name: "largest difference"}, op.Column{Name: "relative to the first", Unit: "%"})
 	var rows [][]any
 	for _, n := range order {
 		row := []any{n, names[n]}
-		var base float64 = math.NaN()
-		worst := 0.0
+		base, worst, two := math.NaN(), 0.0, false
 		for i, r := range recs {
 			m, ok := r.Metrics[n]
 			if !ok {
@@ -570,22 +644,33 @@ func Compare(p *project.Project, ids []string) (*Comparison, error) {
 			}
 			v := float64(m.Value)
 			if m.Unit != names[n] {
-				if c, err := units.Convert(fmt.Sprintf("%g %s", v, m.Unit), names[n]); err == nil {
-					v = c
+				c, err := units.Convert(fmt.Sprintf("%g %s", v, m.Unit), names[n])
+				if err != nil { // the same name for another quantity
+					row = append(row, fmt.Sprintf("%g %s", v, m.Unit))
+					continue
 				}
+				v = c
 			}
-			row = append(row, m.Value)
+			row = append(row, jsonx.Float(v))
 			if i == 0 {
 				base = v
-			} else if base != 0 && !math.IsNaN(base) {
-				worst = math.Max(worst, math.Abs(v-base)/math.Abs(base))
+			} else if !math.IsNaN(base) && !math.IsNaN(v) {
+				two = true
+				if math.Abs(v-base) > math.Abs(worst) {
+					worst = v - base
+				}
 			}
 		}
-		diff := any(nil)
-		if !math.IsNaN(base) {
-			diff = strconv.FormatFloat(worst*100, 'g', 3, 64) + " %"
+		var diff, share any
+		if two {
+			diff = jsonx.Float(worst)
+			if worst == 0 {
+				share = 0.0
+			} else if base != 0 { // no percentage of nothing
+				share = jsonx.Float(worst / math.Abs(base) * 100)
+			}
 		}
-		rows = append(rows, append(row, diff))
+		rows = append(rows, append(row, diff, share))
 	}
 	if len(rows) > 0 {
 		out.Views = append(out.Views, op.TableView("Metrics", cols, rows))
