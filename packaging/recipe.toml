@@ -45,16 +45,16 @@ libdirs = ["lib/python3.14/site-packages/mujoco"]  # its plugins count on Python
 
 [debs.embedded]
 suite = "resolute"
-packages = ["gcc-avr", "avr-libc", "binutils-avr", "simavr", "libsimavr-dev", "avrdude"]
+packages = ["gcc-avr", "avr-libc", "binutils-avr", "simavr", "libsimavr-dev", "avrdude", "base-files"]
 
 [debs.openscad]
 suite = "resolute"
-packages = ["openscad"]
+packages = ["openscad", "base-files"]
 libdirs = ["usr/lib"]
 
 [debs.kicad]
 suite = "resolute"
-packages = ["kicad"]
+packages = ["kicad", "base-files"]
 
 # Changes to upstream files. docs/PACKS.md lists them too.
 [[patch]]
@@ -169,7 +169,7 @@ title = "Microcontrollers"
 summary = "avr-gcc and avr-libc for AVR boards such as the Arduino Uno, the simavr simulator and AVRDUDE."
 own_libc = true
 packages = ["gcc-avr", "avr-libc", "binutils-avr", "avrdude", "libsimavr2"]
-files = ["usr/lib64/ld-linux-x86-64.so.2", "usr/include/simavr/*", "usr/bin/simavr", "usr/lib/x86_64-linux-gnu/libsimavr.so*"]
+files = ["usr/lib64/ld-linux-x86-64.so.2", "usr/share/common-licenses/*", "usr/include/simavr/*", "usr/bin/simavr", "usr/lib/x86_64-linux-gnu/libsimavr.so*"]
 drop = ["usr/share/man/*", "usr/share/doc/*", "usr/share/locale/*", "usr/share/info/*", "usr/share/doc-base/*", "*/lto1", "*/cc1obj*", "*/crab1", "usr/bin/avr-lto-dump", "usr/bin/avr-gccrs*", "*/plugin/*", "*/install-tools/*", "usr/lib/udev/*"]
 
 [[pack.program]]
@@ -191,7 +191,7 @@ title = "OpenSCAD"
 summary = "Solid models written as OpenSCAD programs."
 own_libc = true
 packages = ["openscad"]
-files = ["usr/lib64/ld-linux-x86-64.so.2", "usr/etc/fonts/*", "usr/share/fontconfig/*", "usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "usr/lib/x86_64-linux-gnu/qt5/plugins/platforms/libqoffscreen.so"]
+files = ["usr/lib64/ld-linux-x86-64.so.2", "usr/share/common-licenses/*", "usr/etc/fonts/*", "usr/share/fontconfig/*", "usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "usr/lib/x86_64-linux-gnu/qt5/plugins/platforms/libqoffscreen.so"]
 drop = ["usr/share/man/*", "usr/share/doc/*", "usr/share/locale/*", "usr/share/openscad/examples/*", "usr/share/openscad/locale/*", "usr/share/applications/*", "usr/share/icons/*", "usr/share/mime/*", "usr/share/metainfo/*", "usr/share/pixmaps/*"]
 
 [pack.tools]
@@ -203,7 +203,7 @@ tree = "kicad"
 title = "KiCad"
 summary = "kicad-cli: rule checks of schematics and boards, netlists, Gerber files and drawings."
 own_libc = true
-files = ["usr/lib64/ld-linux-x86-64.so.2", "usr/bin/kicad-cli", "usr/bin/_eeschema.kiface", "usr/bin/_pcbnew.kiface", "usr/bin/_cvpcb.kiface", "usr/bin/_gerbview.kiface", "usr/lib/x86_64-linux-gnu/libki*", "usr/share/kicad/schemas/*", "usr/share/kicad/resources/*", "usr/share/kicad/template/*", "usr/etc/fonts/*", "usr/share/fontconfig/*", "usr/share/fonts/truetype/dejavu/*"]
+files = ["usr/lib64/ld-linux-x86-64.so.2", "usr/share/common-licenses/*", "usr/bin/kicad-cli", "usr/bin/_eeschema.kiface", "usr/bin/_pcbnew.kiface", "usr/bin/_cvpcb.kiface", "usr/bin/_gerbview.kiface", "usr/lib/x86_64-linux-gnu/libki*", "usr/share/kicad/schemas/*", "usr/share/kicad/resources/*", "usr/share/kicad/template/*", "usr/etc/fonts/*", "usr/share/fontconfig/*", "usr/share/fonts/truetype/dejavu/*"]
 
 [pack.tools]
 kicad-cli = { path = "usr/bin/kicad-cli", package = "kicad", env = ["KICAD_STOCK_DATA_HOME={pack}/usr/share/kicad", "FONTCONFIG_PATH={pack}/usr/etc/fonts"], check = ["version"] }

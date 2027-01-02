@@ -312,6 +312,11 @@ def sources_in(lines):
             yield s
 
 
+# Texts for packages that come without one.
+LICENSES = {"libsqlite": ["SQLite-blessing.txt"], "libglu": ["SGI-B-2.0.txt"], "libptscotch": ["CeCILL-C.txt"],
+            **{n: ["GPL-3.0.txt"] for n in ("libgcc", "libgomp", "libstdcxx", "libgfortran5", "gcc_impl_linux-64", "libgcc-devel_linux-64", "libsanitizer")}}
+
+
 def conda_part(p, d):
     """Where a package comes from, from its own metadata."""
     about = json.loads((d / "info/about.json").read_text()) if (d / "info/about.json").exists() else {}
@@ -325,8 +330,8 @@ def conda_part(p, d):
     extra = about.get("extra", {})
     build = f"{extra['remote_url']}/tree/{extra['sha']}" if extra.get("remote_url") and extra.get("sha") else ""
     home = about.get("home") or ""
-    return {"name": p["name"], "version": p["version"], "license": p["license"], "home": home[0] if isinstance(home, list) and home else home or "", "download": p["url"], "sha256": p["sha256"],
-            "source": source, "recipe": build, "licenses": sorted(f for f in (d / "info/licenses").rglob("*") if f.is_file()) if (d / "info/licenses").exists() else []}
+    return {"name": p["name"], "version": p["version"], "license": p["license"] or about.get("license") or about.get("license_family") or {"libptscotch": "CECILL-C"}.get(p["name"]) or "see the licence text in the pack", "home": home[0] if isinstance(home, list) and home else home or "", "download": p["url"], "sha256": p["sha256"],
+            "source": source, "recipe": build, "licenses": sorted(f for w in ("info/licenses", "share/licenses") if (d / w).exists() for f in (d / w).rglob("*") if f.is_file()) + [HERE / "licenses" / t for t in LICENSES.get(p["name"], [])]}
 
 
 def link_wheel(tree, w, py):
@@ -359,16 +364,26 @@ def link_archive(tree, a, to, drop):
     tree.parts[a["name"]] = {"name": a["name"], "version": a["version"], "license": a["license"], "home": a["home"], "download": a["url"], "sha256": a["sha256"], "source": a["source"], "recipe": "", "licenses": licenses}
 
 
+def unpack_deb(p):
+    d = WORK / "unpacked" / p["sha256"]
+    if not d.exists():
+        tmp = d.with_name(d.name + ".tmp"); shutil.rmtree(tmp, ignore_errors=True); tmp.mkdir(parents=True)
+        q = subprocess.run(["dpkg-deb", "--fsys-tarfile", str(fetch(p))], check=True, capture_output=True)
+        untar(io.BytesIO(q.stdout), tmp, "r:"); tmp.rename(d)
+    return d
+
+
 def link_debs(tree, packages):
     """Debian packages in a tree that brings its own C library: programs name the
     loader in the pack and look for libraries beside themselves."""
     for p in packages:
-        d = WORK / "unpacked" / p["sha256"]
-        if not d.exists():
-            tmp = d.with_name(d.name + ".tmp"); shutil.rmtree(tmp, ignore_errors=True); tmp.mkdir(parents=True)
-            q = subprocess.run(["dpkg-deb", "--fsys-tarfile", str(fetch(p))], check=True, capture_output=True)
-            untar(io.BytesIO(q.stdout), tmp, "r:"); tmp.rename(d)
-        copyright = d / "usr/share/doc" / p["name"] / "copyright"
+        d = unpack_deb(p)
+        docs = d / "usr/share/doc" / p["name"]
+        copyright = docs / "copyright"
+        while docs.is_symlink():  # the licence is in the package that this one belongs to
+            other = next((q for q in packages if q["name"] == os.path.basename(os.readlink(docs))), None)
+            if not other: break
+            docs = unpack_deb(other) / "usr/share/doc" / other["name"]; copyright = docs / "copyright"
         for f in sorted(d.rglob("*")):
             if f.is_dir() and not f.is_symlink(): continue
             rel = str(f.relative_to(d))
@@ -384,12 +399,13 @@ def link_debs(tree, packages):
 
 
 def deb_license(f):
-    if not f.is_file(): return "see the package it belongs to"
+    if not f.is_file(): return "see the licence texts in the pack"
     names = []
     for m in re.findall(r"^License:[ \t]*(\S.*)$", f.read_text(errors="replace"), re.M):
         m = m.strip()
         if m not in names and len(m) < 60: names.append(m)
-    return ", ".join(names[:8]) + (", ..." if len(names) > 8 else "") or "see its copyright file"
+    if not names: names = sorted(set(re.findall(r"/usr/share/common-licenses/([A-Za-z]+(?:-[0-9.]*[0-9])?)", f.read_text(errors="replace"))))
+    return ", ".join(names[:8]) + (", ..." if len(names) > 8 else "") or "its own, see the text in the pack"
 
 
 # --- what programs need -------------------------------------------------------
