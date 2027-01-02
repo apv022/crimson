@@ -57,9 +57,10 @@ export function inspector(V, b) {
   const joints = b.joints.filter(j => j.type !== "free"), force = j => j.type === "slide" ? "N" : "N*m";
   const when = h("p.scene-now");
   const el = h("section.scene-card", { "aria-label": `Part ${b.name}` }, h("header", h("h2.ui-truncate", b.name), h("span.grow"), iconButton("close", "Close", () => V.select(-1))),
+    V.setup && h("p.muted.small", "From the last check or simulation. What was changed here since is not in these numbers."),
     h("dl.kv", row("Mass", b.mass ? withUnit(num(b.mass, 5), "kg") : "none recorded", from("mass")),
       b.inertia.length > 0 && row("Inertia", vec(b.inertia, "kg*m^2"), h("span.scene-from", `${b.inertia.length === 3 ? "about its principal axes" : "xx, yy, zz, xy, xz, yz"} through the centre of mass`), from("inertia")),
-      b.com && row("Centre of mass", vec(b.com, "m"), h("span.scene-from", "in the part's own frame"), from("com")), b.parent && row("Attached to", b.parent), rest.map(([k, v]) => row(capital(k), v))), V.setup && h("p.muted.small", "From the last check or simulation. What was changed here since is not in these numbers."), when,
+      b.com && row("Centre of mass", vec(b.com, "m"), h("span.scene-from", "in the part's own frame"), from("com")), b.parent && row("Attached to", b.parent), rest.map(([k, v]) => row(capital(k), v))), when,
     h("dl.kv", now("Position", () => vec(V.W[b.i].p, "m")), now("Roll, pitch, yaw", () => vec(toRPY(V.W[b.i].q).map(x => x * DEG), "deg", 4)), b.com && now("Centre of mass", () => vec(add(V.W[b.i].p, qrot(V.W[b.i].q, b.com)), "m")),
       joints.map(j => [now(`Joint ${j.name}`, () => j.type === "ball" ? "ball joint" : angle(j, V.posing ? V.pose.joints[j.name] ?? m.value(j, 0) : m.value(j, V.k))),
         j.range && row("Its limits", j.type === "slide" ? vec(j.range, "m") : vec(j.range.map(x => x * DEG), "deg")),
