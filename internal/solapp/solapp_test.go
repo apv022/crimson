@@ -29,9 +29,14 @@ func TestManifestIsAccepted(t *testing.T) {
 			t.Errorf("missing %s", name)
 		}
 	}
-	for _, name := range []string{"crimson.approve", "crimson.project_trust", "crimson.project_open"} {
+	for _, name := range []string{"crimson.approve", "crimson.deny"} {
 		if _, ok := m.Action(name); ok {
 			t.Errorf("%s must not be offered", name)
+		}
+	}
+	for name, effect := range map[string]string{"project_trust": sol.EffectWrite, "project_open": sol.EffectWrite, "agent_set": sol.EffectWrite, "agent_revoke": sol.EffectDestructive} {
+		if a, ok := m.Action("crimson." + name); !ok || a.Effect != effect || a.Approval != sol.ApprovalNever || !strings.Contains(a.Description, "The owner is always asked first, in Crimson.") {
+			t.Errorf("%s: %+v", name, a)
 		}
 	}
 	if a, _ := m.Action("crimson.delete_file"); a.Approval != sol.ApprovalAgents || a.Effect != sol.EffectDestructive {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -234,41 +235,77 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-// What belongs to the owner is neither shown to an agent nor done for it.
+// What the owner alone may do is refused to an agent, with the reason and what
+// to do instead; what the owner decides becomes a request, whatever the agent
+// and the project were given.
 func TestOwnerOnly(t *testing.T) {
 	c := newCore(t)
 	id := do(t, c, person, "project_create", map[string]any{"name": "P"})["id"]
-	var own []string
+	do(t, c, person, "project_trust", map[string]any{"project": id, "agent_code": true})
+	do(t, c, person, "agent_set", map[string]any{"agent": agent.ID, "level": "code", "projects": []any{id}})
+	do(t, c, person, "agent_set", map[string]any{"agent": agent.ID, "kind": "app", "level": "code", "projects": []any{id}})
+	before, _ := os.ReadFile(filepath.Join(c.Workspace.Dir, "workspace.json"))
+	calls := map[string]map[string]any{
+		"agent_revoke": {"agent": "raygent"}, "agent_set": {"agent": "raygent", "projects": []any{"*"}, "level": "run"}, "agent_token": {"agent": "raygent"},
+		"project_forget": {"project": id}, "project_open": {"path": t.TempDir()}, "project_trust": {"project": id, "agent_code": false}, "save_settings": {"sandbox": "off"},
+	}
+	var refused, asked []string
 	for _, a := range All() {
-		if !a.PersonOnly {
-			continue
-		}
-		own = append(own, a.Name)
-		args := map[string]any{}
-		for _, r := range a.Params.Required {
-			args[r] = id
-		}
 		for _, who := range []string{"agent", "app"} {
 			actor := agent
 			actor.Kind = who
-			if _, err := tryDo(c, actor, a.Name, args); Code(err) != "forbidden" {
-				t.Errorf("%s as %s: %v", a.Name, who, err)
+			switch {
+			case a.PersonOnly:
+				if _, err := tryDo(c, actor, a.Name, map[string]any{"id": "x"}); Code(err) != "forbidden" || a.Why == "" || !strings.Contains(err.Error(), a.Why) {
+					t.Errorf("%s as %s: %v", a.Name, who, err)
+				}
+			case a.Owner:
+				for how, call := range map[string]func() (any, error){
+					"called": func() (any, error) { return tryDo(c, actor, a.Name, calls[a.Name]) },
+					"approved elsewhere": func() (any, error) {
+						b, _ := json.Marshal(calls[a.Name])
+						return c.DispatchApproved(t.Context(), actor, a.Name, b)
+					},
+				} {
+					if out, err := call(); err != nil {
+						t.Errorf("%s as %s, %s: %v", a.Name, who, how, err)
+					} else if _, ok := out.(*Pending); !ok {
+						t.Errorf("%s as %s, %s, was done without the owner: %v", a.Name, who, how, out)
+					}
+				}
 			}
 		}
-		if _, err := tryDo(c, agent, "actions", map[string]any{"name": a.Name}); Code(err) != "not_found" {
-			t.Errorf("%s is described to an agent", a.Name)
-		}
-	}
-	want := []string{"approve", "deny", "project_forget", "project_open", "project_trust", "save_settings", "settings"}
-	if !slices.Equal(own, want) {
-		t.Errorf("owner only: %v, want %v", own, want)
-	}
-	for _, a := range Actions(false) {
-		if slices.Contains(want, a.Name) {
-			t.Errorf("%s is listed for agents", a.Name)
+		if a.PersonOnly {
+			refused = append(refused, a.Name)
+			if d := do(t, c, agent, "actions", map[string]any{"name": a.Name}); d["ownerOnly"] != true || d["why"] == "" {
+				t.Errorf("%s as an agent reads it: %v", a.Name, d)
+			}
+		} else if a.Owner {
+			asked = append(asked, a.Name)
+			if d := do(t, c, agent, "actions", map[string]any{"name": a.Name}); d["asksOwner"] != "always" || d["input"] == nil {
+				t.Errorf("%s as an agent reads it: %v", a.Name, d)
+			}
 		}
 		if a.Returns == "" {
 			t.Errorf("%s does not say what it returns", a.Name)
 		}
 	}
+	if want := []string{"approve", "deny"}; !slices.Equal(refused, want) {
+		t.Errorf("refused: %v, want %v", refused, want)
+	}
+	if len(asked) != len(calls) {
+		t.Errorf("always asked: %v, and the test knows %d", asked, len(calls))
+	}
+	if after, _ := os.ReadFile(filepath.Join(c.Workspace.Dir, "workspace.json")); !sameButSeen(before, after) {
+		t.Errorf("something changed without the owner:\n%s\n%s", before, after)
+	}
+}
+
+var seenAt = regexp.MustCompile(`"seen": "[^"]*",?`)
+
+func sameButSeen(a, b []byte) bool {
+	clean := func(x []byte) string {
+		return strings.Join(strings.Fields(strings.ReplaceAll(seenAt.ReplaceAllString(string(x), ""), ",", "")), " ")
+	}
+	return clean(a) == clean(b)
 }

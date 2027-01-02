@@ -136,9 +136,6 @@ func init() {
 			}
 			c.Args["path"] = real
 			lines := []string{"Open " + real + " as a project", "Agents that are not limited to other projects can then read and change all files in it"}
-			if real != filepath.Clean(path) {
-				lines = append(lines, "It was asked for as "+path+", which leads there")
-			}
 			if c.Core.Workspace.HoldsState(real) {
 				lines = append(lines, "It holds Crimson's own state, so this will fail")
 			}

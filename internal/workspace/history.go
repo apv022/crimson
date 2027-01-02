@@ -42,8 +42,10 @@ type history struct {
 const (
 	MaxVersionBytes = 32 << 20
 	maxHistoryBytes = 256 << 20
-	maxVersions     = 2000
+	maxWritten      = 10000
 )
+
+var maxVersions = 2000
 
 var projectID = regexp.MustCompile(`^p[0-9a-f]{12}$`)
 
@@ -94,7 +96,7 @@ func (w *Workspace) changeHistory(project string, fn func(dir string, h *history
 		gone = append(gone, h.Versions[i].SHA256)
 		h.Versions = slices.Delete(h.Versions, i, i+1)
 	}
-	if len(h.Written) > 5*maxVersions {
+	if len(h.Written) > maxWritten {
 		h.Written = nil
 	}
 	if err := jsonx.WriteFile(filepath.Join(dir, "index.json"), h, 0o600); err != nil {
