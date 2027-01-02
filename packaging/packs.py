@@ -562,10 +562,9 @@ def write(out, r, pack, tree, keep, have, shared):
         if p.stat().st_mode & 0o111: e["x"] = 1
         if mark in data: e["r"] = "octave" if rel.endswith("/octave_packages") else "bin" if b"\0" in data else "text"
         if data[:4] == b"\x7fELF" and not pack.get("own_libc"): glibc = max([glibc, *((2, int(v)) for v in re.findall(rb"\0GLIBC_2\.(\d+)(?=[.\0])", data))])
-        size += len(data)
         if e["h"] in own: e["same"] = own[e["h"]]
         elif e["h"] in have and len(data) > 4096: e["from"], e["same"] = have[e["h"]]
-        else: blobs.append(rel); own[e["h"]] = rel
+        else: blobs.append(rel); own[e["h"]] = rel; size += len(data)
         files.append(e)
     for e in files:
         if "h" in e and "same" not in e and not e.get("r"): shared.setdefault(e["h"], (name, e["p"]))
@@ -574,7 +573,7 @@ def write(out, r, pack, tree, keep, have, shared):
     for id, t in pack.get("tools", {}).items():
         if t["path"] not in keep: sys.exit(f"{name}: the program {t['path']} of {id} is not in the pack")
         v = t.get("version") or versions[t["package"]]
-        tools[id] = {"path": t["path"], "version": re.sub(r"^\d+:|[+-].*$", "", v) if "version" not in t else v, **{k: t[k] for k in ("env", "check") if k in t}}
+        tools[id] = {"path": t["path"], "version": re.sub(r"^\d+:|[+-].*$", "", v) if "version" not in t else v, **{k: t[k] for k in ("env", "check", "says") if k in t}}
     manifest = {"format": "crimson-pack/1", "name": name, "version": version, "title": pack["title"], "summary": pack["summary"], "arch": "linux-amd64", "glibc": "" if pack.get("own_libc") else "%d.%d" % glibc,
                 "requires": pack.get("requires", []), "prefix": PREFIX, "size": size, "tools": tools, "modules": pack.get("modules", []),
                 "components": [{k: v for k, v in tree.parts[o].items() if k != "licenses"} for o in owners], "files": files}

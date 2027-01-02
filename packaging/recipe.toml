@@ -45,7 +45,8 @@ drop = [
   "*/mpl_toolkits/axes_grid1/tests/*", "*/fmpy/gui/*", "bin/fmpy-gui", "*/fmpy/cswrapper/*", "libexec/gnuplot/*", "bin/xmaxima", "share/maxima/*/xmaxima/*", "share/maxima/*/doc/*", "share/maxima/*/tests/*", "share/maxima/*/demo/*", "share/maxima/*/src/*",
   "libexec/octave/*/exec/*/octave-gui", "libexec/octave/*/exec/*/octave-svgconvert", "bin/octave", "bin/octave-11*", "bin/mkoctfile*", "bin/octave-config*", "share/octave/*/etc/tests/*", "lib/octave/*/oct/*/__init_qt__*", "lib/octave/*/oct/*/__init_fltk__*", "lib/octave/*/oct/*/__init_gnuplot__.tst",
   "lib/octave/*/oct/*/audiodevinfo*", "lib/octave/*/oct/*/audioread*",
-  "lib/ecl-*/ecl", "lib/gmsh.jl", "lib/liboctgui*", "lib/libgmsh.so*", "bin/onelab.py", "bin/fc-*",
+  "lib/ecl-*/ecl", "lib/ecl-*/maxima.fas", "share/maxima/*.pdf", "share/maxima/*.ps", "share/octave/*/doc/*", "compiler_compat/*", "share/python_compiler_compat/*", "*-tst", "bin/ecl-config", "bin/rmaxima", "bin/f2py", "bin/numpy-config", "bin/fonttools", "bin/pyft*", "bin/ttx", "bin/onelab*", "*.orig", "share/gmsh/*", "share/ecl/*.lsp",
+  "*/fmpy/remoting/win*", "*/fmpy/remoting/linux64/server*", "*/conda-site.pth", "lib/gmsh.jl", "lib/liboctgui*", "lib/libgmsh.so*", "bin/onelab.py", "bin/fc-*",
 ]
 modules = ["numpy", "scipy", "sympy", "mpmath", "matplotlib", "pytest", "fmpy", "mujoco"]
 
@@ -55,7 +56,7 @@ octave = { path = "bin/octave-cli", package = "octave", check = ["--version"] }
 gnuplot = { path = "bin/gnuplot", package = "gnuplot", check = ["--version"] }
 ngspice = { path = "bin/ngspice", package = "ngspice-exe", check = ["-v"] }
 gmsh = { path = "bin/gmsh", package = "gmsh", check = ["--version"] }
-calculix = { path = "bin/ccx", package = "calculix", check = ["-v"] }
+calculix = { path = "bin/ccx", package = "calculix", check = ["-v"], says = "Version 2" }
 maxima = { path = "bin/maxima", package = "maxima", check = ["--version"] }
 git = { path = "bin/git", package = "git", check = ["--version"] }
 bwrap = { path = "bin/bwrap", package = "bubblewrap", check = ["--version"] }

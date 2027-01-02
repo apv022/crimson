@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/apv022/crimson/internal/packs"
 )
 
 // Def describes a tool Crimson can use.
@@ -85,9 +87,12 @@ func (e *MissingError) Error() string {
 // Registry finds tools and caches what it found.
 type Registry struct {
 	ModuleDirs []string
-	mu         sync.Mutex
-	cache      map[string]cached
-	python     map[string]cached
+	// Packs are Crimson's own solver packs; they come before the programs of
+	// this computer. May be nil.
+	Packs  *packs.Store
+	mu     sync.Mutex
+	cache  map[string]cached
+	python map[string]cached
 }
 
 type cached struct {
@@ -147,7 +152,7 @@ func NewRegistry() *Registry {
 		dirs = append(dirs, filepath.Join(home, ".local", "share", "crimson", "modules"))
 	}
 	dirs = append(dirs, "/opt/crimson-modules")
-	return &Registry{ModuleDirs: dirs, cache: map[string]cached{}, python: map[string]cached{}}
+	return &Registry{ModuleDirs: dirs, Packs: packs.Open(), cache: map[string]cached{}, python: map[string]cached{}}
 }
 
 // Reset forgets cached lookups, after the user installs something.
@@ -234,7 +239,12 @@ func (r *Registry) candidates(d Def) []string {
 
 func (r *Registry) find(d Def) (*Tool, error) {
 	missing := func(reason string) error {
-		return &MissingError{ID: d.ID, Name: d.Name, Reason: reason, Hint: hint(d)}
+		return &MissingError{ID: d.ID, Name: d.Name, Reason: reason, Hint: r.packHint(d.ID) + hint(d)}
+	}
+	if d.Env == "" || os.Getenv(d.Env) == "" {
+		if t := r.packed(d); t != nil {
+			return t, nil
+		}
 	}
 	var lastProblem string
 	for _, path := range r.candidates(d) {
@@ -261,6 +271,30 @@ func (r *Registry) find(d Def) (*Tool, error) {
 		return t, nil
 	}
 	return nil, missing(lastProblem)
+}
+
+// packed finds the tool in the solver packs. Its version is known from the
+// pack, and the pack was tried when it was installed, so nothing runs here.
+func (r *Registry) packed(d Def) *Tool {
+	path, version, env, ok := r.Packs.Tool(d.ID)
+	if !ok {
+		return nil
+	}
+	t := &Tool{ID: d.ID, Name: d.Name, Path: path, Version: version, Extra: map[string]string{"pack": "true"}}
+	if d.Setup != nil {
+		d.Setup(t)
+	}
+	t.Env = append(t.Env, env...)
+	return t
+}
+
+// packHint names the pack that has a missing tool.
+func (r *Registry) packHint(id string) string {
+	k, ok := r.Packs.Providing(id)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("It is in Crimson's %s pack: install it under Tools, with the pack_install action or with crimson setup. Otherwise: ", k.Name)
 }
 
 func version(d Def, t *Tool) string {
@@ -344,6 +378,13 @@ func (r *Registry) Python(modules ...string) (*Tool, error) {
 	if v := os.Getenv("CRIMSON_PYTHON"); v != "" {
 		cands = []string{configured(v)}
 	} else {
+		if p, v, ok := r.Packs.Python(mods); ok {
+			t := &Tool{ID: "python", Name: "Python", Path: p, Version: v, Extra: map[string]string{"pack": "true"}}
+			r.mu.Lock()
+			r.python[key] = cached{tool: t, at: time.Now()}
+			r.mu.Unlock()
+			return clone(t), nil
+		}
 		for _, m := range r.ModuleDirs {
 			matches, _ := filepath.Glob(filepath.Join(m, "*", "bin", "python3"))
 			slices.Sort(matches)
@@ -401,7 +442,7 @@ func (r *Registry) Python(modules ...string) (*Tool, error) {
 		if len(mods) > 0 {
 			need += " with " + strings.Join(mods, ", ")
 		}
-		err = &MissingError{ID: "python", Name: need, Reason: problem, Hint: "Ubuntu/Debian: sudo apt install python3 " + aptModules(mods) + "; Arch: sudo pacman -S python " + pacmanModules(mods) + "; or set CRIMSON_PYTHON"}
+		err = &MissingError{ID: "python", Name: need, Reason: problem, Hint: r.packHint("python") + "Ubuntu/Debian: sudo apt install python3 " + aptModules(mods) + "; Arch: sudo pacman -S python " + pacmanModules(mods) + "; or set CRIMSON_PYTHON"}
 	}
 	r.mu.Lock()
 	r.python[key] = cached{tool: found, err: err, at: time.Now()}
