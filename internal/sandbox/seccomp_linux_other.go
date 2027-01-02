@@ -21,6 +21,7 @@ type rules struct {
 func buildFilter(rules) []insn { return nil }
 
 const (
+	nrPrlimit64        = 261
 	nrSeccomp          = 277
 	nrLandlockCreate   = 444
 	nrLandlockAdd      = 445
