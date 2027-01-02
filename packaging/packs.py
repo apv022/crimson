@@ -702,7 +702,7 @@ def write(out, r, pack, tree, keep, have, shared):
     path, tmp = out / f"{name}-{version}.pack", out / f".{name}.tmp"
     for old in out.glob(f"{name}-*.pack"): old.unlink()
     level = os.environ.get("CRIMSON_PACKS_LEVEL", "19")
-    z = subprocess.Popen([zstd(), f"-{level}", "--long=27", "-T4", "-qf", "-o", tmp], stdin=subprocess.PIPE)
+    z = subprocess.Popen([zstd(), f"-{level}", "--long=27", "-T4", "--jobsize=64M", "-qf", "-o", tmp], stdin=subprocess.PIPE)
     with tarfile.open(fileobj=z.stdin, mode="w|", format=tarfile.USTAR_FORMAT if len(max(blobs, key=len)) < 99 else tarfile.PAX_FORMAT) as t:
         def add(n, data):
             i = tarfile.TarInfo(n); i.size, i.mtime, i.mode = len(data), EPOCH, 0o644; t.addfile(i, io.BytesIO(data))

@@ -93,7 +93,7 @@ drop = [
   "lib/python3.14/idlelib/*", "lib/python3.14/tkinter/*", "lib/python3.14/turtle*", "lib/python3.14/ensurepip/*", "lib/python3.14/config-3*", "lib/python3.14/lib-dynload/_tkinter*", "lib/python3.14/lib-dynload/_test*", "bin/idle*", "bin/python3*-config", "bin/2to3*",
   # windows and editors
   "*/mpl_toolkits/axes_grid1/tests/*", "*/fmpy/gui/*", "bin/fmpy-gui", "*/fmpy/cswrapper/*", "libexec/gnuplot/*", "bin/xmaxima", "share/maxima/*/xmaxima/*", "share/maxima/*/doc/*", "share/maxima/*/tests/*", "share/maxima/*/demo/*", "share/maxima/*/src/*",
-  "libexec/octave/*/exec/*/octave-gui", "libexec/octave/*/exec/*/octave-svgconvert", "bin/octave", "bin/octave-11*", "bin/mkoctfile*", "bin/octave-config*", "share/octave/*/etc/tests/*", "lib/octave/*/oct/*/__init_qt__*", "lib/octave/*/oct/*/__init_fltk__*", "lib/octave/*/oct/*/__init_gnuplot__.tst",
+  "libexec/octave/*/exec/*/octave-gui", "libexec/octave/*/exec/*/octave-svgconvert", "bin/octave", "bin/octave-11*", "bin/mkoctfile*", "bin/octave-config*", "share/octave/*/etc/tests/*", "lib/octave/*/oct/*/__init_qt__*", "lib/octave/*/oct/*/__init_gnuplot__.tst",
   "lib/ecl-*/ecl", "lib/ecl-*/maxima.fas", "share/maxima/*.pdf", "share/maxima/*.ps", "share/octave/*/doc/*", "compiler_compat/*", "share/python_compiler_compat/*", "*-tst", "bin/ecl-config", "bin/rmaxima", "bin/f2py", "bin/numpy-config", "bin/fonttools", "bin/pyft*", "bin/ttx", "bin/onelab*", "*.orig", "share/gmsh/*", "share/ecl/*.lsp",
   "*/fmpy/remoting/win*", "*/fmpy/remoting/linux64/server*", "*/conda-site.pth", "lib/gmsh.jl", "lib/liboctgui*", "lib/libgmsh.so*", "bin/onelab.py", "bin/fc-*",
 ]
