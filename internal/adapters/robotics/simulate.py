@@ -156,7 +156,7 @@ class Sim:
         self.joints = joints_of(m, self.d)
         for s in self.sensors.values():
             s.bind(m, self.d, self.joints)
-        self.drive = sim_actuators.Drive(self.actuators, m, self.joints)
+        self.drive = sim_actuators.Drive(self.actuators, m, self.joints, c.get("air"))
         if self.rk4 and self.actuators:
             out.warn("RK4 holds actuator forces constant over a step, so it is no more accurate than first order here; implicitfast also damps stiff motors.")
 
@@ -226,7 +226,7 @@ class Sim:
         self.peak_contact = 0.0
         # Where the energy goes. RK4 takes several forces per step and rotors push on
         # bodies, not joints, so the sums below would not mean anything there.
-        self.audit = m.nv and not (self.rk4 or drive.rotors or m.ngravcomp or m.ntendon or m.opt.density or m.opt.viscosity)
+        self.audit = m.nv and not (self.rk4 or drive.rotors or drive.air or m.ngravcomp or m.ntendon or m.opt.density or m.opt.viscosity)
         self.lost = np.zeros(3)  # J in viscous friction, in dry friction of joints, in contacts and joint limits
         self.contacts_seen = False
         frame = 0
@@ -437,9 +437,15 @@ def report(sim, c, out):
             for label, a in (("roll", np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))), ("pitch", np.arcsin(np.clip(2 * (w * y - z * x), -1, 1))),
                              ("yaw", np.unwrap(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))))):
                 column(f"{name} {label}", "rad", a)
+                out.metric(f"final_{k}_{label}", a[-1], "rad", f"{label} of {name} at the end" + (", with full turns counted" if label == "yaw" else ""))
             out.metric(f"max_{k}_height", p[:, 2].max(), "m", f"highest recorded z of {name}")
             dof = int(s.m.body_dofadr[b])
             out.metric(f"final_{k}_speed", float(np.linalg.norm(v[-1, dof:dof + 3])), "m/s", f"speed of {name} at the end")
+            out.metric(f"final_{k}_yaw_rate", v[-1, dof + 5], "rad/s", f"rate of turn of {name} about its own z axis at the end")
+            out.metric(f"final_{k}_vertical_acceleration", s.d.qacc[dof + 2], "m/s^2", f"upward acceleration of {name} at the end")
+            out.metric(f"final_{k}_yaw_acceleration", s.d.qacc[dof + 5], "rad/s^2", f"angular acceleration of {name} about its own z axis at the end")
+            if s.drive.air and b in s.drive.air.peak:
+                out.metric(f"peak_{k}_air_drag", s.drive.air.peak[b], "N", f"highest air drag on {name}")
         plot("Body positions", "Position", "m", show)
 
     actuators(s, rec, t, names, plot, column, out)
@@ -457,6 +463,8 @@ def report(sim, c, out):
         out.metric("joint_friction_loss", lost[0] + lost[1], "J", "energy lost in viscous and dry friction of the joints")
         out.metric("contact_loss", lost[2], "J", "energy lost in contacts and at joint limits")
         out.metric("energy_error", total[-1] - total[0] + lost.sum() - given, "J", "what the energy balance misses: change of mechanical energy plus losses, minus the work of the actuators; an error of the time steps")
+    if rec.free and not s.drive.air:
+        out.assume("No air drag on the bodies.")
     if s.contacts_seen:
         column("largest contact force", "N", np.array(rec.contact))
         plot("Largest contact force", "Force", "N", [line("at one contact point", t, rec.contact)])
@@ -554,7 +562,7 @@ def actuators(s, rec, t, names, plot, column, out):
     if any(a.type == "dc-motor" for a in acts):
         out.assume("Motors: constant torque constant, equal to the back-EMF constant; no cogging, magnetic saturation, iron loss or PWM ripple; an ideal supply that also takes current back.")
     if any(a.type == "rotor" for a in acts):
-        out.assume("Rotors: static thrust and torque proportional to speed squared; no inflow, ground effect, blade flapping, body drag or gyroscopic torque of the blades.")
+        out.assume("Rotors: static thrust and torque proportional to speed squared; no inflow, ground effect, blade flapping, rotor drag in forward flight, nor the blades' own angular momentum.")
     plot("Actuator torques", "Torque at the joint", "N*m", series["torque"])
     plot("Actuator forces", "Force", "N", series["force"])
     plot("Motor currents", "Current", "A", series["current"])

@@ -1,0 +1,40 @@
+{
+  "format": "crimson-study/1",
+  "title": "8. Hover in a draught",
+  "description": "A steady 4 m/s stream of air. The vehicle leans into it until the sideways thrust equals the drag. On the true state, to compare with the exact balance.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/draught.json",
+    "overrides": [
+      {
+        "name": "control.state",
+        "value": "truth"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "Lean",
+      "metric": "hover_tilt",
+      "op": "within",
+      "value": "0.0186052 rad",
+      "tolerance": "0.05 %",
+      "source": "atan(D/(m g)) with D = rho C A v^2/2 = 0.0784 N; reference.py"
+    },
+    {
+      "name": "Rotor speed",
+      "metric": "hover_rotor_speed",
+      "op": "within",
+      "value": "1053.913 rad/s",
+      "tolerance": "0.005 %",
+      "source": "The thrust is sqrt((m g)^2 + D^2); reference.py"
+    },
+    {
+      "name": "Back at its place",
+      "metric": "hover_offset",
+      "op": "<=",
+      "value": "1 mm",
+      "source": "The integral of the position loop leaves no steady error"
+    }
+  ]
+}

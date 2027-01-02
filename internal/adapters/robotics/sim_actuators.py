@@ -271,10 +271,41 @@ def build(cfgs, dt):
     return out
 
 
-class Drive:
-    """Applies all actuators to the simulation."""
+class Air:
+    """Quadratic drag of the bodies that the experiment names, in a steady wind
+    that may start and end. Explicit in the speed: its rate rho C A u/m is far
+    below 1/dt for anything that flies."""
 
-    def __init__(self, actuators, model, joints):
+    def __init__(self, cfg, model):
+        self.wind = np.array(cfg["wind"], dtype=float)
+        self.start, self.end = cfg.get("from", 0.0), cfg.get("until") or math.inf
+        self.still = np.zeros(3)
+        self.model, self.v = model, np.zeros(6)
+        self.drag = []
+        for d in cfg["drag"]:
+            b = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, d["body"])
+            if b < 0:
+                raise ValueError(f"air: the model has no body {d['body']!r}")
+            self.drag.append((b, cfg["density"] * d["coefficient"] * d["area"] / 2))
+        self.peak = {b: 0.0 for b, _ in self.drag}
+        self.force = {b: 0.0 for b, _ in self.drag}
+
+    def apply(self, data):
+        wind = self.wind if self.start - 1e-9 <= data.time < self.end - 1e-9 else self.still
+        for b, k in self.drag:
+            mujoco.mj_objectVelocity(self.model, data, mujoco.mjtObj.mjOBJ_BODY, b, self.v, 0)
+            u = wind - self.v[3:]
+            size = math.sqrt(float(u @ u))
+            data.xfrc_applied[b, :3] += k * size * u
+            self.force[b] = k * size * size
+            self.peak[b] = max(self.peak[b], self.force[b])
+
+
+class Drive:
+    """Applies all actuators, and the air, to the simulation."""
+
+    def __init__(self, actuators, model, joints, air=None):
+        self.air = Air(air, model) if air else None
         self.rotors, self.joint = [], []
         self.model = model
         self.implicit = int(model.opt.integrator) != int(mujoco.mjtIntegrator.mjINT_RK4)
@@ -291,7 +322,7 @@ class Drive:
                 self.joint.append((a, dof))
                 self.extra[dof] = 0.0
                 a.unit = UNITS[a.type] if a.type == "dc-motor" or joints[a.joint].type == "hinge" else "N"
-        self.bodies = sorted({r.id for r in self.rotors})
+        self.bodies = sorted({r.id for r in self.rotors} | ({b for b, _ in self.air.drag} if self.air else set()))
 
     def before(self, data, last=False):
         """Sets the forces for the coming step, or for the last instant."""
@@ -315,6 +346,8 @@ class Drive:
             data.xfrc_applied[b] = 0
         for r in self.rotors:
             r.apply(data)
+        if self.air:
+            self.air.apply(data)
 
     def after(self, data):
         for a, dof in self.joint:

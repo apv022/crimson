@@ -1,0 +1,132 @@
+{
+  "format": "crimson-experiment/1",
+  "title": "Rotors at a fixed speed",
+  "description": "No controller and no ground: the four speeds are given, and the motion follows from thrust, weight and reaction torque alone.",
+  "parameters": {
+    "rotor_lag": "30 ms"
+  },
+  "model": {
+    "file": "models/quad.xml"
+  },
+  "world": {
+    "gravity": [
+      0,
+      0,
+      -9.80665
+    ]
+  },
+  "actuators": [
+    {
+      "name": "front_left",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "98.9949 mm",
+        "98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": 1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    },
+    {
+      "name": "rear_left",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "-98.9949 mm",
+        "98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": -1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    },
+    {
+      "name": "rear_right",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "-98.9949 mm",
+        "-98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": 1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    },
+    {
+      "name": "front_right",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "98.9949 mm",
+        "-98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": -1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    }
+  ],
+  "control": {
+    "type": "hold",
+    "commands": {
+      "front_left": 0,
+      "rear_left": 0,
+      "rear_right": 0,
+      "front_right": 0
+    }
+  },
+  "initial": {
+    "bodies": {
+      "quad": {
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rpy": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "simulation": {
+    "duration": "1 s",
+    "timestep": "1 ms",
+    "record_rate": "100 Hz",
+    "seed": 1,
+    "integrator": "RK4"
+  }
+}

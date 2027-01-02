@@ -1,0 +1,53 @@
+{
+  "format": "crimson-study/1",
+  "title": "2. Climb at a fixed rotor speed",
+  "description": "All rotors at 1300 rad/s from standstill, 1.5 times the hover thrust.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/open-loop.json",
+    "overrides": [
+      {
+        "name": "control.commands.front_left",
+        "value": 1300
+      },
+      {
+        "name": "control.commands.rear_right",
+        "value": 1300
+      },
+      {
+        "name": "control.commands.rear_left",
+        "value": 1300
+      },
+      {
+        "name": "control.commands.front_right",
+        "value": 1300
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "Acceleration",
+      "metric": "final_quad_vertical_acceleration",
+      "op": "within",
+      "value": "5.11693 m/s^2",
+      "tolerance": "0.001 %",
+      "source": "(4 kT w^2 - m g)/m; reference.py"
+    },
+    {
+      "name": "Speed after 1 s",
+      "metric": "final_quad_speed",
+      "op": "within",
+      "value": "4.44537 m/s",
+      "tolerance": "0.001 %",
+      "source": "Integral of (1 - exp(-t/T))^2 4 kT w^2/m - g with the rotor lag T = 30 ms; reference.py"
+    },
+    {
+      "name": "No turning",
+      "metric": "final_quad_yaw",
+      "op": "within",
+      "value": 0,
+      "tolerance": "1e-9 rad",
+      "source": "The reaction torques cancel"
+    }
+  ]
+}

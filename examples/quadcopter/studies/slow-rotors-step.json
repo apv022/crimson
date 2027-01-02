@@ -1,0 +1,52 @@
+{
+  "format": "crimson-study/1",
+  "title": "6. The same step with slower rotors",
+  "description": "A rotor lag of 10 to 150 ms. From 125 ms on, the linear design says that roll and pitch swing ever higher. Small steps of time and control, so that only the lag matters.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/attitude-step.json",
+    "overrides": [
+      {
+        "name": "parameters.rotor_lag",
+        "value": "30 ms"
+      },
+      {
+        "name": "control.rate",
+        "value": "2 kHz"
+      },
+      {
+        "name": "simulation.timestep",
+        "value": "0.5 ms"
+      }
+    ]
+  },
+  "sweep": {
+    "param": "overrides.0.value",
+    "values": [
+      "10 ms",
+      "30 ms",
+      "60 ms",
+      "90 ms",
+      "110 ms",
+      "120 ms",
+      "130 ms",
+      "150 ms"
+    ]
+  },
+  "checks": [
+    {
+      "name": "Difference from the linear design",
+      "metric": "linear_step_error",
+      "op": "<=",
+      "value": 0.015,
+      "source": "Share of the design's largest excursion. At 2 kHz commands are 0.25 ms old, which adds 0.02 1/s to the growth near the limit, 3 % of the swing that is left after 1.5 s"
+    },
+    {
+      "name": "No saturation",
+      "metric": "saturated",
+      "op": "==",
+      "value": 0,
+      "source": "Otherwise the vehicle is not linear"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "format": "crimson-study/1",
+  "title": "9. The same draught on sensors",
+  "description": "Nobody tells the estimator about the wind: it sees an acceleration that comes with a tilt.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/draught.json"
+  },
+  "checks": [
+    {
+      "name": "Lean",
+      "metric": "hover_tilt",
+      "op": "within",
+      "value": "0.0186052 rad",
+      "tolerance": "5 %",
+      "source": "As before; 5 cm/s gained or lost in the last 10 s is 0.5 mrad"
+    },
+    {
+      "name": "Stays at its place",
+      "metric": "hover_offset",
+      "op": "<=",
+      "value": "3 cm",
+      "source": "Design goal"
+    },
+    {
+      "name": "Largest distance from the plan",
+      "metric": "position_error_max",
+      "op": "<=",
+      "value": "15 cm",
+      "source": "Design goal"
+    }
+  ]
+}

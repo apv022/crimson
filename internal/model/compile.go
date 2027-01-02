@@ -488,7 +488,58 @@ func (c *compiler) world(o *object) {
 	for _, x := range o.list("objects", maxItems) {
 		c.object3(x)
 	}
+	if a := o.sub("air"); a != nil && c.robot != nil {
+		c.air(a)
+	}
 	o.done()
+}
+
+// air reads the drag on bodies and the wind, which acts only through it.
+func (c *compiler) air(o *object) {
+	a := &Air{Wind: o.vec("wind", 3, "m/s"), From: o.value("from", notNegative, "s"), Until: o.value("until", positive, "s")}
+	a.Density = o.must("density", "1.225 kg/m^3 is the standard atmosphere at sea level", positive, "kg/m^3")
+	if a.Wind == nil {
+		a.Wind = []float64{0, 0, 0}
+		if o.has("from") || o.has("until") {
+			c.fail(o.at("wind"), "", "is required with a start or an end")
+		}
+	}
+	if a.Until > 0 && a.Until <= a.From {
+		c.fail(o.at("until"), "", "must be after from")
+	}
+	seen := map[string]bool{}
+	for _, x := range o.list("drag", maxItems) {
+		b := c.bodyRef(x)
+		d := Drag{Coefficient: x.must("coefficient", "about 1 for a blunt body", positive, ""), Area: x.must("area", "the silhouette that the coefficient refers to", positive, "m^2")}
+		x.done()
+		if b == nil {
+			continue
+		}
+		if seen[b.Name] {
+			c.fail(x.at("body"), "", "the body %q is listed twice", b.Name)
+		}
+		i := slices.Index(c.robot.Bodies, b)
+		if i >= 0 && !c.robot.Moves(i) || i < 0 && len(b.Joints) == 0 {
+			c.fail(x.at("body"), "", "%q cannot move, so drag on it does nothing", b.Name)
+		}
+		seen[b.Name], d.Body = true, b.Name
+		a.Drag = append(a.Drag, d)
+		c.assume("Air drag on %q is 1/2 rho C A u^2 against its speed u relative to the wind, at its centre of mass: the same from every side, without lift or torque.", b.Name)
+	}
+	if len(a.Drag) == 0 && !o.broken("drag") {
+		c.fail(o.at("drag"), `give [{"body": ..., "coefficient": ..., "area": ...}]`, "is required: wind acts only on bodies with a drag")
+	}
+	if m := c.robot.mjcf; m != nil {
+		for _, n := range m.root.all("option") {
+			for _, name := range []string{"density", "viscosity"} {
+				if v := m.one(n, "main", "option", name); v != nil && *v != 0 {
+					c.fail(o.path, "remove one of them", "the model already has air of its own (option %s)", name)
+				}
+			}
+		}
+	}
+	o.done()
+	c.out.Air = a
 }
 
 // object3 is a thing in the world that is not part of the model.

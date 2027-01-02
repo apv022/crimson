@@ -1,0 +1,155 @@
+{
+  "format": "crimson-experiment/1",
+  "title": "Step in roll",
+  "description": "Hover, then ask for 5 degrees of roll and compare the answer with the linear design. The controller reads the true state, so that only the loop itself is tested.",
+  "parameters": {
+    "rotor_lag": "30 ms"
+  },
+  "model": {
+    "file": "models/quad.xml"
+  },
+  "world": {
+    "gravity": [
+      0,
+      0,
+      -9.80665
+    ],
+    "ground": {
+      "friction": 0.8
+    }
+  },
+  "actuators": [
+    {
+      "name": "front_left",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "98.9949 mm",
+        "98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": 1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    },
+    {
+      "name": "rear_left",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "-98.9949 mm",
+        "98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": -1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    },
+    {
+      "name": "rear_right",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "-98.9949 mm",
+        "-98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": 1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    },
+    {
+      "name": "front_right",
+      "type": "rotor",
+      "body": "quad",
+      "pos": [
+        "98.9949 mm",
+        "-98.9949 mm",
+        "22.5 mm"
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "thrust_coefficient": "9.485e-7 N*s^2",
+      "torque_coefficient": "1.194e-8 N*m*s^2",
+      "spin": -1,
+      "max_speed": "1800 rad/s",
+      "time_constant": "= rotor_lag"
+    }
+  ],
+  "control": {
+    "type": "quadrotor",
+    "rate": "500 Hz",
+    "state": "truth",
+    "waypoints": [
+      [
+        0,
+        0,
+        "1.5 m"
+      ]
+    ],
+    "hold": "1 s",
+    "max_speed": "1 m/s",
+    "max_accel": "1.5 m/s^2",
+    "max_tilt": "25 deg",
+    "heading": "0 deg",
+    "position_bandwidth": 1.8,
+    "attitude_bandwidth": 8,
+    "rate_bandwidth": 22,
+    "integral": 0.5,
+    "calibrate": "0.5 s",
+    "accel_bias_sd": "0.1 m/s^2",
+    "attitude_steps": [
+      {
+        "at": "6 s",
+        "roll": "5 deg"
+      }
+    ]
+  },
+  "initial": {
+    "bodies": {
+      "quad": {
+        "pos": [
+          0,
+          0,
+          0.053
+        ],
+        "rpy": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "simulation": {
+    "duration": "7.5 s",
+    "timestep": "1 ms",
+    "record_rate": "500 Hz",
+    "seed": 1,
+    "integrator": "implicitfast"
+  }
+}

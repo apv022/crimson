@@ -1,0 +1,67 @@
+{
+  "format": "crimson-study/1",
+  "title": "7. Around the room",
+  "description": "Take off, fly a square between two pillars, come back and land, on sensors only. The controller believes the vehicle is 5 % too heavy.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/mission.json"
+  },
+  "checks": [
+    {
+      "name": "Largest distance from the plan",
+      "metric": "position_error_max",
+      "op": "<=",
+      "value": "20 cm",
+      "source": "Design goal"
+    },
+    {
+      "name": "Typical distance from the plan",
+      "metric": "position_error_rms",
+      "op": "<=",
+      "value": "6 cm",
+      "source": "Design goal"
+    },
+    {
+      "name": "Settles at each waypoint",
+      "metric": "settling_time",
+      "op": "<=",
+      "value": "1 s",
+      "source": "Design goal: within 10 cm"
+    },
+    {
+      "name": "Position estimate",
+      "metric": "position_estimate_rms",
+      "op": "<=",
+      "value": "3 cm",
+      "source": "Design goal: below the 7 cm per axis of a single position reading"
+    },
+    {
+      "name": "Lands",
+      "metric": "landed",
+      "op": "==",
+      "value": 1,
+      "source": "Design goal"
+    },
+    {
+      "name": "Landing point",
+      "metric": "landing_error",
+      "op": "<=",
+      "value": "10 cm",
+      "source": "Design goal"
+    },
+    {
+      "name": "Touches down gently",
+      "metric": "touchdown_speed",
+      "op": "<=",
+      "value": "0.4 m/s",
+      "source": "Sinks at 0.3 m/s by plan"
+    },
+    {
+      "name": "Thrust in reserve",
+      "metric": "saturated",
+      "op": "==",
+      "value": 0,
+      "source": "Design goal: every command could be given"
+    }
+  ]
+}

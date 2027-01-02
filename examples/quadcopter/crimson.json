@@ -1,0 +1,11 @@
+{
+  "format": "crimson-project/2",
+  "name": "Quadcopter",
+  "description": "A 430 g educational quadcopter in an empty room, simulated in MuJoCo: hover speed and power, climb, yaw, attitude response, a flight on noisy sensors, a draught, and how slow its rotors may be.",
+  "example": {
+    "domain": "robotics",
+    "needs": [
+      "python:mujoco,numpy"
+    ]
+  }
+}
