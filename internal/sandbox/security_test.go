@@ -109,7 +109,7 @@ func TestPrivateSystemFilesAreHidden(t *testing.T) {
 	if b, err := os.ReadFile("/etc/shadow"); err != nil || len(b) == 0 {
 		t.Skip("no /etc/shadow here")
 	}
-	_, out := run(t, r, Cmd{Path: "/bin/sh", Args: []string{"-c", "cat /etc/shadow | wc -c; cat /etc/passwd | wc -c"}, Dir: t.TempDir()}, Limits{})
+	_, out := run(t, r, Cmd{Path: "/bin/sh", Args: []string{"-c", "cat /etc/shadow 2>/dev/null | wc -c; cat /etc/passwd | wc -c"}, Dir: t.TempDir()}, Limits{})
 	f := strings.Fields(out)
 	if len(f) < 2 || f[len(f)-2] != "0" || f[len(f)-1] == "0" {
 		t.Fatalf("sizes of shadow and passwd inside: %q", out)

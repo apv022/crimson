@@ -496,3 +496,14 @@ func (s *Store) activate(name, folder string) error {
 }
 
 var safeDir = regexp.MustCompile(`^/[A-Za-z0-9_./+@~,=%-]*$`)
+
+// Here lists the packs whose files are in from, or beside the program.
+func (s *Store) Here(from string) []string {
+	var out []string
+	for _, n := range s.Names() {
+		if _, err := s.find(s.known[n], from); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
+}

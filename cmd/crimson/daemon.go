@@ -157,6 +157,7 @@ func cmdServe(ctx context.Context, args []string) error {
 	}
 	core := actions.New(w, crimson.Version)
 	recoverAll(core)
+	core.UnpackPending()
 
 	extra := []string(hosts)
 	if !loopback && host != "" && host != "0.0.0.0" && host != "::" {
@@ -292,6 +293,7 @@ func cmdSol(ctx context.Context) error {
 	}
 	core := actions.New(w, crimson.Version)
 	recoverAll(core)
+	core.UnpackPending()
 	mounts, terminal, closeMounts := mounts(core)
 	web := server.New(server.Options{Core: core, Web: crimson.Web(), Auth: solapp.Auth{}, Mounts: mounts, Terminal: terminal, Mode: "sol"})
 	mux := http.NewServeMux()

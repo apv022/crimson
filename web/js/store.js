@@ -131,6 +131,7 @@ function receive(e) {
       emit("approvals", { approval: a, fresh: !known && a.status === "pending" });
       return;
     }
+    case "packs": return emit("packs", e.data);
     case "activity":
       emit("activity", e.data);
       if (/^project_/.test(e.data.action || "")) loadProjects().catch(() => {});

@@ -40,6 +40,8 @@ type Core struct {
 	Tools     *tools.Registry
 	Sandbox   *sandbox.Runner
 	Version   string
+
+	packs packJobs
 }
 
 // New wires a core. Sandbox mode and concurrency come from settings.
@@ -48,14 +50,16 @@ func New(w *workspace.Workspace, version string) *Core {
 	hub := events.NewHub()
 	reg := tools.NewRegistry()
 	sb := sandbox.New(settings.Sandbox)
-	sb.Bwrap, _, _, _ = reg.Packs.Tool("bwrap")
 	m := jobs.NewManager(hub, reg, sb, settings.Concurrency)
 	m.Build = version
-	return &Core{Workspace: w, Jobs: m, Kernels: kernel.NewManager(reg, sb), Hub: hub, Tools: reg, Sandbox: sb, Version: version}
+	c := &Core{Workspace: w, Jobs: m, Kernels: kernel.NewManager(reg, sb), Hub: hub, Tools: reg, Sandbox: sb, Version: version}
+	c.packsChanged()
+	return c
 }
 
 // Close stops jobs and kernels.
 func (c *Core) Close(ctx context.Context) {
+	c.packs.stop()
 	c.Jobs.Close(ctx)
 	c.Kernels.Close()
 }

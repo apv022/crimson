@@ -340,6 +340,8 @@ ul.plain .ui-icon { width: 14px; height: 14px; margin-top: 2px; color: var(--ui-
 .approval > p .muted { font-weight: 400; }
 .approval summary { cursor: pointer; padding: 2px 0; font-weight: 550; }
 .approval .output { max-height: 300px; }
+.pack-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.packs .progress { margin: 4px 0; }
 .cmd { display: inline-flex; align-items: center; gap: 2px; }
 .cmd code { padding: 2px 6px; border-radius: 4px; background: var(--ui-surface-2); overflow-wrap: anywhere; }
 .tools .status { width: 88px; }

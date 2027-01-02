@@ -42,6 +42,7 @@ Usage:
   crimson cancel RUN -p PROJECT
 
   crimson capabilities [OPERATION]  what can run here, and its parameters
+  crimson setup [--packs DIR]       unpack the solver packs (crimson setup --list)
   crimson doctor                    solver tools found and how to get the rest
   crimson actions [ACTION]          the typed commands behind all of this
   crimson do ACTION [--name value]  call any action (JSON result)
@@ -126,6 +127,8 @@ func run(ctx context.Context, args []string) error {
 		return cmdSol(ctx)
 	case "sol-install":
 		return cmdSolInstall(rest)
+	case "setup":
+		return cmdSetup(ctx, rest)
 	case "token":
 		return cmdToken(rest)
 	case "skills":

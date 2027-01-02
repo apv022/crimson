@@ -60,6 +60,7 @@ type Status struct {
 	Path     string            `json:"path,omitempty"`
 	Version  string            `json:"version,omitempty"`
 	Problem  string            `json:"problem,omitempty"`
+	Pack     string            `json:"pack,omitempty"` // the solver pack that has it
 	Install  map[string]string `json:"install,omitempty"`
 	License  string            `json:"license,omitempty"`
 	Homepage string            `json:"homepage,omitempty"`
@@ -490,6 +491,9 @@ func (r *Registry) Statuses() []Status {
 			defer func() { <-sem }()
 			d, _ := Definition(id)
 			st := Status{ID: id, Name: d.Name, Domain: d.Domain, License: d.License, Homepage: d.Homepage}
+			if k, ok := r.Packs.Providing(id); ok {
+				st.Pack = k.Name
+			}
 			t, err := r.Find(id)
 			if err != nil {
 				var m *MissingError

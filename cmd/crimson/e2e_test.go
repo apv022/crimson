@@ -223,7 +223,7 @@ func TestServerFailures(t *testing.T) {
 	n.stop(syscall.SIGTERM)
 
 	// A missing solver is named, with how to get it.
-	bare := &node{t: t, bin: bin, env: append(env, "PATH="+dir, "CRIMSON_MODULES="+dir)}
+	bare := &node{t: t, bin: bin, env: append(env, "PATH="+dir, "CRIMSON_MODULES="+dir, "NGSPICE_PATH="+filepath.Join(dir, "ngspice"))}
 	bare.start()
 	defer bare.stop(syscall.SIGTERM)
 	r, code = bare.call("run", ac("rc.cir"))

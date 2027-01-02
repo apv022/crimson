@@ -99,7 +99,8 @@ type Runner struct {
 	// Bwrap is the bundled bubblewrap, used when the system has none that works.
 	Bwrap string
 
-	once     sync.Once
+	mu       sync.Mutex
+	probed   bool
 	bwrap    string
 	bwrapErr error
 	prlimit  string
@@ -115,7 +116,13 @@ func New(mode string) *Runner {
 }
 
 func (r *Runner) probe() {
-	r.once.Do(func() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.probed {
+		return
+	}
+	r.probed = true
+	func() {
 		if p, err := exec.LookPath("prlimit"); err == nil {
 			r.prlimit = p
 		}
@@ -150,7 +157,17 @@ func (r *Runner) probe() {
 		for _, d := range dirs {
 			r.system = append(r.system, "--tmpfs", d)
 		}
-	})
+	}()
+}
+
+// Offer names the bundled bubblewrap once it is there. Nothing changes when
+// this runner already has one.
+func (r *Runner) Offer(bwrap string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if bwrap != "" && r.bwrap == "" {
+		r.Bwrap, r.probed = bwrap, false
+	}
 }
 
 // Describe reports which isolation new processes get.
@@ -177,13 +194,17 @@ func firstLine(s, fallback string) string {
 	return line
 }
 
+// systemFolders are visible to every program. They are often links into /usr,
+// which newer versions of bubblewrap refuse to mount on again.
+var systemFolders = []string{"/bin", "/sbin", "/lib", "/lib64", "/lib32"}
+
 func baseBwrapArgs(network bool) []string {
 	args := []string{"--die-with-parent", "--new-session", "--unshare-pid", "--unshare-ipc", "--unshare-uts"}
 	if !network {
 		args = append(args, "--unshare-net")
 	}
 	args = append(args, "--ro-bind", "/usr", "/usr")
-	for _, d := range []string{"/bin", "/sbin", "/lib", "/lib64", "/lib32"} {
+	for _, d := range systemFolders {
 		st, err := os.Lstat(d)
 		if err != nil {
 			continue
@@ -443,7 +464,7 @@ func roots(paths []string, dir string) []string {
 	slices.Sort(out)
 	out = slices.Compact(out)
 	return slices.DeleteFunc(out, func(p string) bool {
-		return p == "/" || p == "/usr" || strings.HasPrefix(p, "/usr/") || strings.HasPrefix(p, "/opt/") || strings.HasPrefix(p, "/proc") || p == "/tmp"
+		return p == "/" || slices.Contains(systemFolders, p) || p == "/usr" || strings.HasPrefix(p, "/usr/") || strings.HasPrefix(p, "/opt/") || strings.HasPrefix(p, "/proc") || p == "/tmp"
 	})
 }
 

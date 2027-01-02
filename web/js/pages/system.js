@@ -6,6 +6,7 @@ import { hash, runHref } from "../run.js";
 import { rules } from "../rules.js";
 import { describe, isOwner, loadApprovals, loadOperations, on, operation, state } from "../store.js";
 import { toast } from "../notify.js";
+import { confirm } from "../../vendor/uikit/js/dialog.js";
 import { requirement } from "./overview.js";
 
 const RISK = { code: ["Runs code", "This can run a program on your computer, inside Crimson's sandbox."], hardware: ["Touches hardware", "This sends commands to a physical device."], destructive: ["Deletes", "This removes something from the project."], write: ["Changes files", ""] };
@@ -71,6 +72,53 @@ export async function activity(ctx) {
   await load();
 }
 
+const PACK = { installed: ["Ready", "ok", "check"], available: ["Not unpacked", "warn", "dash"], outdated: ["Older version", "warn", "timer"], installing: ["Unpacking", "live", "timer"], missing: ["Not here", "muted", "dash"] };
+const mb = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`;
+
+// The solver packs that came with Crimson.
+function packs(ctx, changed) {
+  const list = h("ul.rows.tools.packs"), all = button("Unpack all", () => install(), { icon: "download" }), head = h("div.pack-head", h("h2", "Solver packs"), all);
+  const box = h("section", { hidden: true }, head, h("p.muted", "Programs that came with Crimson, kept in your own data folder. Nothing is downloaded."), list);
+  let now = [];
+  const install = async (name, repair) => {
+    try { await action("pack_install", { ...(name ? { names: [name] } : {}), ...(repair ? { repair } : {}), wait: 0 }); await load(); } catch (e) { toast(e.message, { tone: "danger" }); }
+  };
+  const verify = async (name, b) => {
+    b.setAttribute("aria-busy", "true"); b.disabled = true;
+    try { const r = await action("pack_verify", { name }); toast(r.ok ? `All ${r.files} files of ${name} are intact` : r.problem, r.ok ? {} : { tone: "danger", action: { label: "Repair", onAction: () => install(name, true) } }); } catch (e) { toast(e.message, { tone: "danger" }); }
+    b.removeAttribute("aria-busy"); b.disabled = false;
+  };
+  const remove = async (name, version) => {
+    if (!await confirm({ title: version ? "Delete the old version?" : `Delete the ${name} pack?`, body: version ? "The version in use stays." : "Studies that need its programs stop working until you unpack it again. Your projects are not touched.", confirmLabel: "Delete", tone: "danger" })) return;
+    try { await action("pack_remove", { name, ...(version ? { version } : {}) }); toast("Deleted"); await load(); changed(); } catch (e) { toast(e.message, { tone: "danger" }); }
+  };
+  const draw = () => {
+    box.hidden = !now.some(p => p.state !== "missing");
+    all.hidden = !now.some(p => p.state === "available" || p.state === "outdated") || now.some(p => p.state === "installing");
+    fill(list, now.map(p => {
+      const [word, tone, sign] = PACK[p.state] || PACK.missing, step = p.progress;
+      return h("li", { data: { pack: p.name } }, h("span.status", { data: { tone } }, icon(sign), word),
+        h("span.row-text", h("span", h("b", p.title), h("span.muted", ` ${p.installed || p.version}`), h("span.muted.small", `  ${mb(p.installed_bytes)}`)), h("span.muted.small", p.summary),
+          p.licenses?.length && h("details.small", h("summary", `${p.components} components, ${p.licenses.length} licences`), h("p.muted", p.licenses.join(", ")), h("p.muted", h("code", p.path), ". The licence texts are in share/licenses there.")),
+          p.problem && h("span.bad.small", p.problem), p.state === "missing" && h("span.muted.small", "Its file did not come with this copy of Crimson."),
+          step && [h("div.progress", { role: "progressbar", "aria-label": `Unpacking ${p.title}`, "aria-valuenow": Math.round(step.done * 100), "aria-valuemin": 0, "aria-valuemax": 100 }, h("div", { style: { width: `${step.done * 100}%` } })), h("span.muted.small", `${step.phase} ${Math.round(step.done * 100)}%`)]),
+        h("span.row", p.state === "available" && button("Unpack", () => install(p.name)), p.state === "outdated" && p.file && button("Update", () => install(p.name)),
+          p.path && !step && (() => { const b = button("Verify", () => verify(p.name, b), { quiet: true }); return b; })(),
+          p.old_versions?.length > 0 && button("Delete old", () => remove(p.name, p.old_versions[0]), { quiet: true }),
+          p.path && !step && button("Delete", () => remove(p.name), { quiet: true })));
+    }));
+  };
+  const load = async () => { try { const r = await action("packs"); if (!ctx.signal.aborted) { now = r.packs || []; draw(); } } catch { box.hidden = true; } };
+  on("packs", d => {
+    if (d?.finished) { load(); changed(); return; }
+    const p = now.find(x => x.name === d?.pack);
+    if (!p) return;
+    p.state = "installing"; p.progress = d; draw();
+  }, ctx.signal);
+  load();
+  return box;
+}
+
 const SYSTEMS = { apt: "Ubuntu and Debian", pacman: "Arch", other: "Other" };
 export async function tools(ctx) {
   ctx.title("Tools");
@@ -86,7 +134,7 @@ export async function tools(ctx) {
       fill(body, h("dl.kv.wide", h("div", h("dt", "Isolation"), h("dd", t.sandbox)), h("div", h("dt", "Computer"), h("dd", `${t.os} ${t.arch}, ${t.cpus} processors`)), h("div", h("dt", "Crimson"), h("dd", t.version))),
         !t.tools?.length && empty("wrench", "This build knows no solvers", "Operations and their tools appear here when adapters are built in."),
         [...by].map(([d, l]) => h("section", h("h2", domainName(d)), h("ul.rows.tools", l.sort((a, b) => b.found - a.found || a.name.localeCompare(b.name)).map(x => h("li", h("span.status", { data: { tone: x.found ? "ok" : "muted" } }, icon(x.found ? "check" : "dash"), x.found ? "Found" : "Not found"),
-          h("span.row-text", h("span", h("b", x.name), x.version && h("span.muted", ` ${x.version}`), x.license && h("span.muted.small", `  ${x.license}`)), x.found ? h("span.muted.small.mono", x.path) : [x.problem && h("span.muted.small", x.problem), Object.entries(x.install || {}).map(([m, c]) => { return h("span.cmd", h("span.muted.small", `${SYSTEMS[m] || m}: `), h("code", c), h("button.ui-button.ui-icon-button", { type: "button", "aria-label": `Copy: ${c}`, data: { variant: "quiet", size: "sm" }, onclick: () => copy(c, ok => toast(ok ? "Command copied" : "The browser refused to copy.")) }, icon("copy"))); })]),
+          h("span.row-text", h("span", h("b", x.name), x.version && h("span.muted", ` ${x.version}`), x.license && h("span.muted.small", `  ${x.license}`)), x.found ? h("span.muted.small.mono", x.path) : [x.pack && h("span.muted.small", `In the ${x.pack} pack.`), x.problem && h("span.muted.small", x.problem), Object.entries(x.install || {}).map(([m, c]) => { return h("span.cmd", h("span.muted.small", `${SYSTEMS[m] || m}: `), h("code", c), h("button.ui-button.ui-icon-button", { type: "button", "aria-label": `Copy: ${c}`, data: { variant: "quiet", size: "sm" }, onclick: () => copy(c, ok => toast(ok ? "Command copied" : "The browser refused to copy.")) }, icon("copy"))); })]),
           x.homepage && h("a.small", { href: x.homepage, target: "_blank", rel: "noreferrer noopener" }, "Website")))))),
         blocked.length > 0 && h("section", h("h2", "Waiting for a tool"), h("p.muted", "Everything else works without these."), h("ul.rows", blocked.map(o => h("li", h("span.row-text", h("b", o.title), h("span.muted.small", o.summary)), h("span.muted.small", `needs ${toolNames(o.missing)}`))))),
         state.kernels.length > 0 && h("section", h("h2", "Notebook languages"), h("ul.rows", state.kernels.map(k => h("li", h("span.status", { data: { tone: k.missing ? "muted" : "ok" } }, icon(k.missing ? "dash" : "check"), k.missing ? "Not ready" : "Ready"), h("span.row-text", h("b", k.title), k.missing && h("span.muted.small", k.missing)))))));
@@ -95,7 +143,7 @@ export async function tools(ctx) {
   };
   const again = button("Look again", () => load(true), { icon: "refresh" });
   const prefs = h("section");
-  ctx.el.append(h("div.page.narrow", h("header.page-head", h("div", h("h1", "Tools"), h("p.muted", "Solvers found on the computer running Crimson. Crimson never installs anything itself.")), again), body, prefs));
+  ctx.el.append(h("div.page.narrow", h("header.page-head", h("div", h("h1", "Tools"), h("p.muted", "Solvers on the computer running Crimson. Crimson downloads nothing and changes nothing outside its own folders.")), again), packs(ctx, () => load(true)), body, prefs));
   if (isOwner()) settings(prefs).catch(e => fill(prefs, problem(e, () => settings(prefs))));
   await load();
 }
