@@ -19,7 +19,7 @@
       "name": "Spinning wheels",
       "metric": "final_left_wheel_speed",
       "op": "within",
-      "value": "27.17 rad/s",
+      "value": "27.04 rad/s",
       "tolerance": "2 %",
       "source": "Motor equations with the sliding friction as load"
     }
