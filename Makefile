@@ -1,4 +1,4 @@
-VERSION ?= 0.2.0-dev
+VERSION ?= 0.3.0
 LDFLAGS := -s -w -X github.com/apv022/crimson.Version=$(VERSION)
 
 .PHONY: build headless desktop sol-app test clean

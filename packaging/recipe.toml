@@ -204,3 +204,16 @@ files = ["usr/lib64/ld-linux-x86-64.so.2", "usr/bin/kicad-cli", "usr/bin/_eesche
 
 [pack.tools]
 kicad-cli = { path = "usr/bin/kicad-cli", package = "kicad", env = ["KICAD_STOCK_DATA_HOME={pack}/usr/share/kicad", "FONTCONFIG_PATH={pack}/usr/etc/fonts"], check = ["version"] }
+
+[[pack]]
+name = "desktop"
+tree = "desktop"
+title = "Window"
+summary = "WebKitGTK and GTK, for Crimson's own window. Without it Crimson opens in your browser."
+packages = ["webkit2gtk4.1", "glib-networking", "fontconfig"]
+files = ["lib/libgtk-3.so*", "lib/gtk-3.0/3.0.0/immodules/*", "lib/gtk-3.0/3.0.0/immodules.cache", "lib/gdk-pixbuf-2.0/*/loaders/*svg*", "lib/gdk-pixbuf-2.0/*/loaders.cache", "share/glib-2.0/schemas/*", "share/icons/Adwaita/*", "share/icons/hicolor/index.theme", "share/X11/locale/*", "share/themes/Default/*", "lib/gstreamer-1.0/libgstcoreelements.so", "lib/gstreamer-1.0/libgstapp.so"]
+drop = ["include/*", "*.a", "*.la", "*/pkgconfig/*", "share/gir-1.0/*", "lib/girepository-1.0/*", "share/gtk-doc/*", "share/man/*", "share/doc/*", "share/locale/*", "etc/conda/*", "bin/*", "libexec/installed-tests/*", "share/installed-tests/*", "share/icons/Adwaita/cursors/*", "share/gettext/*"]
+keep = ["bin/bwrap", "bin/xdg-dbus-proxy"]
+
+[pack.tools]
+window = { path = "libexec/webkit2gtk-4.1/WebKitWebProcess", package = "webkit2gtk4.1", env = ["LD_LIBRARY_PATH={pack}/lib", "XDG_DATA_DIRS={pack}/share:/usr/local/share:/usr/share", "GDK_PIXBUF_MODULE_FILE={pack}/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache", "GTK_IM_MODULE_FILE={pack}/lib/gtk-3.0/3.0.0/immodules.cache", "GTK_EXE_PREFIX={pack}", "GTK_DATA_PREFIX={pack}", "GIO_MODULE_DIR={pack}/lib/gio/modules"] }

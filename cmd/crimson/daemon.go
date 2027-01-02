@@ -273,12 +273,14 @@ func cmdApp(ctx context.Context, args []string) error {
 		return err
 	}
 	link := info.URL + "?token=" + url.QueryEscape(info.Token)
-	if !desktop.Available {
-		fmt.Fprintf(os.Stderr, "%v:\n  %s\n", desktop.ErrUnavailable, link)
-		return nil
+	if desktop.Available {
+		// The loader has used it by now, and programs that the window opens,
+		// such as the browser, must not get the pack's libraries.
+		_ = os.Unsetenv("LD_LIBRARY_PATH")
+		go func() { <-ctx.Done(); desktop.Close() }()
+		return desktop.Run(link, "Crimson")
 	}
-	go func() { <-ctx.Done(); desktop.Close() }()
-	return desktop.Run(link, "Crimson")
+	return openWindow(ctx, link)
 }
 
 // cmdSol serves the workbench as a Sol app: Sol signs callers in.

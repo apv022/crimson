@@ -568,6 +568,18 @@ def octave_packages(tree):
     tree.owner[str(f.relative_to(tree.root))] = "octave"
 
 
+def gtk_caches(tree):
+    """GTK reads lists of its plug-ins that are made when it is installed."""
+    if not (tree.root / "bin/glib-compile-schemas").exists() or not (tree.root / "bin/gtk-query-immodules-3.0").exists(): return
+    root = str(tree.root).encode()
+    def made(rel, *cmd):
+        out = subprocess.run([str(tree.root / cmd[0]), *map(str, cmd[1:])], check=True, capture_output=True, cwd=WORK, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}).stdout
+        if rel: tree.write(rel, out.replace(root, PREFIX.encode()), "gtk3")
+    made("", "bin/glib-compile-schemas", tree.root / "share/glib-2.0/schemas"); tree.owner["share/glib-2.0/schemas/gschemas.compiled"] = "gtk3"
+    made("lib/gdk-pixbuf-2.0/2.10.0/loaders.cache", "bin/gdk-pixbuf-query-loaders", *sorted((tree.root / "lib/gdk-pixbuf-2.0/2.10.0/loaders").glob("*svg*.so")))
+    made("lib/gtk-3.0/3.0.0/immodules.cache", "bin/gtk-query-immodules-3.0", *sorted((tree.root / "lib/gtk-3.0/3.0.0/immodules").glob("*.so")))
+
+
 def replace_octave(data, old, new):
     """Octave's data files give the length of every text."""
     lines = data.split(b"\n")
@@ -593,7 +605,7 @@ def cmd_build(args):
             continue
         if pack["tree"] not in trees:
             say("linking", pack["tree"]); trees[pack["tree"]] = prepare(r, l, pack["tree"])
-            octave_packages(trees[pack["tree"]][0])
+            octave_packages(trees[pack["tree"]][0]); gtk_caches(trees[pack["tree"]][0])
         tree, libdirs, host_ok = trees[pack["tree"]]
         for src, dst in pack.get("copy", {}).items():
             tree.write(dst, (HERE / src).read_bytes(), "crimson", 0o755 if dst.startswith("bin/") else 0o644)
