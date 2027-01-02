@@ -71,7 +71,8 @@ exists only for motor, heat and motion.
 ## Tested with
 
 MuJoCo 4.2.0 (Apache-2.0), NumPy 2.6.0 (BSD-3-Clause), Python 3.13 on Ubuntu 24.04,
-x86-64, no GPU. Install in a module of its own:
+x86-64, no GPU. Both are in the core pack (docs/PACKS.md). Without it, install them in a
+module of their own:
 
 ```sh
 python3 -m venv /opt/crimson-modules/robotics

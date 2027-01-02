@@ -38,7 +38,8 @@ to it, so its jobs continue after the command ends.
 | `internal/adapters/<domain>` | The operations; each registers itself |
 | `internal/jobs` | Runs, sweeps, optimisation, recovery |
 | `internal/sandbox` | Process isolation and limits |
-| `internal/tools` | Finds solvers and their versions |
+| `internal/tools` | Finds solvers and their versions: the packs first, then the system |
+| `internal/packs` | Unpacks, checks and removes the solver packs ([PACKS.md](PACKS.md)) |
 | `internal/kernel` | Notebook sessions |
 | `internal/workspace` | Registered projects, tokens, approvals, settings, activity |
 | `internal/project`, `study`, `checks`, `units`, `schema` | The project format and typed values |
