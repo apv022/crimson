@@ -95,7 +95,7 @@ func (c *Core) approvalFor(actor jobs.Actor, a *workspace.Agent, ap workspace.Ap
 	}
 	own := ap.Kind == actor.Kind && ap.ActorID == actor.ID
 	if ap.Owner {
-		ap.Args, ap.Preview, ap.Request, ap.Project = nil, nil, "", ""
+		ap.Args, ap.Preview, ap.Change, ap.Request, ap.Project = nil, nil, nil, "", ""
 		return ap, own
 	}
 	return ap, own || c.seesProject(a, ap.Project)

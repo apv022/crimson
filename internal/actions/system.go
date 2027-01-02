@@ -234,7 +234,7 @@ func init() {
 			for _, a := range c.Core.Workspace.Approvals(s) {
 				if a, ok := c.Core.approvalFor(c.Actor, c.Access, a); ok {
 					if c.Access != nil { // the approval action has them
-						a.Args, a.Preview, a.Inputs, a.Request = nil, nil, nil, ""
+						a.Args, a.Preview, a.Change, a.Inputs, a.Request = nil, nil, nil, nil, ""
 					}
 					out = append(out, a)
 				}

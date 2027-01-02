@@ -243,7 +243,7 @@ def agent(a, page, project):
     asked = do("agent_set", agent=me[0]["agent"], level="code", projects=[project])
     ok("it can ask for more, and does not have it", asked.get("status") == "pending" and do("agents")["agents"][0]["level"] == "run", json.dumps(asked)[:160])
     shown = page.do("approval", id=asked["approval"])
-    ok("the owner reads what would change and agrees", "level: run" in shown["preview"][0]["text"] and not page.do("approve", id=asked["approval"]).get("error"), shown["preview"][0]["text"].replace("\n", "; "))
+    ok("the owner reads what would change and agrees", any("level: run" in x for x in shown["change"]) and not page.do("approve", id=asked["approval"]).get("error"), "; ".join(shown["change"]))
     r = do("run", project=project, operation="robot.simulate-code", params={"experiment": "experiments/mine.json"}, wait=50)
     ok("its code runs without asking in that project", r.get("status") == "succeeded", r.get("status") or json.dumps(r)[:160])
     ok("the other project is gone for it", other not in json.dumps(do("projects")) and "not_found" in do("files", project=other).get("failed", ""), do("files", project=other).get("failed"))

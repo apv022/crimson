@@ -81,7 +81,7 @@ also when they come from a study or an earlier run (shown as the preview
 `request`), and the contents of every input file, those of a sweep over files
 included. If anything changed, approving answers with an error and nothing runs.
 An approval given in Sol's inbox covers deletions only; code and the owner's
-decisions are asked about here. Their preview `change` says in lines what would
+decisions are asked about here. Their `change` says in lines what would
 be different, and approving answers with an error when that is no longer so.
 Approving `agent_token` answers with `secret`, the new token, once and only to the
 owner.

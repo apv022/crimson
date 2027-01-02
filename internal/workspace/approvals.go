@@ -50,6 +50,8 @@ type Approval struct {
 	Risk    string            `json:"risk"`
 	Inputs  map[string]string `json:"inputs,omitempty"` // path to sha256 as reviewed
 	Preview []Preview         `json:"preview,omitempty"`
+	// Change says in lines what would be different, in Crimson's words.
+	Change []string `json:"change,omitempty"`
 	// Request identifies the operation and parameters as reviewed, also those
 	// that come from a study or an earlier run.
 	Request string          `json:"request,omitempty"`

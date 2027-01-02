@@ -146,12 +146,12 @@ func TestProjectsOfAnAgent(t *testing.T) {
 	for _, ref := range []string{"Secret", "no such project"} {
 		p := do(t, c, agent, "agent_set", map[string]any{"agent": agent.ID, "projects": []any{id, ref}})
 		seen := do(t, c, agent, "approval", map[string]any{"id": p["approval"]})
-		if p["status"] != "pending" || strings.Contains(js(seen), sid) || strings.Contains(js(seen), root) || seen["preview"] != nil {
+		if p["status"] != "pending" || strings.Contains(js(seen), sid) || strings.Contains(js(seen), root) || seen["change"] != nil {
 			t.Errorf("%s: %v %v", ref, p, seen)
 		}
 		full, _ := c.Workspace.Approval(p["approval"].(string))
-		if want := map[string]string{"Secret": "Secret (" + root + ")", "no such project": "no such project (not in the list of projects)"}[ref]; !strings.Contains(full.Preview[0].Text, want) {
-			t.Errorf("the owner reads %q", full.Preview[0].Text)
+		if want := map[string]string{"Secret": "Secret (" + root + ")", "no such project": "no such project (not in the list of projects)"}[ref]; !strings.Contains(js(full.Change), want) {
+			t.Errorf("the owner reads %q", full.Change)
 		}
 	}
 	ap := c.Workspace.Approvals("pending")[1].ID
@@ -254,7 +254,7 @@ func TestStoppingAnothersRun(t *testing.T) {
 	if p["status"] != "pending" {
 		t.Fatalf("stopped the owner's run: %v", p)
 	}
-	if d := do(t, c, person, "approve", map[string]any{"id": p["approval"]}); d["error"] != nil || !strings.Contains(js(d["preview"]), "started by person owner") {
+	if d := do(t, c, person, "approve", map[string]any{"id": p["approval"]}); d["error"] != nil || !strings.Contains(js(d["change"]), "started by person owner") {
 		t.Fatal(d)
 	}
 	if r := do(t, c, person, "get_run", map[string]any{"project": id, "run": run, "wait": 10}); r["status"] != "cancelled" {
@@ -527,7 +527,7 @@ func TestNamesStayOnTheirLine(t *testing.T) {
 	b := do(t, c, agent, "project_trust", map[string]any{"project": id, "agent_code": true})["approval"].(string)
 	for id, lines := range map[string]int{a: 3, b: 1} {
 		ap, _ := c.Workspace.Approval(id)
-		if text := ap.Preview[0].Text; len(strings.Split(text, "\n")) != lines || strings.Contains(text, "\u202e") {
+		if text := strings.Join(ap.Change, "\n"); strings.Count(text, "\n") != lines-1 || strings.Contains(text, "\u202e") {
 			t.Errorf("%q", text)
 		}
 	}

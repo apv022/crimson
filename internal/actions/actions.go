@@ -357,8 +357,7 @@ func (c *Core) gate(call *Call, raw map[string]any) (any, error) {
 		}
 	}
 	if change != nil {
-		ap.Preview = append([]workspace.Preview{{Path: "change", Text: strings.Join(change, "\n")}}, ap.Preview...)
-		ap.Request = changePrint(change)
+		ap.Change, ap.Request = change, changePrint(change)
 	}
 	filed, err := c.Workspace.AddApproval(ap)
 	if err != nil {
