@@ -56,6 +56,12 @@ func (c *Core) review(p *project.Project, call *Call) (inputs map[string]string,
 		text, cut := clip(code)
 		previews = append(previews, workspace.Preview{Path: "code", Text: text, Truncated: cut})
 	}
+	if call.Action.Name == "delete_file" {
+		if b, err := p.ReadBytes(str(call.Args, "path"), 1<<20); err == nil && isText(b) && len(b) > 0 {
+			text, cut := clip(string(b))
+			previews = append(previews, workspace.Preview{Path: str(call.Args, "path"), Text: text, Truncated: cut})
+		}
+	}
 	req, err := c.requestFor(call, p)
 	if err != nil || req == nil {
 		return nil, previews, "", err

@@ -1,27 +1,29 @@
 // Approvals, activity, tools and requirements.
 
 import { action } from "../api.js";
-import { actor, button, copy, empty, fill, h, icon, loading, problem, time, toolNames, domainName } from "../dom.js";
+import { actor, button, copy, empty, plural, fill, h, icon, loading, problem, time, toolNames, domainName } from "../dom.js";
 import { hash, runHref } from "../run.js";
+import { dialog, input } from "../dialogs.js";
 import { rules } from "../rules.js";
 import { describe, isOwner, loadApprovals, loadOperations, on, operation, state } from "../store.js";
 import { toast } from "../notify.js";
 import { confirm } from "../../vendor/uikit/js/dialog.js";
 import { requirement } from "./overview.js";
 
-const RISK = { code: ["Runs code", "This can run a program on your computer, inside Crimson's sandbox."], hardware: ["Touches hardware", "This sends commands to a physical device."], destructive: ["Deletes", "This removes something from the project."], write: ["Changes files", ""] };
+const RISK = { code: ["Runs code", "This can run a program on your computer, inside Crimson's sandbox."], owner: ["Your decision", "Agents cannot do this themselves, so they ask you."], hardware: ["Touches hardware", "This sends commands to a physical device."], destructive: ["Deletes", "This removes something from the project."], write: ["Changes files", ""] };
 const projectName = id => state.projects.find(p => p.id === id)?.name || id;
 
 export function approvals(ctx) {
   ctx.title("Approvals");
   const list = h("div.stack"), old = h("ul.rows.small-rows"), cards = new Map();
-  ctx.el.append(h("div.page.narrow", h("header.page-head", h("div", h("h1", "Approvals"), h("p.muted", "Agents ask here before they run code, touch hardware or delete something."))), list, h("details.sec", { ontoggle: e => e.target.open && past() }, h("summary", "Decided earlier"), old)));
+  ctx.el.append(h("div.page.narrow", h("header.page-head", h("div", h("h1", "Approvals"), h("p.muted", "Agents ask here before they run code, touch hardware, delete something or change what is yours to decide. ", h("a", { href: "#/agents" }, "What each agent may do")))), list, h("details.sec", { ontoggle: e => e.target.open && past() }, h("summary", "Decided earlier"), old)));
   const decide = async (a, yes, el) => {
     el.dataset.busy = "true";
     for (const b of el.querySelectorAll("button")) b.disabled = true;
     try {
       const r = await action(yes ? "approve" : "deny", { id: a.id });
       if (r.error) toast(`Approved, but it did not run: ${r.error}`, { tone: "danger" });
+      else if (r.secret) showToken(r.result?.agent, r.secret);
       else toast(yes ? "Approved" : "Denied", r.run ? { action: { label: "Watch the run", onAction: () => { location.hash = runHref(a.project, r.run); } } } : {});
     } catch (e) { toast(e.message, { tone: "danger" }); }
     loadApprovals().catch(() => {});
@@ -29,12 +31,12 @@ export function approvals(ctx) {
   const card = a => {
     const [label, why] = RISK[a.risk] || [a.risk, ""], args = { ...a.args };
     delete args.project; delete args.code; delete args.full; // how much of the result the caller wants
-    const op = operation(args.operation), el = h("article.approval", { "aria-label": a.summary, tabindex: -1 },
-      h("header", actor({ kind: a.actorKind, id: a.actorId, via: a.via }), h("span", "wants to"), h("b", { run: "run", retry: "run again", rerun: "reproduce", kernel_run: "run code in the notebook", delete_file: "delete a file", delete_run: "delete a run" }[a.action] || a.action.replace(/_/g, " ")), h("span.grow"), h("span.tag", { data: { tone: "warn" } }, label), time(a.created)),
-      h("p", op ? op.title : a.summary.replace(a.action + " ", "").replace(/^\S+$/, x => x === a.action ? "In the notebook" : x), a.project && h("span.muted", ` in ${projectName(a.project)}`)), why && h("p.muted.small", why),
-      Object.keys(args).length > 0 && h("details", { open: true }, h("summary", "What it asked for"), h("pre.output", JSON.stringify(args, null, 2))),
-      a.preview?.map(p => h("details", { open: a.preview.length < 3 }, h("summary", h("span.mono", { code: "Code", request: "What the study or earlier run holds" }[p.path] || p.path)), a.inputs?.[p.path] && h("p.muted.small", "SHA-256 ", hash(a.inputs[p.path])), h("pre.output", p.text), p.truncated && h("p.muted.small", "Only the beginning is shown. ", a.project && a.inputs?.[p.path] && h("a", { href: `#/p/${a.project}/file/${p.path}` }, "Open the whole file")))),
-      a.preview?.length > 0 && a.inputs && h("p.muted.small", "Approval holds for exactly these file contents. If a file changes first, nothing runs."),
+    const change = a.change, op = operation(args.operation), el = h("article.approval", { "aria-label": a.summary, tabindex: -1 },
+      h("header", actor({ kind: a.actorKind, id: a.actorId, via: a.via }), h("span", "wants to"), h("b", { run: "run", retry: "run again", rerun: "reproduce", kernel_run: "run code in the notebook", delete_file: "delete a file", delete_run: "delete a run", cancel: "stop a run", project_open: "open a folder", project_forget: "remove a project from the list", project_trust: "change who may run code", save_settings: "change settings", agent_set: "change what an agent may do", agent_token: "make a token", agent_revoke: "revoke a token" }[a.action] || a.action.replace(/_/g, " ")), h("span.grow"), h("span.tag", { data: { tone: "warn" } }, label), time(a.created)),
+      change ? h("p", change[0]) : h("p", op ? op.title : a.summary.replace(a.action + " ", "").replace(/^\S+$/, x => x === a.action ? "In the notebook" : x), a.project && h("span.muted", ` in ${projectName(a.project)}`)), change?.length > 1 && h("ul.change", change.slice(1).map(x => h("li", x))), why && h("p.muted.small", why),
+      !change && Object.keys(args).length > 0 && h("details", { open: true }, h("summary", "What it asked for"), h("pre.output", JSON.stringify(args, null, 2))),
+      a.preview?.map(p => h("details", { open: a.preview.length < 3 }, h("summary", h("span.mono", !a.inputs?.[p.path] && { code: "Code", request: "What the study or earlier run holds" }[p.path] || p.path)), a.inputs?.[p.path] && h("p.muted.small", "SHA-256 ", hash(a.inputs[p.path])), h("pre.output", p.text), p.truncated && h("p.muted.small", "Only the beginning is shown. ", a.project && a.inputs?.[p.path] && h("a", { href: `#/p/${a.project}/file/${p.path}` }, "Open the whole file")))),
+      a.inputs && h("p.muted.small", "Approval holds for exactly these file contents. If a file changes first, nothing runs."),
       isOwner() ? h("footer.row", button("Approve", () => decide(a, true, el), { icon: "check", primary: true, small: false }), button("Deny", () => decide(a, false, el), { small: false })) : h("p.muted", "Only the owner can decide."));
     return el;
   };
@@ -52,7 +54,7 @@ export function approvals(ctx) {
   draw();
 }
 
-const VERB = { run: "started a run", retry: "ran again", rerun: "reproduced a run", cancel: "cancelled a run", pause: "paused a run", resume: "resumed a run", delete_run: "deleted a run", write_file: "wrote", delete_file: "deleted", save_study: "saved the study", save_requirements: "changed the requirements", project_create: "created a project", project_open: "opened a folder", project_forget: "removed a project from the list", project_trust: "changed who may run code", report: "wrote a report", export: "exported a run", git_commit: "committed", git_init: "started tracking changes", kernel_run: "ran a cell", kernel_reset: "cleared variables", kernel_interrupt: "stopped a cell", migrate: "added project files", decide_approval: "decided", validate: "checked a setup", project: "looked at the project", projects: "listed projects" };
+const VERB = { run: "started a run", retry: "ran again", rerun: "reproduced a run", cancel: "cancelled a run", pause: "paused a run", resume: "resumed a run", delete_run: "deleted a run", write_file: "wrote", delete_file: "deleted", save_study: "saved the study", save_requirements: "changed the requirements", project_create: "created a project", project_open: "opened a folder", project_forget: "removed a project from the list", project_trust: "changed who may run code", report: "wrote a report", export: "exported a run", git_commit: "committed", git_init: "started tracking changes", kernel_run: "ran a cell", kernel_reset: "cleared variables", kernel_interrupt: "stopped a cell", migrate: "added project files", decide_approval: "decided", file_restore: "put an earlier version back", agent_set: "changed what an agent may do:", agent_token: "made a token for", agent_revoke: "revoked the token of", save_settings: "changed settings", approval_withdraw: "took a request back", validate: "checked a setup", project: "looked at the project", projects: "listed projects" };
 export async function activity(ctx) {
   ctx.title("Activity");
   const list = h("ul.rows.small-rows.feed", loading()), f = { project: ctx.route.query.get("project") || "", who: "" };
@@ -117,6 +119,78 @@ function packs(ctx, changed) {
   }, ctx.signal);
   load();
   return box;
+}
+
+// ---------- agents ----------
+const LEVELS = [["read", "Read only", "Looks at projects, runs and files."], ["edit", "Edit files", "Also changes files, studies and reports. What it replaces can be put back."], ["run", "Run safe work", "Also runs simulations and analyses, and asks before it runs code."], ["code", "Run code unasked", "Also runs scripts without asking, in the chosen projects only."]];
+
+function showToken(agent, token) {
+  dialog({ title: `Token for ${agent || "the agent"}`, ok: "", body: [h("p", "This is shown once. Give it to the agent as ", h("code", "CRIMSON_TOKEN"), ". Whoever has it can act as this agent."), h("code.token", token), h("div.row", button("Copy", () => copy(token, ok => toast(ok ? "Token copied" : "The browser refused to copy.")), { icon: "copy", primary: true }))] });
+}
+
+export async function agents(ctx) {
+  ctx.title("Agents");
+  const list = h("div.stack", loading()), sol = state.session?.mode === "sol", open = new Set();
+  const label = a => a.name || (a.agent.length > 24 ? `${a.kind === "app" ? "App" : "Agent"} ${a.agent.slice(0, 8)}` : a.agent);
+  const load = async () => {
+    try {
+      const r = await action("agents");
+      if (ctx.signal.aborted) return;
+      fill(list, r.agents.length ? r.agents.map(card) : empty("agent", "No agent has been here yet", sol ? "Agents and apps that use Crimson through Sol appear here after their first call." : "Give an agent a token, or start “crimson mcp” for it."));
+    } catch (e) { fill(list, problem(e, load)); }
+  };
+  const newToken = async agent => { const r = await action("agent_token", { agent }); showToken(r.agent, r.token); await load(); };
+  const addAgent = () => {
+    const f = input("Name", { placeholder: "helper", maxlength: 32 }, "Lower-case letters, digits, - and _");
+    dialog({ title: "Add an agent", ok: "Make its token", body: [f.el, h("p.muted.small", "It starts with safe runs in all projects. You can change that in the list.")], onsubmit: () => newToken(f.input.value.trim()) });
+    f.input.focus();
+  };
+  const revoke = a => dialog({ title: `Revoke the token of ${label(a)}?`, ok: "Revoke", body: h("p", "It is signed out at once and its waiting requests are dropped. Runs that it started go on."), onsubmit: async () => { await action("agent_revoke", { agent: a.agent }); toast("Token revoked"); await load(); } });
+  const card = a => {
+    const id = `${a.kind} ${a.agent}`, mine = new Set((a.projects || []).map(p => p.id));
+    const radio = (group, value, checked) => h("input", { type: "radio", name: `${group} ${id}`, value, checked, onchange: sync });
+    const levels = LEVELS.map(([v]) => radio("level", v, a.level === v)), all = radio("projects", "all", a.allProjects), some = radio("projects", "some", !a.allProjects);
+    const known = [...state.projects, ...(a.projects || []).filter(p => !state.projects.some(x => x.id === p.id))];
+    const boxes = known.map(p => h("input", { type: "checkbox", value: p.id, checked: mine.has(p.id), onchange: sync }));
+    const choice = (box, title, hint, mono) => h("label.choice", box, h("span", title, hint && h(mono ? "span.field-hint.mono" : "span.field-hint", hint)));
+    const picked = h("div.choices.picked", known.length ? known.map((p, i) => choice(boxes[i], p.name, p.path, true)) : h("p.muted", "There are no projects yet."));
+    const limit = (title, value, max) => input(title, { type: "number", min: 0, max, step: "any", value: value || "", placeholder: "No limit", oninput: sync });
+    const jobs = limit("Jobs at once", a.maxJobs, 1000), mins = limit("Minutes for one run", a.maxTimeSeconds / 60, 10080), name = input("Your name for it", { maxlength: 60, value: a.name || "", oninput: sync });
+    const note = h("p.field-error", { role: "alert", hidden: true }), save = button("Save", () => send(), { icon: "save", primary: true });
+    const level = () => levels.find(x => x.checked).value, chosen = () => boxes.filter(x => x.checked).map(x => x.value);
+    function sync() {
+      all.disabled = level() === "code";
+      if (all.disabled) some.checked = true;
+      picked.hidden = !some.checked;
+      const none = all.disabled && !chosen().length;
+      note.textContent = none ? "Choose the projects in which it may run code." : ""; note.hidden = !none;
+      save.disabled = none;
+    }
+    async function send() {
+      save.disabled = true;
+      try {
+        await action("agent_set", { agent: a.agent, kind: a.kind, level: level(), projects: all.checked ? ["*"] : chosen(), max_jobs: Math.round(+jobs.input.value) || 0, max_time: (+mins.input.value || 0) * 60, name: name.input.value.trim() });
+        toast("Saved");
+        await load();
+      } catch (e) { note.textContent = e.message; note.hidden = false; save.disabled = false; }
+    }
+    const tokens = (a.tokens || []).filter(t => !t.session), sessions = (a.tokens || []).length - tokens.length;
+    const form = h("form.agent-form", { onsubmit: e => { e.preventDefault(); if (!save.disabled) send(); } },
+      h("fieldset.choices", h("legend", "It may"), LEVELS.map(([, t, hint], i) => choice(levels[i], t, hint))),
+      h("fieldset.choices", h("legend", "Projects"), choice(all, "All projects"), choice(some, "Only these", "It is not told that others exist."), picked),
+      h("div.fields", jobs.el, mins.el, name.el), note, h("div.row", save),
+      a.kind === "agent" && !sol ? h("div.setting", h("span", h("b", "Token"), h("span.field-hint", tokens.length ? ["Made ", time(tokens[0].created)] : "It has none.", sessions > 0 && ` ${plural(sessions, "session")} of crimson mcp.`)), h("div.row", button(tokens.length ? "Replace" : "Make one", () => newToken(a.agent).catch(e => toast(e.message, { tone: "danger" }))), a.tokens?.length > 0 && button("Revoke", () => revoke(a), { danger: true })))
+        : h("p.muted.small", a.kind === "app" ? "Another app of yours. Sol signs it in, and you remove it there." : "Sol signs it in, and you revoke it there."));
+    const el = h("details.agent", { open: open.has(id), ontoggle: () => { el.open ? open.add(id) : open.delete(id); } },
+      h("summary", icon(a.kind === "app" ? "folder" : "agent"), h("span.row-text", h("b", label(a)), h("span.muted.small", [LEVELS.find(l => l[0] === a.level)[1], a.allProjects ? "all projects" : a.projects?.map(p => p.name).join(", ") || "no projects", a.maxJobs && `${plural(a.maxJobs, "job")} at once`, a.maxTimeSeconds && `runs up to ${+(a.maxTimeSeconds / 60).toFixed(1)} min`].filter(Boolean).join(" · "))),
+        a.waiting > 0 && h("a.tag", { href: "#/approvals", data: { tone: "warn" } }, `${a.waiting} waiting`), a.seen && h("span.muted.small.hide-narrow", "Seen ", time(a.seen)), icon("chevron-down")), form);
+    sync(); save.disabled = true;
+    return el;
+  };
+  ctx.el.append(h("div.page.narrow", h("header.page-head", h("div", h("h1", "Agents"), h("p.muted", "What agents and other apps may do here. Hardware, deleting and what is yours to decide always ask you.")), isOwner() && !sol && button("Add an agent", addAgent, { icon: "plus" })), list));
+  // Another window may change this; an open form keeps what is typed in it.
+  on("activity", a => { if (/^(agent_|project_forget)/.test(a?.action || "") && !list.querySelector("details[open]")) load(); }, ctx.signal);
+  await load();
 }
 
 const SYSTEMS = { apt: "Ubuntu and Debian", pacman: "Arch", other: "Other" };

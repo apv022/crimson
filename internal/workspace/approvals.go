@@ -20,6 +20,8 @@ const (
 	Approved = "approved"
 	Denied   = "denied"
 	Expired  = "expired"
+	// Withdrawn by the agent that asked.
+	Withdrawn = "withdrawn"
 )
 
 // ApprovalTTL is how long a request waits for the owner.
@@ -42,12 +44,14 @@ type Approval struct {
 	Kind    string            `json:"actorKind"`
 	Via     string            `json:"via,omitempty"`
 	Action  string            `json:"action"`
-	Args    json.RawMessage   `json:"args"`
+	Args    json.RawMessage   `json:"args,omitempty"`
 	Project string            `json:"project,omitempty"`
 	Summary string            `json:"summary"`
 	Risk    string            `json:"risk"`
 	Inputs  map[string]string `json:"inputs,omitempty"` // path to sha256 as reviewed
 	Preview []Preview         `json:"preview,omitempty"`
+	// Change says in lines what would be different, in Crimson's words.
+	Change []string `json:"change,omitempty"`
 	// Request identifies the operation and parameters as reviewed, also those
 	// that come from a study or an earlier run.
 	Request string          `json:"request,omitempty"`
@@ -55,9 +59,19 @@ type Approval struct {
 	Run     string          `json:"run,omitempty"`
 	Result  json.RawMessage `json:"result,omitempty"`
 	Error   string          `json:"error,omitempty"`
+	// Owner marks a request for something only the owner may do. Others see that
+	// it exists and how it ended, not what it says about the owner's computer.
+	Owner bool `json:"owner,omitempty"`
+	// Secret is a new token, in the answer to the owner who approved it. It is
+	// never saved or published.
+	Secret string `json:"secret,omitempty"`
 }
 
-const maxApprovals = 200
+const (
+	maxApprovals   = 200
+	maxPending     = 50
+	maxPendingEach = 20
+)
 
 func (w *Workspace) approvalsFile() string { return filepath.Join(w.Dir, "approvals.json") }
 
@@ -77,6 +91,9 @@ func (w *Workspace) loadApprovals() error {
 }
 
 func (w *Workspace) saveApprovalsLocked() error {
+	for _, a := range w.approvals {
+		a.Secret = ""
+	}
 	if len(w.approvals) > maxApprovals {
 		w.approvals = w.approvals[len(w.approvals)-maxApprovals:]
 	}
@@ -103,13 +120,20 @@ func (w *Workspace) AddApproval(a Approval) (*Approval, error) {
 		return nil, err
 	}
 	w.expireLocked()
-	pending := 0
+	pending, own := 0, 0
 	for _, x := range w.approvals {
 		if x.Status == Pending {
 			pending++
+			if x.Kind == a.Kind && x.ActorID == a.ActorID {
+				own++
+			}
 		}
 	}
-	if pending >= 50 {
+	// One agent in a loop must not shut out the others.
+	if own >= maxPendingEach {
+		return nil, fmt.Errorf("%d requests of yours are waiting for the owner already; approval_withdraw takes one back", own)
+	}
+	if pending >= maxPending {
 		return nil, errors.New("too many requests are already waiting for approval")
 	}
 	w.approvals = append(w.approvals, &a)
@@ -161,6 +185,25 @@ func (w *Workspace) Decide(id, status string) (Approval, error) {
 		return *a, w.saveApprovalsLocked()
 	}
 	return Approval{}, fmt.Errorf("no approval %q", id)
+}
+
+// Withdraw ends every pending request that which picks, and returns them.
+func (w *Workspace) Withdraw(which func(*Approval) bool) ([]Approval, error) {
+	w.amu.Lock()
+	defer w.amu.Unlock()
+	defer w.lock("approvals")()
+	if err := w.loadApprovals(); err != nil {
+		return nil, err
+	}
+	w.expireLocked()
+	var out []Approval
+	for _, a := range w.approvals {
+		if a.Status == Pending && which(a) {
+			a.Status, a.Decided = Withdrawn, time.Now().UTC()
+			out = append(out, *a)
+		}
+	}
+	return out, w.saveApprovalsLocked()
 }
 
 // Outcome records what happened after an approval.

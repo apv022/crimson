@@ -1,8 +1,10 @@
 package actions
 
 import (
+	"cmp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/apv022/crimson/internal/kernel"
@@ -14,11 +16,18 @@ import (
 
 // ActionInfo describes an action for discovery.
 type ActionInfo struct {
-	Name       string         `json:"name"`
-	Summary    string         `json:"summary"`
-	Returns    string         `json:"returns,omitempty"`
-	Effect     string         `json:"effect"`
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+	Returns string `json:"returns,omitempty"`
+	Effect  string `json:"effect,omitempty"`
+	// Level is what an agent needs, when that is more than read.
+	Level string `json:"level,omitempty"`
+	// Asks says that a call waits for the owner: always, or sometimes (code,
+	// hardware, another's work).
+	Asks string `json:"asksOwner,omitempty"`
+	// PersonOnly actions are refused to agents; Why says what to do instead.
 	PersonOnly bool           `json:"ownerOnly,omitempty"`
+	Why        string         `json:"why,omitempty"`
 	Input      map[string]any `json:"input,omitempty"`
 	// Description is summary and returns in one text, for other protocols.
 	Description string `json:"-"`
@@ -41,16 +50,34 @@ type Capability struct {
 	Form *schema.Schema `json:"form,omitempty"`
 }
 
-// Actions lists actions available to an actor.
+func info(a *Action) ActionInfo {
+	i := ActionInfo{Name: a.Name, Summary: a.Summary, Returns: a.Returns, Description: a.Description(), Effect: a.Effect, Level: a.Level, Asks: a.asks(), PersonOnly: a.PersonOnly, Why: a.Why, Input: a.Params.JSONSchema()}
+	if a.Level == workspace.LevelRead || a.Owner {
+		i.Level = ""
+	}
+	if a.PersonOnly {
+		i.Level, i.Asks = "", ""
+	}
+	return i
+}
+
+// Actions lists the actions that can be called by an owner or by others.
 func Actions(person bool) []ActionInfo {
 	out := []ActionInfo{}
 	for _, a := range All() {
 		if a.PersonOnly && !person {
 			continue
 		}
-		out = append(out, ActionInfo{Name: a.Name, Summary: a.Summary, Returns: a.Returns, Description: a.Description(), Effect: a.Effect, PersonOnly: a.PersonOnly, Input: a.Params.JSONSchema()})
+		out = append(out, info(a))
 	}
 	return out
+}
+
+// ownerTools are what the owner does by hand. They are listed for agents, so
+// that none looks for them or for a way around.
+var ownerTools = []ActionInfo{
+	{Name: "terminal", Summary: "An interactive shell, in Crimson's page.", PersonOnly: true, Why: "A shell takes keystrokes and nobody reviews them one by one. Use run with a script operation, or kernel_run."},
+	{Name: "language server", Summary: "Completion and errors while typing, in Crimson's page.", PersonOnly: true, Why: "It serves the editor as you type. Use run with an operation that compiles or checks, or validate."},
 }
 
 func (c *Core) capability(o op.Operation, full bool) Capability {
@@ -65,13 +92,16 @@ func (c *Core) capability(o op.Operation, full bool) Capability {
 
 func init() {
 	register(&Action{Name: "actions", Summary: "The actions of Crimson, or with name the exact input schema of one: nested parts, units and limits.", Quiet: true,
-		Returns: "a list of {name, effect, summary}, or one of them with input, a JSON Schema",
+		Returns: "a list of {name, effect, summary, level, asksOwner}, or one of them with input, a JSON Schema",
 		Params:  schema.Obj(schema.F("name", schema.Str("Action").Doc("Only this action, such as run")), schema.F("full", schema.Bool("Input schemas of all (the default for the owner)"))),
 		Run: func(c *Call) (any, error) {
-			list := Actions(c.Actor.IsPerson())
+			list := append(Actions(true), ownerTools...)
 			if name := strings.TrimPrefix(str(c.Args, "name"), "crimson."); name != "" {
 				for _, a := range list {
 					if a.Name == name {
+						if a.PersonOnly && !c.Actor.IsPerson() {
+							a.Input = nil
+						}
 						return a, nil
 					}
 				}
@@ -79,7 +109,7 @@ func init() {
 			}
 			if !wantsFull(c) {
 				for i := range list {
-					list[i].Input = nil
+					list[i].Input, list[i].Returns, list[i].Why = nil, "", ""
 				}
 			}
 			return list, nil
@@ -154,27 +184,20 @@ func init() {
 			return map[string]any{"isolation": how, "tests": c.Core.Sandbox.SelfTest(c.Ctx)}, nil
 		}})
 
-	register(&Action{Name: "settings", PersonOnly: true, Summary: "Settings of this Crimson.", Quiet: true,
-		Run: func(c *Call) (any, error) { return c.Core.Workspace.Settings(), nil }})
+	register(&Action{Name: "settings", Summary: "Settings of this Crimson: isolation, jobs at once, terminal on other devices.", Quiet: true,
+		Returns: "{sandbox, concurrency, remoteTerminal}, empty where nothing was set",
+		Run:     func(c *Call) (any, error) { return c.Core.Workspace.Settings(), nil }})
 
-	register(&Action{Name: "save_settings", PersonOnly: true, Effect: Write,
+	register(&Action{Name: "save_settings", Owner: true, Effect: Write, Change: settingsChange,
 		Summary: "Change settings. Isolation and the number of parallel jobs apply after a restart.",
+		Returns: "the settings",
 		Params: schema.Obj(
 			schema.F("remote_terminal", schema.Bool("Offer the terminal to the owner's other devices")),
-			schema.F("sandbox", schema.Pick("Isolation", sandbox.ModeAuto, sandbox.ModeRequired, sandbox.ModeOff)),
+			schema.F("sandbox", schema.OneOf("Isolation", sandbox.ModeAuto, sandbox.ModeRequired, sandbox.ModeOff)),
 			schema.F("concurrency", schema.Int("Jobs run at once").Range(1, 64)),
 		),
 		Run: func(c *Call) (any, error) {
-			s := c.Core.Workspace.Settings()
-			if v, ok := c.Args["remote_terminal"].(bool); ok {
-				s.RemoteTerminal = v
-			}
-			if v := str(c.Args, "sandbox"); v != "" {
-				s.Sandbox = v
-			}
-			if v, ok := c.Args["concurrency"].(float64); ok {
-				s.Concurrency = int(v)
-			}
+			_, s := wantedSettings(c)
 			if err := c.Core.Workspace.SetSettings(s); err != nil {
 				return nil, err
 			}
@@ -196,8 +219,11 @@ func init() {
 			limit := int(c.Args["limit"].(float64))
 			out := []workspace.Activity{}
 			for _, a := range c.Core.Workspace.Recent(2000) {
+				if !c.Core.seesActivity(c.Actor, c.Access, a) {
+					continue
+				}
 				if want != "" && a.Project != want {
-					if p, _, err := c.Core.Workspace.Project(a.Project); err != nil || p.ID != want {
+					if c.Core.projectID(a.Project) != want {
 						continue
 					}
 				}
@@ -208,24 +234,37 @@ func init() {
 			return out, nil
 		}})
 
-	register(&Action{Name: "approvals", Summary: "Requests from agents waiting for the owner (or all with status \"all\").",
+	register(&Action{Name: "approvals", Summary: "Requests waiting for the owner (or all with status \"all\"). An agent sees its own and those in its projects.",
 		Returns: "a list of {id, status, action, summary}", Quiet: true,
-		Params: schema.Obj(schema.F("status", schema.Pick("Status", workspace.Pending, workspace.Approved, workspace.Denied, "expired", "all"))),
+		Params: schema.Obj(schema.F("status", schema.Pick("Status", workspace.Pending, workspace.Approved, workspace.Denied, workspace.Expired, workspace.Withdrawn, "all"))),
 		Run: func(c *Call) (any, error) {
 			s := str(c.Args, "status")
 			if s == "all" {
 				s = ""
 			}
-			return c.Core.Workspace.Approvals(s), nil
+			out := []workspace.Approval{}
+			for _, a := range c.Core.Workspace.Approvals(s) {
+				if a, ok := c.Core.approvalFor(c.Actor, c.Access, a); ok {
+					if c.Access != nil { // the approval action has them
+						a.Args, a.Preview, a.Change, a.Inputs, a.Request = nil, nil, nil, nil, ""
+					}
+					out = append(out, a)
+				}
+			}
+			return out, nil
 		}})
 
 	register(&Action{Name: "approval", Summary: "One approval request and, once decided, its outcome.",
-		Returns: "{id, status, run or result or error}; status is pending, approved, denied or expired", Quiet: true,
+		Returns: "{id, status, run or result or error}; status is pending, approved, denied, expired or withdrawn", Quiet: true,
 		Params: schema.Obj(schema.R("id", schema.Str("Approval id"))),
 		Run: func(c *Call) (any, error) {
 			a, err := c.Core.Workspace.Approval(str(c.Args, "id"))
 			if err != nil {
 				return nil, Errorf("not_found", "%v", err)
+			}
+			a, ok := c.Core.approvalFor(c.Actor, c.Access, a)
+			if !ok {
+				return nil, Errorf("not_found", "no approval %q", str(c.Args, "id"))
 			}
 			return a, nil
 		}})
@@ -235,13 +274,15 @@ func init() {
 		yes           bool
 	}{{"approve", "Approve a waiting request. Its files are checked to be unchanged.", true}, {"deny", "Deny a waiting request.", false}} {
 		register(&Action{Name: d.name, Effect: Write, PersonOnly: true, Summary: d.summary, Quiet: true,
-			Params: schema.Obj(schema.R("id", schema.Str("Approval id"))),
+			Returns: "the request with its outcome",
+			Why:     "Nobody approves for the owner, and no agent its own request. Poll approval, or take a request back with approval_withdraw.",
+			Params:  schema.Obj(schema.R("id", schema.Str("Approval id"))),
 			Run: func(c *Call) (any, error) {
 				return c.Core.Decide(c.Ctx, c.Actor, str(c.Args, "id"), d.yes)
 			}})
 	}
 
-	register(&Action{Name: "kernel_run", Effect: Write, Summary: "Run code in the project's persistent kernel. Variables stay between calls.",
+	register(&Action{Name: "kernel_run", Effect: Write, Summary: "Run code in the project's persistent kernel. Variables stay between calls.", Level: workspace.LevelRun,
 		Returns: "{stdout, error, variables, views}, or {approval, status} while the owner has to agree",
 		Params: schema.Obj(projectParam, schema.R("language", schema.Str("Language").Doc("See capabilities.kernels")),
 			schema.R("code", &schema.Schema{Type: schema.String, Title: "Code", Format: "code"})),
@@ -263,7 +304,7 @@ func init() {
 		}})
 
 	kernelArgs := schema.Obj(projectParam, schema.R("language", schema.Str("Language")))
-	register(&Action{Name: "kernel_interrupt", Effect: Write, Summary: "Stop the running cell.",
+	register(&Action{Name: "kernel_interrupt", Effect: Write, Level: workspace.LevelRun, Summary: "Stop the running cell.",
 		Returns: "{interrupted}", Params: kernelArgs,
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -275,7 +316,7 @@ func init() {
 			}
 			return map[string]any{"interrupted": true}, nil
 		}})
-	register(&Action{Name: "kernel_reset", Effect: Write, Summary: "Forget a kernel's variables by stopping it.",
+	register(&Action{Name: "kernel_reset", Effect: Write, Level: workspace.LevelRun, Summary: "Forget a kernel's variables by stopping it.",
 		Returns: "{reset}", Params: kernelArgs,
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -287,6 +328,53 @@ func init() {
 			}
 			return map[string]any{"reset": true}, nil
 		}})
+}
+
+func wantedSettings(c *Call) (was, now workspace.Settings) {
+	was = c.Core.Workspace.Settings()
+	now = was
+	if v, ok := c.Args["remote_terminal"].(bool); ok {
+		now.RemoteTerminal = v
+	}
+	if v := str(c.Args, "sandbox"); v != "" {
+		now.Sandbox = v
+	}
+	if v, ok := c.Args["concurrency"].(float64); ok {
+		now.Concurrency = int(v)
+	}
+	return was, now
+}
+
+func settingsChange(c *Call) ([]string, error) {
+	was, now := wantedSettings(c)
+	var lines []string
+	add := func(what, a, b string) {
+		if a != b {
+			lines = append(lines, what+": "+a+" → "+b)
+		}
+	}
+	mode := func(s string) string {
+		switch cmp.Or(s, sandbox.ModeAuto) {
+		case sandbox.ModeOff:
+			return "off (solvers and project code could read your files and use the network)"
+		case sandbox.ModeRequired:
+			return "required"
+		}
+		return "automatic (used when it works)"
+	}
+	count := func(n int) string {
+		if n == 0 {
+			return "automatic"
+		}
+		return strconv.Itoa(n)
+	}
+	add("Isolation of solvers and code, after a restart", mode(was.Sandbox), mode(now.Sandbox))
+	add("Jobs at once, after a restart", count(was.Concurrency), count(now.Concurrency))
+	add("Terminal on your other devices", yes(was.RemoteTerminal), yes(now.RemoteTerminal))
+	if len(lines) == 0 {
+		return nil, Errorf("bad_request", "no setting would change; settings shows them")
+	}
+	return lines, nil
 }
 
 type kernelInfo struct {

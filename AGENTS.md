@@ -19,7 +19,9 @@ and an MCP bridge. Read HANDOFF.md for where the work stands.
 - Imported files and solver output are untrusted. A `safe` operation must
   never execute code from a project file.
 - Agents use `sol do crimson.*`: give every action a typed schema; do not add a
-  CLI command per action.
+  CLI command per action. Say what it needs (`Level`, `Owner`, `Risk`, `Asks`,
+  `Change`; docs/ARCHITECTURE.md), call a project `project`, pass what it overwrites
+  through `keep`, and write docs/AGENT-ACCESS.md again (its first lines say how).
 - Keep HANDOFF.md current and push it with every finished step.
 
 ## Layout
@@ -55,6 +57,7 @@ make build desktop sol-app                 # headless, window, Sol app folder
 python3 scripts/run_examples.py            # every example study, real solvers
 dist/crimson capabilities --json | go run ./scripts/captable docs/CAPABILITIES.md
 python3 scripts/ui_check.py OUT            # the 3-D pages against real runs, in a browser
+python3 scripts/agents_check.py OUT        # the Agents, Approvals and study pages with a real agent token
 python3 scripts/sol_check.py --help        # two Sol nodes; raygent_check.py adds Raygent
 ls scripts/verify                          # second engine, benchmarks, hostile files
 ```

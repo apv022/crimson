@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/apv022/crimson/internal/actions"
+	"github.com/apv022/crimson/internal/jobs"
 	"github.com/apv022/crimson/internal/schema"
 	"github.com/apv022/crimson/internal/workspace"
 	"github.com/apv022/sol/sdk/go/sol"
@@ -29,9 +30,14 @@ func TestManifestIsAccepted(t *testing.T) {
 			t.Errorf("missing %s", name)
 		}
 	}
-	for _, name := range []string{"crimson.approve", "crimson.project_trust", "crimson.project_open"} {
+	for _, name := range []string{"crimson.approve", "crimson.deny"} {
 		if _, ok := m.Action(name); ok {
 			t.Errorf("%s must not be offered", name)
+		}
+	}
+	for name, effect := range map[string]string{"project_trust": sol.EffectWrite, "project_open": sol.EffectWrite, "agent_set": sol.EffectWrite, "agent_revoke": sol.EffectDestructive} {
+		if a, ok := m.Action("crimson." + name); !ok || a.Effect != effect || a.Approval != sol.ApprovalNever || !strings.Contains(a.Description, "The owner is always asked first, in Crimson.") {
+			t.Errorf("%s: %+v", name, a)
 		}
 	}
 	if a, _ := m.Action("crimson.delete_file"); a.Approval != sol.ApprovalAgents || a.Effect != sol.EffectDestructive {
@@ -94,6 +100,41 @@ func TestActionCallers(t *testing.T) {
 	// Sol cannot show what code a call would run, so Crimson asks itself.
 	if code, body = call("kernel_run", `{"project":"S","language":"python","code":"1"}`, approved); code != 200 || !strings.Contains(body, `"pending"`) {
 		t.Fatal(code, body)
+	}
+	// What the owner decides is asked in Crimson, whatever Sol's inbox said and
+	// also of the owner, whose shell may be an agent's.
+	app := map[string]string{"Sol-Person": "p", "Sol-Self": "1", "Sol-App": "notes", "Sol-Requested": "2026-01-01T00:00:00Z"}
+	for who, h := range map[string]map[string]string{"agent": agent, "approved": approved, "app": app, "owner": self} {
+		for name, args := range map[string]string{"project_trust": `{"project":"S","agent_code":true}`, "agent_set": `{"agent":"a1","level":"code","projects":["S"]}`, "agent_revoke": `{"agent":"x"}`} {
+			if code, body = call(name, args, h); code != 200 || !strings.Contains(body, `"pending"`) {
+				t.Errorf("%s by %s: %d %s", name, who, code, body)
+			}
+		}
+	}
+	if code, body = call("approve", `{"id":"x"}`, self); code != 404 {
+		t.Error("approve over sol do:", code, body)
+	}
+	person := jobs.Actor{Kind: "person", ID: "owner", Via: "sol"}
+	for _, a := range w.Approvals("pending") {
+		if a.Action == "agent_set" && a.Kind == "person" {
+			if d, err := core.Decide(context.Background(), person, a.ID, true); err != nil || d.Error != "" {
+				t.Error(d, err)
+			}
+			break
+		}
+	}
+	// The level holds for the agent that Sol verified, not for an app of its name.
+	if code, body = call("run", `{"project":"S","operation":"none.such"}`, agent); code != 404 {
+		t.Error(code, body)
+	}
+	if got := w.Agent("agent", "a1"); got.Level != "code" {
+		t.Error(got)
+	}
+	if got := w.Agent("app", "a1"); got.Level != "run" {
+		t.Error(got)
+	}
+	if code, body = call("agents", `{}`, agent); code != 200 || !strings.Contains(body, `"level":"code"`) || strings.Contains(body, "notes") {
+		t.Error(code, body)
 	}
 	dry := map[string]string{"Sol-Self": "1", "Sol-Dry-Run": "1"}
 	if code, body = call("write_file", `{"project":"S","path":"b.txt","text":"x"}`, dry); code != 200 || !strings.Contains(body, "would") {

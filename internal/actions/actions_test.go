@@ -182,8 +182,8 @@ func TestApprovals(t *testing.T) {
 	if prev := got["preview"].([]any); len(prev) != 1 || !strings.Contains(prev[0].(map[string]any)["text"].(string), "print(1)") {
 		t.Fatalf("preview %v", got)
 	}
-	for _, name := range []string{"approve", "deny", "project_trust", "project_open", "project_forget"} {
-		if _, err := tryDo(c, agent, name, map[string]any{"id": ap, "project": id, "path": "/", "agent_code": true}); Code(err) != "forbidden" {
+	for _, name := range []string{"approve", "deny"} {
+		if _, err := tryDo(c, agent, name, map[string]any{"id": ap}); Code(err) != "forbidden" {
 			t.Fatalf("%s for an agent: %v", name, err)
 		}
 	}
@@ -192,9 +192,9 @@ func TestApprovals(t *testing.T) {
 	if _, err := tryDo(c, agent, "run", bad); err == nil || !strings.Contains(err.Error(), "unknown parameter") {
 		t.Fatalf("invalid call: %v", err)
 	}
-	// Agents cannot read or change settings.
-	if _, err := tryDo(c, agent, "save_settings", map[string]any{"remote_terminal": true}); Code(err) != "forbidden" {
-		t.Fatalf("settings: %v", err)
+	// Agents can ask for other settings, and that changes nothing.
+	if p := do(t, c, agent, "save_settings", map[string]any{"remote_terminal": true}); p["status"] != "pending" || c.Workspace.Settings().RemoteTerminal {
+		t.Fatalf("settings: %v", p)
 	}
 	if s := do(t, c, person, "save_settings", map[string]any{"remote_terminal": true}); s["remoteTerminal"] != true {
 		t.Fatal(s)

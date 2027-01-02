@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -20,6 +22,7 @@ import (
 	"github.com/apv022/crimson/internal/safepath"
 	"github.com/apv022/crimson/internal/schema"
 	"github.com/apv022/crimson/internal/study"
+	"github.com/apv022/crimson/internal/workspace"
 )
 
 var projectParam = schema.R("project", schema.Str("Project").Doc("Project id, name or folder path (see the projects action)"))
@@ -28,7 +31,7 @@ var folderName = regexp.MustCompile(`[^A-Za-z0-9._ -]+`)
 
 // openArg opens the project named by the "project" argument.
 func openArg(c *Call) (*project.Project, error) {
-	p, _, err := c.Core.Workspace.Project(str(c.Args, "project"))
+	p, _, err := c.Core.Workspace.ProjectAmong(str(c.Args, "project"), c.Core.among(c.Access))
 	if err != nil {
 		return nil, Errorf("not_found", "%v", err)
 	}
@@ -50,11 +53,15 @@ func init() {
 			c.Core.adoptHome()
 			list := []projectInfo{}
 			for _, e := range c.Core.Workspace.Projects() {
-				p, err := project.Open(e.Path)
-				if err != nil {
+				if may := c.Core.among(c.Access); may != nil && !may(e) {
 					continue
 				}
-				list = append(list, projectInfo{ID: p.ID, Name: p.Name, Path: p.Root, Legacy: p.Legacy, AgentCode: e.AgentCode})
+				p, err := project.Open(e.Path)
+				if err != nil || p.ID != e.ID {
+					continue
+				}
+				code := e.AgentCode || c.Access != nil && c.Access.CodeUnasked(p.ID)
+				list = append(list, projectInfo{ID: p.ID, Name: p.Name, Path: p.Root, Legacy: p.Legacy, AgentCode: code})
 			}
 			return map[string]any{"projects": list, "examples": examples.List(), "home": c.Core.Workspace.ProjectHome}, nil
 		}})
@@ -76,6 +83,9 @@ func init() {
 			dir := str(c.Args, "path")
 			if dir != "" && !c.Actor.IsPerson() {
 				return nil, Errorf("forbidden", "agents create projects only inside the projects folder")
+			}
+			if c.Access != nil && c.Access.Limited {
+				return nil, Errorf("forbidden", "the owner limited you to chosen projects, so you cannot add one; ask the owner to create it and to add it to yours")
 			}
 			if dir == "" {
 				slug := strings.Trim(folderName.ReplaceAllString(name, "-"), " .-")
@@ -111,9 +121,32 @@ func init() {
 			return projectInfo{ID: p.ID, Name: p.Name, Path: p.Root}, nil
 		}})
 
-	register(&Action{Name: "project_open", Effect: Write, PersonOnly: true, Summary: "Open an existing folder as a project. Nothing in it runs.",
-		Params: schema.Obj(schema.R("path", schema.Str("Folder"))),
+	register(&Action{Name: "project_open", Effect: Write, Owner: true, Summary: "Open an existing folder as a project. Nothing in it runs.",
+		Returns: "{id, name, path}",
+		Params:  schema.Obj(schema.R("path", schema.Str("Folder").Doc("Its absolute path"))),
+		Change: func(c *Call) ([]string, error) {
+			path := str(c.Args, "path")
+			if !filepath.IsAbs(path) {
+				return nil, Errorf("bad_request", "path: give the absolute path of the folder")
+			}
+			// An agent is not told what there is on the computer; the owner reads it.
+			real, err := project.Canonical(path)
+			if err != nil {
+				return []string{"Open " + path + " as a project", "There is no such folder, so this will fail"}, nil
+			}
+			c.Args["path"] = real
+			lines := []string{"Open " + real + " as a project", "Agents that are not limited to other projects can then read and change all files in it"}
+			if c.Core.Workspace.HoldsState(real) {
+				lines = append(lines, "It holds Crimson's own state, so this will fail")
+			}
+			return lines, nil
+		},
 		Run: func(c *Call) (any, error) {
+			if c.Reviewed != nil { // what was reviewed is the folder, not a link to it
+				if real, err := project.Canonical(str(c.Args, "path")); err != nil || real != str(c.Args, "path") {
+					return nil, Errorf("conflict", "there is no such folder, or it was replaced since the request")
+				}
+			}
 			p, err := c.Core.OpenProject(str(c.Args, "path"))
 			if err != nil {
 				return nil, Errorf("bad_request", "%v", err)
@@ -121,8 +154,15 @@ func init() {
 			return projectInfo{ID: p.ID, Name: p.Name, Path: p.Root, Legacy: p.Legacy}, nil
 		}})
 
-	register(&Action{Name: "project_forget", Effect: Write, PersonOnly: true, Summary: "Remove a project from the list. Its files are kept.",
-		Params: schema.Obj(projectParam),
+	register(&Action{Name: "project_forget", Effect: Write, Owner: true, Summary: "Remove a project from the list. Its files are kept.",
+		Returns: "{forgotten}", Params: schema.Obj(projectParam),
+		Change: func(c *Call) ([]string, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			return []string{"Remove " + p.Name + " (" + p.Root + ") from the list of projects", "Its files stay. Agents that were given this project lose it"}, nil
+		},
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -131,8 +171,17 @@ func init() {
 			return map[string]any{"forgotten": p.ID}, c.Core.Workspace.Forget(p.ID)
 		}})
 
-	register(&Action{Name: "project_trust", Effect: Write, PersonOnly: true, Summary: "Choose whether agents may run code in this project without asking.",
-		Params: schema.Obj(projectParam, schema.R("agent_code", schema.Bool("Agents may run code"))),
+	register(&Action{Name: "project_trust", Effect: Write, Owner: true, Summary: "Choose whether all agents may run code in this project without asking. agent_set does it for one.",
+		Returns: "{agentCode}",
+		Params:  schema.Obj(projectParam, schema.R("agent_code", schema.Bool("Agents may run code"))),
+		Change: func(c *Call) ([]string, error) {
+			p, e, err := c.Core.Workspace.ProjectAmong(str(c.Args, "project"), c.Core.among(c.Access))
+			if err != nil {
+				return nil, Errorf("not_found", "%v", err)
+			}
+			on, _ := c.Args["agent_code"].(bool)
+			return []string{fmt.Sprintf("Every agent may run code in %s (%s) without asking: %s → %s", p.Name, p.Root, yes(e.AgentCode), yes(on))}, nil
+		},
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -165,16 +214,40 @@ func init() {
 			return map[string]any{"tree": tree, "truncated": truncated}, err
 		}})
 
-	register(&Action{Name: "read_file", Summary: "Read a project file (text, or base64 for binary files).",
-		Returns: "{path, text or base64, size, sha256}", Quiet: true,
-		Params: schema.Obj(projectParam, schema.R("path", schema.Str("Path"))),
+	register(&Action{Name: "read_file", Summary: "Read a project file (text, or base64 for binary files), whole up to 8 MB. offset and limit read a part of a file of any size, version an earlier version from file_history.",
+		Returns: "{path, text or base64, size, sha256}; of a part {size, next} when there is more", Quiet: true,
+		Params: schema.Obj(projectParam, schema.R("path", schema.Str("Path")), schema.F("offset", schema.Int("First byte").AtLeast(0)), schema.F("limit", schema.Int("Bytes").Range(1, partLimit)),
+			schema.F("version", schema.Str("Version").Doc("From file_history"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
 				return nil, err
 			}
 			path := str(c.Args, "path")
-			b, err := p.ReadBytes(path, 8<<20)
+			offset, part := c.Args["offset"].(float64)
+			limit, cut := c.Args["limit"].(float64)
+			var b []byte
+			switch id := str(c.Args, "version"); {
+			case id != "" && (part || cut):
+				return nil, Errorf("bad_request", "a version is read whole, without offset and limit")
+			case id != "":
+				var v workspace.Version
+				v, b, err = c.Core.Workspace.VersionContent(p.ID, id)
+				if err == nil && v.Path != cleaned(path) {
+					err = Errorf("bad_request", "version %s is of %s", id, v.Path)
+				}
+			case part || cut:
+				if !cut {
+					limit = agentPart
+				}
+				var out map[string]any
+				if out, err = readPart(p.Root, path, int64(offset), int64(limit)); err == nil {
+					out["path"], out["kind"] = path, project.KindOf(path)
+					return out, nil
+				}
+			default:
+				b, err = p.ReadBytes(path, 8<<20)
+			}
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil, Errorf("not_found", "there is no file %q", path)
 			}
@@ -190,7 +263,7 @@ func init() {
 			return out, nil
 		}})
 
-	register(&Action{Name: "write_file", Effect: Write, Summary: "Create or replace a project file. Run results cannot be written.",
+	register(&Action{Name: "write_file", Effect: Write, Summary: "Create or replace a project file. Run results cannot be written. What you replace stays in file_history.",
 		Returns: "{path, size, sha256}",
 		Params: schema.Obj(projectParam, schema.R("path", schema.Str("Path")),
 			schema.F("text", schema.Str("Text")), schema.F("base64", schema.Str("Binary content, base64")),
@@ -220,24 +293,70 @@ func init() {
 					return nil, Errorf("conflict", "%s was changed or removed by someone else since it was read; nothing was written", path)
 				}
 			}
+			if old, err := p.ReadBytes(path, workspace.MaxVersionBytes); err != nil || sha(old) != sha(data) {
+				if err := c.keep(p, cleaned(path)); err != nil {
+					return nil, err
+				}
+			}
 			if err := p.WriteBytes(path, data); err != nil {
 				return nil, Errorf("bad_request", "%v", err)
 			}
+			c.wrote(p, cleaned(path))
 			return map[string]any{"path": path, "size": len(data), "sha256": sha(data)}, nil
 		}})
 
 	register(&Action{Name: "delete_file", Effect: Destructive, Summary: "Delete a project file or empty folder.",
 		Returns: "{deleted}, or {approval, status} while the owner has to agree",
 		Params:  schema.Obj(projectParam, schema.R("path", schema.Str("Path"))),
+		Change: func(c *Call) ([]string, error) {
+			p, err := openArg(c)
+			if err != nil {
+				return nil, err
+			}
+			path := str(c.Args, "path")
+			f, st, err := openFile(p.Root, path)
+			if err != nil {
+				full, err := p.Resolve(path, false)
+				if err != nil {
+					return nil, Errorf("not_found", "there is no file %q", path)
+				}
+				if list, err := os.ReadDir(full); err != nil || len(list) > 0 {
+					return nil, Errorf("bad_request", "%s is not a file or an empty folder", path)
+				}
+				return []string{"Delete the empty folder " + path}, nil
+			}
+			defer f.Close()
+			h := sha256.New()
+			if _, err := io.Copy(h, f); err != nil {
+				return nil, err
+			}
+			back := "Crimson keeps a copy that can be put back"
+			if st.Size() > workspace.MaxVersionBytes {
+				back = "It is too large for Crimson to keep a copy"
+			}
+			return []string{"Delete " + path, fmt.Sprintf("%d bytes, SHA-256 %x", st.Size(), h.Sum(nil)), back}, nil
+		},
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
 				return nil, err
 			}
 			path := str(c.Args, "path")
+			writing.Lock()
+			defer writing.Unlock()
+			// The owner agreed to lose a file that is too large to keep.
+			if f, st, err := openFile(p.Root, path); err == nil {
+				f.Close()
+				if st.Size() <= workspace.MaxVersionBytes {
+					if err := c.keep(p, cleaned(path)); err != nil {
+						return nil, err
+					}
+				}
+			}
 			if err := p.Delete(path); err != nil {
 				return nil, Errorf("bad_request", "%v", err)
 			}
+			c.wrote(p, cleaned(path))
 			return map[string]any{"deleted": path}, nil
 		}})
 
@@ -265,7 +384,7 @@ func init() {
 			return s, nil
 		}})
 
-	register(&Action{Name: "save_study", Effect: Write, Summary: "Create or replace a study after checking it against its operation.",
+	register(&Action{Name: "save_study", Effect: Write, Summary: "Create or replace a study after checking it against its operation. What you replace stays in file_history.",
 		Returns: "{path}; run it with run and its name",
 		Params: schema.Obj(projectParam, schema.R("study", schema.Str("Study name")),
 			schema.R("definition", studySchema())),
@@ -292,10 +411,19 @@ func init() {
 			if _, _, err := s.Validate(); err != nil {
 				return nil, Errorf("bad_request", "%v", err)
 			}
+			rel, err := study.PathFor(str(c.Args, "study"))
+			if err != nil {
+				return nil, Errorf("bad_request", "%v", err)
+			}
+			writing.Lock()
+			defer writing.Unlock()
+			if err := c.keep(p, rel); err != nil {
+				return nil, err
+			}
 			if err := study.Save(p, str(c.Args, "study"), s); err != nil {
 				return nil, Errorf("bad_request", "%v", err)
 			}
-			rel, _ := study.PathFor(str(c.Args, "study"))
+			c.wrote(p, rel)
 			return map[string]any{"path": rel}, nil
 		}})
 
@@ -313,6 +441,13 @@ func init() {
 }
 
 var writing sync.Mutex
+
+func yes(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
 
 func sha(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 

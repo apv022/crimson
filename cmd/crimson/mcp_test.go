@@ -24,7 +24,7 @@ func TestBridge(t *testing.T) {
 	defer c.close()
 	var out bytes.Buffer
 	in := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"crimson_save_settings","arguments":{}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"crimson_approve","arguments":{}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"crimson_run","arguments":{"project":"P","sweep":{"values":[1]}}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"crimson_capability","arguments":{"operation":"robot.simulate"}}}
 `

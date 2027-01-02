@@ -50,7 +50,7 @@ const (
 	prefix       = "crimson_"
 	metaVersion  = "io.modelcontextprotocol/protocolVersion"
 	metaCapable  = "io.modelcontextprotocol/clientCapabilities"
-	instructions = "Crimson is an engineering workbench. crimson_skills lists instructions per area; read the one that fits with crimson_skill. crimson_capabilities finds an operation by everyday words, crimson_capability gives its input schema, which is params of crimson_run. crimson_file_format gives the schema of an experiment file. Long runs return at once; poll crimson_get_run with wait, and read curves with crimson_samples. Actions that execute code or delete need the owner's approval and return an approval id."
+	instructions = "Crimson is an engineering workbench. crimson_skills lists instructions per area; read the one that fits with crimson_skill. crimson_capabilities finds an operation by everyday words, crimson_capability gives its input schema, which is params of crimson_run. crimson_file_format gives the schema of an experiment file. Long runs return at once; poll crimson_get_run with wait, and read curves with crimson_samples. Actions that execute code or delete, and all that only the owner decides, return an approval id to poll with crimson_approval. crimson_agents shows what you may do."
 )
 
 type request struct {

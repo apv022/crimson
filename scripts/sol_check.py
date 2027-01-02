@@ -246,6 +246,23 @@ def agent(a, page, project):
     got = do("get_run", project=project, run=r.get("run", ""), wait=50)
     ok("then it runs", got.get("status") == "succeeded", got.get("status") or json.dumps(got)[:160])
 
+    # What the owner decides, asked for by the agent and from the owner's shell.
+    me = do("agents")["agents"]
+    ok("it sees itself and nobody else", len(me) == 1 and me[0]["level"] == "run" and me[0]["allProjects"], json.dumps(me)[:200])
+    other = page.do("project_create", name="Not for agents")["id"]
+    asked = do("agent_set", agent=me[0]["agent"], level="code", projects=[project])
+    ok("it can ask for more, and does not have it", asked.get("status") == "pending" and do("agents")["agents"][0]["level"] == "run", json.dumps(asked)[:160])
+    shown = page.do("approval", id=asked["approval"])
+    ok("the owner reads what would change and agrees", any("level: run" in x for x in shown["change"]) and not page.do("approve", id=asked["approval"]).get("error"), "; ".join(shown["change"]))
+    r = do("run", project=project, operation="robot.simulate-code", params={"experiment": "experiments/mine.json"}, wait=50)
+    ok("its code runs without asking in that project", r.get("status") == "succeeded", r.get("status") or json.dumps(r)[:160])
+    ok("the other project is gone for it", other not in json.dumps(do("projects")) and "not_found" in do("files", project=other).get("failed", ""), do("files", project=other).get("failed"))
+    shell = json.loads(a.sol("do", "crimson.project_trust", "--args", json.dumps({"project": other, "agent_code": True}), "--json"))
+    ok("the owner's shell asks too, since an agent may be typing", shell.get("status") == "pending", json.dumps(shell)[:160])
+    page.do("deny", id=shell["approval"])
+    gone = do("delete_file", project=project, path="control/mine.py")
+    ok("deleting is asked for in Sol's inbox", "approval" in gone and not gone["approval"].startswith("ap-"), json.dumps(gone)[:160])
+
 
 def browser(page, project, done):
     from playwright.sync_api import sync_playwright

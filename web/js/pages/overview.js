@@ -1,6 +1,6 @@
 import { action } from "../api.js";
 import { button, empty, fill, h, icon, iconButton, menuButton, plural, relation, verdict } from "../dom.js";
-import { projectSettings } from "../dialogs.js";
+import { projectSettings, versions } from "../dialogs.js";
 import { reportDialog } from "./runs.js";
 import { runList } from "../runlist.js";
 import { runHref } from "../run.js";
@@ -22,7 +22,7 @@ export default function overview(ctx) {
     fill(ctx.el, h("div.page",
       h("header.page-head", h("div", h("h1", p.name), p.description && h("p.muted", p.description)), h("div.row",
         button("Report", () => reportDialog(id), { icon: "report" }), h("a.ui-button", { href: `#/p/${id}/new`, data: { variant: "primary", size: "sm" } }, icon("plus"), "New study"),
-        menuButton(iconButton("more", "More", null, { data: { uiAlign: "end" } }), "Project", () => [readme && { label: "Read me", icon: "text", run: () => { location.hash = `#/p/${id}/file/${readme.path}`; } }, { label: "Settings", icon: "settings", run: () => projectSettings(p) }].filter(Boolean)))),
+        menuButton(iconButton("more", "More", null, { data: { uiAlign: "end" } }), "Project", () => [readme && { label: "Read me", icon: "text", run: () => { location.hash = `#/p/${id}/file/${readme.path}`; } }, { label: "Earlier versions of files", icon: "rerun", run: () => versions(id) }, { label: "Settings", icon: "settings", run: () => projectSettings(p) }].filter(Boolean)))),
       p.legacy && h("div.alert", { data: { tone: "warn" } }, icon("info"), h("div", h("b", "This folder is not a full Crimson project yet"), h("p", "Crimson can add a manifest and studies for old circuits and scenes. Existing files stay as they are."), button("See what would be added", () => migrate(id)))),
       p.problems?.map(x => h("div.alert", { data: { tone: "bad" } }, icon("error"), h("p", x))),
       h("div.split",

@@ -104,7 +104,7 @@ function refreshAll(quiet) {
   Promise.all(tasks).then(() => emit("reset"), () => {});
 }
 
-const WRITES = /^(write_file|delete_file|save_study|save_requirements|report|export|migrate|project_create|project_open|git_)/;
+const WRITES = /^(write_file|delete_file|save_study|save_requirements|report|export|migrate|project_create|project_open|file_restore|git_)/;
 
 function receive(e) {
   switch (e.type) {

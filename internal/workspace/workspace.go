@@ -58,6 +58,7 @@ type token struct {
 type state struct {
 	Projects []Entry  `json:"projects"`
 	Tokens   []token  `json:"tokens,omitempty"`
+	Agents   []Agent  `json:"agents,omitempty"`
 	Settings Settings `json:"settings"`
 }
 
@@ -73,6 +74,7 @@ type Workspace struct {
 	mu    sync.Mutex
 	state state
 	mtime time.Time
+	seen  map[string]time.Time // agents, when last saved
 
 	amu       sync.Mutex
 	approvals []*Approval
@@ -228,6 +230,9 @@ func (w *Workspace) Register(dir string) (*project.Project, error) {
 	if err != nil {
 		return nil, err
 	}
+	if w.HoldsState(p.Root) {
+		return nil, fmt.Errorf("%s holds Crimson's own state, with the keys that say who is the owner; agents could read it in a project. Open a folder inside it instead", p.Root)
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !w.allowed(p.Root) {
@@ -247,7 +252,21 @@ func (w *Workspace) Register(dir string) (*project.Project, error) {
 	})
 }
 
-// Forget removes a project from the list; its files stay.
+// HoldsState reports whether a folder contains Crimson's state or is in it.
+func (w *Workspace) HoldsState(root string) bool {
+	state, err := project.Canonical(w.Dir)
+	if err != nil {
+		return false
+	}
+	in := func(a, b string) bool {
+		rel, err := filepath.Rel(b, a)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	return in(state, root) || in(root, state)
+}
+
+// Forget removes a project from the list; its files stay. Agents lose what
+// they were given in it, should another project take its place.
 func (w *Workspace) Forget(id string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -257,16 +276,32 @@ func (w *Workspace) Forget(id string) error {
 		if len(w.state.Projects) == n {
 			return fmt.Errorf("no project %q", id)
 		}
+		for i := range w.state.Agents {
+			a := &w.state.Agents[i]
+			a.Projects = slices.DeleteFunc(slices.Clone(a.Projects), func(p string) bool { return p == id })
+			if a.Level == LevelCode && len(a.Projects) == 0 {
+				a.Level = LevelRun
+			}
+		}
 		return nil
 	})
 }
 
 // Project opens a registered project by id, name or path.
 func (w *Workspace) Project(ref string) (*project.Project, *Entry, error) {
+	return w.ProjectAmong(ref, nil)
+}
+
+// ProjectAmong is Project among those that may says yes to. The others do not
+// exist for the caller, not even in an error message.
+func (w *Workspace) ProjectAmong(ref string, may func(Entry) bool) (*project.Project, *Entry, error) {
 	if ref == "" {
 		return nil, nil, errors.New("name a project")
 	}
 	entries := w.Projects()
+	if may != nil {
+		entries = slices.DeleteFunc(entries, func(e Entry) bool { return !may(e) })
+	}
 	var found []Entry
 	for _, e := range entries {
 		if e.ID == ref || e.Path == ref {
@@ -286,6 +321,11 @@ func (w *Workspace) Project(ref string) (*project.Project, *Entry, error) {
 	p, err := project.Open(found[0].Path)
 	if err != nil {
 		return nil, nil, err
+	}
+	// A project inside another one can be swapped for a link by code that may
+	// write there. What was opened is one folder, not wherever its name leads.
+	if p.ID != found[0].ID {
+		return nil, nil, fmt.Errorf("the folder of project %q now leads to %s; open that folder if you mean it", found[0].Name, p.Root)
 	}
 	return p, &found[0], nil
 }
@@ -327,9 +367,17 @@ func (w *Workspace) SessionToken(agent string) (secret string, forget func(), er
 	}, err
 }
 
-func (w *Workspace) newToken(agent string, pid int) (string, error) {
+// CheckAgentName refuses names that a token cannot have.
+func CheckAgentName(agent string) error {
 	if !agentName.MatchString(agent) {
-		return "", errors.New("agent names are lower-case letters, digits, - and _")
+		return errors.New("agent names are lower-case letters, digits, - and _, at most 32")
+	}
+	return nil
+}
+
+func (w *Workspace) newToken(agent string, pid int) (string, error) {
+	if err := CheckAgentName(agent); err != nil {
+		return "", err
 	}
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -383,19 +431,6 @@ func (w *Workspace) AgentFor(secret string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// Agents lists agents that hold a token.
-func (w *Workspace) Agents() []string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	_ = w.load()
-	var out []string
-	for _, t := range w.state.Tokens {
-		out = append(out, t.Agent)
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
 }
 
 func hash(s string) string {

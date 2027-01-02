@@ -20,7 +20,7 @@ func TestSessionTokensLiveBesideEachOther(t *testing.T) {
 			t.Fatal("a second bridge disconnected the first")
 		}
 	}
-	if got := w.Agents(); len(got) != 1 {
+	if got := w.AgentList(); len(got) != 1 {
 		t.Fatal(got)
 	}
 	forgetA()
