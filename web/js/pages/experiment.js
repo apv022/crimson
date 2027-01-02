@@ -96,23 +96,26 @@ export default async function experiment(ctx, path) {
   const lastRun = () => runs.find(r => r.status === "succeeded" && r.operation?.startsWith("robot.simulate") && asWritten(r));
   let sinceRun = null; // differences between the file and the newest simulation, or null when unknown
   const tell = () => {
-    const mine = changes(), last = lastRun(), count = (n, what) => `${n} ${n === 1 ? "change" : "changes"} ${what}`;
+    const mine = changes(), last = lastRun(), tried = runs.find(r => r.operation?.startsWith("robot.simulate") && asWritten(r) && !running(r.status)), count = (n, what) => `${n} ${n === 1 ? "change" : "changes"} ${what}`;
     ctx.dirty = mine.length > 0;
     fill(box,
       mine.length > 0 && h("div", { data: { tone: "warn" } }, icon("edit"), h("div", h("b", count(mine.length, "not saved and not simulated")), changeList(mine.map(c => ({ path: c.path, from: getAt(file.data, c.path), to: c.value }))))),
-      !last ? h("div", icon("info"), h("div", h("b", "This experiment has not been simulated yet."))) :
+      tried?.status === "failed" && h("div", { data: { tone: "bad" } }, icon("error"), h("div", h("b", "The newest simulation failed: "), "run ", h("a", { href: runHref(project, tried.id) }, tried.id.slice(-6)), ", ", time(tried.created), ".")),
+      !last ? h("div", icon("info"), h("div", h("b", tried ? "There is no simulated result yet." : "This experiment has not been simulated yet."))) :
       sinceRun?.length ? h("div", { data: { tone: "warn" } }, icon("warning"), h("div", h("b", `${count(sinceRun.length, "saved but not simulated yet")}`), changeList(sinceRun), h("p.muted", "The newest simulation ", h("a", { href: runHref(project, last.id) }, last.id.slice(-6)), " used the older values."))) :
       sinceRun && h("div", { data: { tone: mine.length ? "" : "ok" } }, icon(mine.length ? "info" : "check"), h("div", mine.length ? "The saved file was simulated in run " : "The newest simulation used exactly this file: run ", h("a", { href: runHref(project, last.id) }, last.id.slice(-6)), ", ", time(last.created), ".")));
     saveBtn.disabled = !mine.length || bad.size > 0;
     const sim = operation(simulator(file.data)), lacks = sim?.missing?.length;
     runBtn.disabled = studyBtn.disabled = bad.size > 0 || !!lacks || !sim;
     runBtn.lastChild.textContent = mine.length ? "Save and simulate" : "Simulate";
+    fill(left, mine.length > 0 && h("button", { type: "button", title: "Show the list", onclick: () => { const f = box.parentNode; f.scrollHeight > f.clientHeight + 1 && getComputedStyle(f).overflowY === "auto" ? f.scrollTo({ top: 0, behavior: "smooth" }) : box.scrollIntoView({ block: "start", behavior: "smooth" }); } }, icon("edit"), count(mine.length, "not saved")));
     fill(need, lacks > 0 && h("div.plan", { data: { tone: "warn" } }, icon("warning"), h("span", `Simulating needs ${toolNames(sim.missing)}. `, h("a", { href: "#/tools" }, "How to install it"))), bad.size > 0 && h("div.plan", { data: { tone: "bad" } }, icon("error"), h("span", `${[...bad.keys()][0]}: ${[...bad.values()][0]}`)));
   };
 
   // ---------- the 3-D set-up ----------
   const setupBox = h("div.exp-setup"), resultBox = h("div.exp-result");
-  const still = s => ({ unit: s.unit, time: [0], bodies: (s.bodies || []).map(b => ({ ...b, pos: b.pos?.slice(0, 3), quat: b.quat?.slice(0, 4) })), joints: (s.joints || []).map(j => ({ ...j, q: j.q?.slice(0, 1), force: [] })), markers: s.markers, paths: s.paths });
+  // Where things went in an earlier run is a result and does not belong in the set-up, so its paths are left out.
+  const still = s => ({ unit: s.unit, time: [0], bodies: (s.bodies || []).map(b => ({ ...b, pos: b.pos?.slice(0, 3), quat: b.quat?.slice(0, 4) })), joints: (s.joints || []).map(j => ({ ...j, q: j.q?.slice(0, 1), force: [] })), markers: s.markers });
   const checks = () => !!operation("experiment.check") && !operation("experiment.check").missing?.length;
   let sceneEnd = null, sceneRun = "";
   const showScene = async () => {
@@ -242,10 +245,10 @@ export default async function experiment(ctx, path) {
   }, ctx.signal);
 
   // ---------- the page ----------
-  const title = h("h1", file.data.title || name), need = h("div.exp-need");
+  const title = h("h1", file.data.title || name), need = h("div.exp-need"), left = h("div.exp-left");
   const saveBtn = button("Save", save), runBtn = h("button.ui-button", { type: "button", onclick: simulateNow, data: { variant: "primary", size: "sm" } }, icon("run"), h("span", "Simulate")), studyBtn = button("As a study", () => asStudy().catch(fail));
   const more = menuButton(iconButton("more", "More", null, { data: { uiAlign: "end" } }), "Experiment", () => [{ label: "Edit the file as text", icon: "edit", run: () => { location.hash = `#/p/${project}/file/${path}`; } }, checks() && { label: "Check it", icon: "check", run: () => check() }, changes().length > 0 && { label: "Drop my changes", icon: "undo", run: () => { bad.clear(); reread([]).catch(fail); } }].filter(Boolean));
-  fill(ctx.el, h("div.page.study.exp", h("div.study-form", h("header.page-head.slim", h("a.ui-button.ui-icon-button", { href: `#/p/${project}/lab`, "aria-label": "All experiments", data: { variant: "quiet", size: "sm" } }, icon("arrow-start")), h("div.grow", title, h("div.meta", h("span.mono", path))), more), alert_, box, file.data.description && h("p.muted.small", file.data.description), form, h("div.study-foot", need, h("div.row", saveBtn, studyBtn, runBtn))),
+  fill(ctx.el, h("div.page.study.exp", h("div.study-form", h("header.page-head.slim", h("a.ui-button.ui-icon-button", { href: `#/p/${project}/lab`, "aria-label": "All experiments", data: { variant: "quiet", size: "sm" } }, icon("arrow-start")), h("div.grow", title, h("div.meta", h("span.mono", path))), more), alert_, box, file.data.description && h("p.muted.small", file.data.description), form, h("div.study-foot", left, need, h("div.row", saveBtn, studyBtn, runBtn))),
     h("section.study-results", { "aria-label": "Experiment" }, h("header.results-head", h("div.seg", { role: "group", "aria-label": "Show" }, setTab, resTab)), setupBox, resultBox)));
   ctx.title(file.data.title || name);
   fill(setupBox, loading("Looking for a picture"));

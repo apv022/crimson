@@ -71,10 +71,10 @@ export function plotStrip(V) {
   const add = (key, channels) => {
     let end = null, v = null;
     const body = h("div.scene-plot-body"), line = h("i.time-line");
-    const me = { key, channels, title: () => me.channels ? `${me.channels.names.join(", ")}` : choices().find(c => c[0] === me.key)?.[1] || "", cursor() {
+    const me = { key, channels, title: () => me.channels ? `${me.channels.names.join(", ")}` : choices().find(c => c[0] === me.key)?.[1] || "", cursor(read = true) {
       if (!v) return;
-      const c = v.chart, t = V.shown(), on = me.timed && !V.posing;
-      v.at(on ? t : null);
+      const c = v.chart, t = V.playing ? V.t : V.shown(), on = me.timed && !V.posing;
+      if (read) v.at(on ? V.shown() : null);
       line.hidden = !(on && c.fx && t >= c.x.lo - 1e-9 && t <= c.x.hi + 1e-9);
       if (!line.hidden) line.style.transform = `translateX(${c.px(t)}px)`;
     }, async draw() {
@@ -127,5 +127,5 @@ export function plotStrip(V) {
   el.append(tools);
   signal?.addEventListener("abort", () => { for (const p of plots) p.draw = () => {}; });
   tidy();
-  return { el, any: own.length > 0, start: () => add(choices()[0][0]), cursor: () => plots.forEach(p => p.cursor()), redraw: () => plots.forEach(p => p.draw()) };
+  return { el, any: own.length > 0, start: () => add(choices()[0][0]), cursor: read => plots.forEach(p => p.cursor(read)), redraw: () => plots.forEach(p => p.draw()) };
 }

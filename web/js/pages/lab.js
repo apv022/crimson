@@ -53,7 +53,8 @@ export default function lab(ctx) {
       const k = known.get(f.path), d = k?.data, name = d?.title || f.name;
       return h("li", h("div.row-text", h("b", h("a", { href: k?.error ? `#/p/${project}/file/${f.path}` : `#/p/${project}/lab/${f.path}` }, name)), h("span.muted.small", k?.error || (d ? about(d) : "…")), d?.description && h("span.muted.small.clamp", d.description)), !k?.error && h("div.row",
         h("a.ui-button", { href: `#/p/${project}/lab/${f.path}`, "aria-label": `Set up: ${name}`, data: { size: "sm" } }, icon("settings"), "Set up"),
-        sim && run("Simulate", name, "run", () => simulate(project, f.path), "", { primary: true, disabled: lacks > 0 || null })));
+        does("experiment.check") && run("Check", name, "check", () => start(project, "experiment.check", { experiment: f.path }, `Check: ${name}`), "", { title: "Says what the files determine, what is assumed and what is missing. Simulates nothing." }),
+        sim && run("Simulate", name, "run", () => simulate(project, f.path), "", { disabled: lacks > 0 || null })));
     }), !ex.length && h("li.none", "An experiment links a model, a world, motors, sensors and a controller. Make one from a model below, or start a new project from the robot arm, mobile robot or quadcopter example."));
     fill(models, mo.map(f => h("li", h("div.row-text", h("b", h("a", { href: `#/p/${project}/file/${f.path}` }, f.name)), h("span.muted.small", f.path)), h("div.row",
       button("New experiment", () => create(f.path), { icon: "plus", quiet: true, "aria-label": `New experiment with ${f.name}` }),
