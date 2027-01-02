@@ -245,9 +245,6 @@ def replace(data, old, new, text):
     return re.sub(re.escape(old) + rb"[^\0]*", one, data)
 
 
-PLACEHOLDER = re.compile(rb"/[\x21-\x7e]*?_placehold_[placeho_d]*")
-
-
 def link_conda(tree, packages):
     """What conda does when it installs, without running anything."""
     py = next((p["version"].rsplit(".", 1)[0] for p in packages if p["name"] == "python"), None)
@@ -255,7 +252,6 @@ def link_conda(tree, packages):
     for p in packages:
         d = unpack_conda(p)
         meta = json.loads((d / "info/paths.json").read_text())["paths"]
-        old = next((m["prefix_placeholder"] for m in meta if m.get("prefix_placeholder")), None)
         for m in meta:
             rel, src = m["_path"], d / m["_path"]
             if not os.path.lexists(src): continue
@@ -263,12 +259,13 @@ def link_conda(tree, packages):
             if p["noarch"] == "python":
                 if rel.startswith("site-packages/"): to = site + rel[len("site-packages"):]
                 elif rel.startswith("python-scripts/"): to = "bin" + rel[len("python-scripts"):]
+            # Files with a build path that the package does not declare are left alone:
+            # compilers find their parts from where they are, and a changed path
+            # of another length would confuse them.
             if not src.is_symlink() and m.get("prefix_placeholder"):
                 text = m.get("file_mode") == "text"
                 tree.put(src, to, p["name"], (m["prefix_placeholder"], text))
                 if text: shebang(tree.root / to)
-            elif old and not src.is_symlink() and old.encode() in src.read_bytes():  # one that its builder missed
-                tree.put(src, to, p["name"], (old, b"\0" not in src.read_bytes()[:4096]))
             else: tree.put(src, to, p["name"])
         link = d / "info/link.json"
         for e in (json.loads(link.read_text())["noarch"].get("entry_points", []) if link.exists() and p["noarch"] == "python" else []):

@@ -128,15 +128,15 @@ name = "modelica"
 tree = "omc"
 title = "Modelica"
 summary = "OpenModelica's compiler and simulation libraries, with the C compiler, linker and make that it builds models with."
-packages = ["openmodelica-omc", "gcc_impl_linux-64", "libgcc-devel_linux-64", "binutils_impl_linux-64", "ld_impl_linux-64", "sysroot_linux-64", "kernel-headers_linux-64", "make", "zip", "modelica-standard-library"]
-files = ["lib/libgcc_s.so*", "lib/libgomp*", "lib/libstdc++.so*", "lib/libz.so*", "lib/libcurl.so*"]
+packages = ["openmodelica-omc", "gcc_impl_linux-64", "libgcc-devel_linux-64", "binutils_impl_linux-64", "ld_impl_linux-64", "sysroot_linux-64", "kernel-headers_linux-64", "make", "zip", "cmake", "modelica-standard-library"]
+files = ["lib/libgcc_s.so*", "lib/libgomp*", "lib/libstdc++.so*", "lib/libz.so*", "lib/libcurl.so*", "lib/liblapack.so*", "lib/libblas.so*"]  # what models are linked with
 absent = ["libfreebl3.so"]  # of a file that programs are only linked against
 links = { "bin/gcc" = "x86_64-conda-linux-gnu-gcc", "bin/cc" = "x86_64-conda-linux-gnu-gcc", "bin/ar" = "x86_64-conda-linux-gnu-ar", "bin/ld" = "x86_64-conda-linux-gnu-ld" }
 drop = [
   "share/man/*", "share/info/*", "share/locale/*", "share/doc/*", "etc/conda/*", "*/sysroot/usr/share/*", "*/sysroot/usr/sbin/*", "*/sysroot/sbin/*", "*/sysroot/usr/bin/*", "*/sysroot/usr/libexec/*", "*/sysroot/var/*", "*/sysroot/*/gconv/*", "*/sysroot/usr/lib64/lib*_p.a", "*/sysroot/usr/lib64/audit/*", "*/sysroot/usr/lib64/locale/*", "lib/lib*san.so*",
   "*/cc1obj*", "*/cc1plus", "*/lto1", "*/liblto_plugin.a", "*/plugin/*", "*/install-tools/*", "*san*.a", "*san*.o", "*/finclude/*", "lib/gcc/*/libstdc++*", "*/include/c++/*", "bin/*-g++", "bin/*-c++", "bin/*-gprof", "bin/*-dwp", "bin/*-lto-dump",
-  "lib/omedit/*", "*/OMSimulatorGui*", "bin/OMSimulator*", "bin/OMEdit*", "*/libSimulationRuntimeRust*", "*/omc/cpp/*", "include/omc/cpp/*", "include/c++/*",
+  "lib/omedit/*", "share/cmake-*/Help/*", "bin/ccmake", "bin/ctest", "bin/cpack", "*/OMSimulatorGui*", "bin/OMSimulator*", "bin/OMEdit*", "*/libSimulationRuntimeRust*", "*/omc/cpp/*", "include/omc/cpp/*", "include/c++/*",
 ]
 
 [pack.tools]
-omc = { path = "bin/omc", package = "openmodelica-omc", check = ["--version"] }
+omc = { path = "bin/omc", package = "openmodelica-omc", env = ["OPENMODELICAHOME={pack}", "OPENMODELICALIBRARY={pack}/lib/omlibrary"], check = ["--version"] }

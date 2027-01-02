@@ -58,19 +58,19 @@
   "version": "2027.1"
  },
  "modelica": {
-  "components": 62,
+  "components": 65,
   "file": "modelica-2027.1.pack",
-  "files": 6435,
-  "id": "1af81f431af276c07d2cc2ee5f893b88dd358c72f317f5fb422822f059a80dfe",
-  "packed": 150388883,
+  "files": 8256,
+  "id": "ed990fcc3b0d6db744a9f74ab59a5511833de7e2328fb849eabf1d44afba4291",
+  "packed": 159594931,
   "requires": [],
-  "sha256": "1e11df3a59921b87bdc0d8ea6952a5d4a648c11c722b562bcd772fe424f40402",
+  "sha256": "6c01ae2bcfc6c31d68f745f6b7d6b22540888f66a0647f8ac45820dc6b11fd72",
   "summary": "OpenModelica's compiler and simulation libraries, with the C compiler, linker and make that it builds models with.",
   "title": "Modelica",
   "tools": [
    "omc"
   ],
-  "unpacked": 521746849,
+  "unpacked": 553261924,
   "version": "2027.1"
  }
 }
