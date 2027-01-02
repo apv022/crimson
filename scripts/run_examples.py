@@ -2,7 +2,7 @@
 """Create every example project in a fresh folder, run every study and report
 the ones that fail a check. Standard library only.
 
-    make build && python3 scripts/run_examples.py [path-to-crimson]
+    make build && python3 scripts/run_examples.py [path-to-crimson [example ...]]
 
 Studies whose solver is not installed are listed as skipped. Exit status 1 if
 any study that ran did not succeed with its checks passing.
@@ -24,6 +24,9 @@ def do(action, **args):
 
 listing = do("projects")
 examples = sorted(e["id"] for e in listing["examples"])
+if unknown := set(sys.argv[2:]) - set(examples):
+    sys.exit(f"no example named {', '.join(sorted(unknown))}; there are {', '.join(examples)}")
+examples = sys.argv[2:] or examples
 ran, failed, skipped, started = 0, [], [], time.time()
 for name in examples:
     project = do("project_create", name=name, example=name)["id"]

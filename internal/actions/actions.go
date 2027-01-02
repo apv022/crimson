@@ -48,6 +48,7 @@ func New(w *workspace.Workspace, version string) *Core {
 	hub := events.NewHub()
 	reg := tools.NewRegistry()
 	sb := sandbox.New(settings.Sandbox)
+	sb.Bwrap, _, _, _ = reg.Packs.Tool("bwrap")
 	m := jobs.NewManager(hub, reg, sb, settings.Concurrency)
 	m.Build = version
 	return &Core{Workspace: w, Jobs: m, Kernels: kernel.NewManager(reg, sb), Hub: hub, Tools: reg, Sandbox: sb, Version: version}

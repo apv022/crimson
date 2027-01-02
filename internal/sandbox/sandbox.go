@@ -96,6 +96,8 @@ type Runner struct {
 	// Hide lists folders no program ever sees, even when a folder around them
 	// is visible: Crimson's own state, which holds the owner's key.
 	Hide []string
+	// Bwrap is the bundled bubblewrap, used when the system has none that works.
+	Bwrap string
 
 	once     sync.Once
 	bwrap    string
@@ -121,19 +123,26 @@ func (r *Runner) probe() {
 			r.bwrapErr = errors.New("bubblewrap needs Linux")
 			return
 		}
-		p, err := exec.LookPath("bwrap")
-		if err != nil {
-			r.bwrapErr = errors.New("bubblewrap (bwrap) is not installed")
+		// The system's own comes first: some systems let only that one make
+		// user namespaces.
+		r.bwrapErr = errors.New("bubblewrap (bwrap) is not installed")
+		own, _ := exec.LookPath("bwrap")
+		for _, p := range []string{own, r.Bwrap} {
+			if p == "" || r.bwrap != "" {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			out, err := exec.CommandContext(ctx, p, append(baseBwrapArgs(false), "--", "/bin/true")...).CombinedOutput()
+			cancel()
+			if err != nil {
+				r.bwrapErr = fmt.Errorf("bubblewrap does not work here: %s", firstLine(string(out), err.Error()))
+				continue
+			}
+			r.bwrap, r.bwrapErr = p, nil
+		}
+		if r.bwrap == "" {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		args := append(baseBwrapArgs(false), "--", "/bin/true")
-		if out, err := exec.CommandContext(ctx, p, args...).CombinedOutput(); err != nil {
-			r.bwrapErr = fmt.Errorf("bubblewrap does not work here: %s", firstLine(string(out), err.Error()))
-			return
-		}
-		r.bwrap = p
 		files, dirs := privateSystemFiles()
 		for _, f := range files {
 			r.system = append(r.system, "--ro-bind", "/dev/null", f)
