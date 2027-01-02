@@ -57,6 +57,10 @@ every field, default and check, and of what is read from URDF, SDF and MJCF.
 URDF or SDF root link to the world; without it the root floats, unless the file
 fixes it. `size` of a box is its full edge lengths; `sphere` takes `radius`;
 `cylinder` and `capsule` take `radius` and `length`.
+Contacts are soft: one settles in `simulation.contact_time` (MuJoCo's `solref`,
+20 ms unless the experiment says otherwise, at least two time steps). A shorter
+time holds a gripped or turning body better: one that a gripper swings round at
+ω on a radius r slips outwards at about `ω² r` times half of it.
 
 ### Actuators
 

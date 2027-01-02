@@ -89,7 +89,8 @@
       "right": "6 V"
     },
     "start": "0.5 s",
-    "settle": "1 s"
+    "settle": "1 s",
+    "gyro_weight": 0.98
   },
   "initial": {
     "bodies": {
@@ -112,6 +113,7 @@
     "timestep": "1 ms",
     "record_rate": "100 Hz",
     "seed": 1,
-    "integrator": "implicitfast"
+    "integrator": "implicitfast",
+    "contact_time": "5 ms"
   }
 }

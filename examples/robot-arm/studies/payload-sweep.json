@@ -1,10 +1,10 @@
 {
   "format": "crimson-study/1",
   "title": "5. How much can it carry?",
-  "description": "The pick and place path with 0.5 to 2 kg. Current, heat and tool error grow with the load.",
+  "description": "The path of study 3 with 0.5 to 2 kg. Torque, current and heat grow with the load. The tool error does not, because the controller counts the load in.",
   "operation": "robot.simulate",
   "params": {
-    "experiment": "experiments/pick-and-place.json",
+    "experiment": "experiments/carry.json",
     "overrides": [
       {
         "name": "parameters.payload",

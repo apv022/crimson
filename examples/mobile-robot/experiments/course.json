@@ -259,7 +259,11 @@
     "gyro_weight": 0.98,
     "calibrate": "1 s",
     "clearance": "20 cm",
-    "lookahead": "70 cm"
+    "lookahead": "70 cm",
+    "bumper": {
+      "width": "27 cm",
+      "reach": "17 cm"
+    }
   },
   "initial": {
     "bodies": {
@@ -282,6 +286,7 @@
     "timestep": "1 ms",
     "record_rate": "50 Hz",
     "seed": 1,
-    "integrator": "implicitfast"
+    "integrator": "implicitfast",
+    "contact_time": "5 ms"
   }
 }

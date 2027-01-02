@@ -1,0 +1,114 @@
+<?xml version="1.0"?>
+<!-- The arm of arm.urdf with a two-finger gripper. The fingers slide along the
+     hand's y; at 0 they touch each other, at 0.04 they are 80 mm apart. The link
+     "tool" is the point between the finger tips; it has no mass. The inertias
+     come from models/inertia.py. -->
+<robot name="arm4_gripper">
+  <material name="metal"><color rgba="0.75 0.77 0.80 1"/></material>
+  <material name="drive"><color rgba="0.20 0.22 0.25 1"/></material>
+  <material name="load"><color rgba="0.85 0.33 0.20 1"/></material>
+
+  <link name="base">
+    <inertial><origin xyz="0 0 0.05"/><mass value="2.7"/><inertia ixx="0.0045" iyy="0.0045" izz="0.0045" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0.05"/><geometry><box size="0.1 0.1 0.1"/></geometry><material name="drive"/></visual>
+  </link>
+
+  <joint name="base_yaw" type="revolute">
+    <parent link="base"/><child link="turntable"/>
+    <origin xyz="0 0 0.1"/><axis xyz="0 0 1"/>
+    <limit lower="-2.9" upper="2.9" effort="40" velocity="4"/>
+  </joint>
+  <link name="turntable">
+    <inertial>
+      <origin xyz="0 0 0.04125"/>
+      <mass value="1.52681"/>
+      <inertia ixx="0.00176087" iyy="0.00159759" izz="0.00135929" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual><origin xyz="0 0 0.015" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.03"/></geometry><material name="metal"/></visual>
+    <visual><origin xyz="0 0 0.06" rpy="1.5707963267949 0 0"/><geometry><cylinder radius="0.03" length="0.07"/></geometry><material name="drive"/></visual>
+  </link>
+
+  <joint name="shoulder" type="revolute">
+    <parent link="turntable"/><child link="upper_arm"/>
+    <origin xyz="0 0 0.06"/><axis xyz="0 -1 0"/>
+    <limit lower="-0.3" upper="2.6" effort="50" velocity="4"/>
+  </joint>
+  <link name="upper_arm">
+    <inertial>
+      <origin xyz="0.222426 0 0"/>
+      <mass value="0.708555"/>
+      <inertia ixx="0.000232862" iyy="0.00687208" izz="0.00690196" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual><origin xyz="0.15 0 0" rpy="0 1.5707963267949 0"/><geometry><cylinder radius="0.02" length="0.3"/></geometry><material name="metal"/></visual>
+    <collision><origin xyz="0.15 0 0" rpy="0 1.5707963267949 0"/><geometry><cylinder radius="0.02" length="0.3"/></geometry></collision>
+    <visual><origin xyz="0.3 0 0" rpy="1.5707963267949 0 0"/><geometry><cylinder radius="0.022" length="0.05"/></geometry><material name="drive"/></visual>
+  </link>
+
+  <joint name="elbow" type="revolute">
+    <parent link="upper_arm"/><child link="forearm"/>
+    <origin xyz="0.3 0 0"/><axis xyz="0 -1 0"/>
+    <limit lower="-2.5" upper="2.5" effort="25" velocity="7"/>
+  </joint>
+  <link name="forearm">
+    <inertial>
+      <origin xyz="0.187284 0 0"/>
+      <mass value="0.367708"/>
+      <inertia ixx="7.84738e-05" iyy="0.00244651" izz="0.0024561" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual><origin xyz="0.125 0 0" rpy="0 1.5707963267949 0"/><geometry><cylinder radius="0.016" length="0.25"/></geometry><material name="metal"/></visual>
+    <collision><origin xyz="0.125 0 0" rpy="0 1.5707963267949 0"/><geometry><cylinder radius="0.016" length="0.25"/></geometry></collision>
+    <visual><origin xyz="0.25 0 0" rpy="1.5707963267949 0 0"/><geometry><cylinder radius="0.018" length="0.04"/></geometry><material name="drive"/></visual>
+  </link>
+
+  <joint name="wrist" type="revolute">
+    <parent link="forearm"/><child link="hand"/>
+    <origin xyz="0.25 0 0"/><axis xyz="0 -1 0"/>
+    <limit lower="-2.2" upper="2.2" effort="10" velocity="15"/>
+  </joint>
+  <link name="hand">
+    <inertial>
+      <origin xyz="0.0278074 0 0"/>
+      <mass value="0.347846"/>
+      <inertia ixx="0.000226979" iyy="0.000103311" izz="0.000269631" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual><origin xyz="0.015 0 0" rpy="0 1.5707963267949 0"/><geometry><cylinder radius="0.02" length="0.03"/></geometry><material name="drive"/></visual>
+    <visual><origin xyz="0.04 0 0"/><geometry><box size="0.02 0.11 0.03"/></geometry><material name="metal"/></visual>
+    <collision><origin xyz="0.04 0 0"/><geometry><box size="0.02 0.11 0.03"/></geometry></collision>
+  </link>
+
+  <joint name="left_finger" type="prismatic">
+    <parent link="hand"/><child link="left_finger"/>
+    <origin xyz="0.08 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="0" upper="0.04" effort="40" velocity="0.5"/>
+  </joint>
+  <link name="left_finger">
+    <inertial>
+      <origin xyz="0 0.005 0"/>
+      <mass value="0.0405"/>
+      <inertia ixx="2.44688e-06" iyy="1.42594e-05" izz="1.24875e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual><origin xyz="0 0.005 0"/><geometry><box size="0.06 0.01 0.025"/></geometry><material name="load"/></visual>
+    <collision><origin xyz="0 0.005 0"/><geometry><box size="0.06 0.01 0.025"/></geometry></collision>
+  </link>
+
+  <joint name="right_finger" type="prismatic">
+    <parent link="hand"/><child link="right_finger"/>
+    <origin xyz="0.08 0 0"/><axis xyz="0 -1 0"/>
+    <limit lower="0" upper="0.04" effort="40" velocity="0.5"/>
+  </joint>
+  <link name="right_finger">
+    <inertial>
+      <origin xyz="0 -0.005 0"/>
+      <mass value="0.0405"/>
+      <inertia ixx="2.44688e-06" iyy="1.42594e-05" izz="1.24875e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual><origin xyz="0 -0.005 0"/><geometry><box size="0.06 0.01 0.025"/></geometry><material name="load"/></visual>
+    <collision><origin xyz="0 -0.005 0"/><geometry><box size="0.06 0.01 0.025"/></geometry></collision>
+  </link>
+
+  <joint name="tip" type="fixed">
+    <parent link="hand"/><child link="tool"/>
+    <origin xyz="0.09 0 0"/>
+  </joint>
+  <link name="tool"/>
+</robot>

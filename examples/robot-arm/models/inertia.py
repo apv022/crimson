@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Where the inertias in arm.urdf come from. Standard library only.
+"""Where the inertias in arm.urdf and gripper.urdf come from. Standard library only.
 
     python3 models/inertia.py
 
 Builds every link from simple solids with a stated density, prints mass,
-centre of mass and inertia, and compares them with arm.urdf. Exit status 1 if
-the model file disagrees by more than 0.1 %.
+centre of mass and inertia, and compares them with the model files. Exit status 1
+if one disagrees by more than 0.1 %.
 """
 import math
 import os
@@ -62,22 +62,35 @@ LINKS = {
 }
 
 
+# The same arm with a gripper: a palm with its drive, and two sliding fingers.
+GRIPPER = {**LINKS,
+    "hand": [(tube("x", 0.040, 0, 0.03, DRIVE), (0.015, 0, 0)), (box(0.02, 0.11, 0.03, ALUMINIUM), (0.04, 0, 0))],
+    "left_finger": [(box(0.06, 0.01, 0.025, ALUMINIUM), (0, 0.005, 0))],
+    "right_finger": [(box(0.06, 0.01, 0.025, ALUMINIUM), (0, -0.005, 0))],
+}
+MODELS = {"arm.urdf": LINKS, "gripper.urdf": GRIPPER}
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
-    root = ET.parse(os.path.join(here, "arm.urdf")).getroot()
     bad = 0
-    for name, parts in LINKS.items():
-        mass, com, inertia = combine(parts)
-        print(f"{name:10} mass {mass:.6g} kg, centre {' '.join(f'{c:.6g}' for c in com)} m")
-        print("           ixx %.6g iyy %.6g izz %.6g kg m^2" % tuple(inertia[:3]))
-        node = root.find(f"link[@name='{name}']/inertial")
-        file = [float(node.find("mass").get("value"))] + [float(x) for x in node.find("origin").get("xyz").split()]
-        file += [float(node.find("inertia").get(k)) for k in ("ixx", "iyy", "izz")]
-        for want, got in zip([mass] + com + inertia[:3], file):
-            if abs(want - got) > 1e-3 * abs(want) + 1e-9:
-                bad += 1
-                print(f"  MISMATCH: arm.urdf has {got}, the solids give {want:.6g}")
-    print("arm.urdf disagrees" if bad else "arm.urdf agrees")
+    for model, links in MODELS.items():
+        root = ET.parse(os.path.join(here, model)).getroot()
+        wrong = 0
+        for name, parts in links.items():
+            mass, com, inertia = combine(parts)
+            if model == "arm.urdf" or links[name] is not LINKS.get(name):
+                print(f"{name:12} mass {mass:.6g} kg, centre {' '.join(f'{c:.6g}' for c in com)} m")
+                print("             ixx %.6g iyy %.6g izz %.6g kg m^2" % tuple(inertia[:3]))
+            node = root.find(f"link[@name='{name}']/inertial")
+            file = [float(node.find("mass").get("value"))] + [float(x) for x in node.find("origin").get("xyz").split()]
+            file += [float(node.find("inertia").get(k)) for k in ("ixx", "iyy", "izz")]
+            for want, got in zip([mass] + com + inertia[:3], file):
+                if abs(want - got) > 1e-3 * abs(want) + 1e-9:
+                    wrong += 1
+                    print(f"  MISMATCH: {model} has {got}, the solids give {want:.6g}")
+        print(model, "disagrees" if wrong else "agrees")
+        bad += wrong
     return 1 if bad else 0
 
 

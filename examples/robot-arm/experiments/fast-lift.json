@@ -37,8 +37,6 @@
       "name": "base_yaw",
       "joint": "base_yaw",
       "type": "dc-motor",
-      "resistance": "1.1 ohm",
-      "inductance": "0.4 mH",
       "torque_constant": "0.068 N*m/A",
       "gear": 100,
       "efficiency": 0.8,
@@ -54,14 +52,17 @@
         "copper_tempco": 0.00393,
         "reference": "20 degC",
         "max": "120 degC"
+      },
+      "circuit": {
+        "file": "circuits/motor.cir",
+        "resistor": "Rw",
+        "inductor": "Lw"
       }
     },
     {
       "name": "shoulder",
       "joint": "shoulder",
       "type": "dc-motor",
-      "resistance": "1.1 ohm",
-      "inductance": "0.4 mH",
       "torque_constant": "0.068 N*m/A",
       "gear": 100,
       "efficiency": 0.8,
@@ -77,6 +78,11 @@
         "copper_tempco": 0.00393,
         "reference": "20 degC",
         "max": "120 degC"
+      },
+      "circuit": {
+        "file": "circuits/motor.cir",
+        "resistor": "Rw",
+        "inductor": "Lw"
       }
     },
     {

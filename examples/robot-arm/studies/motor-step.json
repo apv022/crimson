@@ -1,0 +1,78 @@
+{
+  "format": "crimson-study/1",
+  "title": "10. One motor, three ways",
+  "description": "A voltage step on the base motor with the stretched arm as its load: as a circuit in ngspice, as a motor and an arm in MuJoCo, and on paper. Both programs read the winding from the same netlist.",
+  "operation": "circuit.tran",
+  "params": {
+    "netlist": "circuits/motor.cir",
+    "stop": "300 ms",
+    "step": "20 us",
+    "output": "emf",
+    "signals": [
+      "emf"
+    ]
+  },
+  "then": [
+    {
+      "id": "arm",
+      "title": "The same step in MuJoCo",
+      "operation": "robot.simulate",
+      "params": {
+        "experiment": "experiments/motor-step.json"
+      },
+      "from": [],
+      "checks": [
+        {
+          "name": "Speed",
+          "metric": "final_base_yaw_speed",
+          "op": "within",
+          "value": "0.874551 rad/s",
+          "tolerance": "0.01 %",
+          "source": "Closed form of J w' = eff k i - b w, L i' = V - R i - k w; motor_step in reference.py"
+        },
+        {
+          "name": "Angle",
+          "metric": "final_base_yaw_position",
+          "op": "within",
+          "value": "0.245987 rad",
+          "tolerance": "0.1 %",
+          "source": "Closed form of J w' = eff k i - b w, L i' = V - R i - k w; motor_step in reference.py; a step of 0.25 ms adds half a step times the speed, 0.04 %"
+        },
+        {
+          "name": "Peak current",
+          "metric": "peak_base_yaw_current",
+          "op": "within",
+          "value": "5.1365 A",
+          "tolerance": "0.5 %",
+          "source": "Closed form of J w' = eff k i - b w, L i' = V - R i - k w; motor_step in reference.py"
+        },
+        {
+          "name": "Energy balance",
+          "metric": "energy_error",
+          "op": "within",
+          "value": "0 J",
+          "tolerance": "1e-9 J",
+          "source": "Conservation of energy"
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "Back-EMF at the end",
+      "metric": "final",
+      "op": "within",
+      "value": "5.94695 V",
+      "tolerance": "0.01 %",
+      "source": "Closed form of J w' = eff k i - b w, L i' = V - R i - k w; motor_step in reference.py, times k = 6.8 V*s/rad"
+    },
+    {
+      "name": "Rise time",
+      "metric": "rise_time",
+      "op": "within",
+      "value": "40.334 ms",
+      "tolerance": "0.1 %",
+      "source": "Closed form of J w' = eff k i - b w, L i' = V - R i - k w; motor_step in reference.py"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "format": "crimson-study/1",
+  "title": "3. Carry 1 kg along a path",
+  "description": "Reach down, lift, swing 120 degrees and set down, with computed torque. The controller believes every mass is 5 % too high and sees only encoders.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/carry.json"
+  },
+  "checks": [
+    {
+      "name": "Largest tool error",
+      "metric": "tool_error_max",
+      "op": "<=",
+      "value": "2 mm",
+      "source": "Design goal"
+    },
+    {
+      "name": "Tracking",
+      "metric": "tracking_max",
+      "op": "<=",
+      "value": "0.5 deg",
+      "source": "Design goal"
+    },
+    {
+      "name": "Voltage in reserve",
+      "metric": "shoulder_at_limit",
+      "op": "==",
+      "value": 0,
+      "tolerance": "0",
+      "source": "Design goal: no command is clipped"
+    },
+    {
+      "name": "Current below the limit",
+      "metric": "peak_shoulder_current",
+      "op": "<=",
+      "value": "6 A",
+      "source": "Drive limit in the experiment"
+    },
+    {
+      "name": "Shoulder torque, RMS",
+      "metric": "rms_shoulder_drive_torque",
+      "op": "within",
+      "value": "6.226 N*m",
+      "tolerance": "1 %",
+      "source": "Newton-Euler for the planned motion, in reference.py; 0.05 N*m of the margin is dry friction at rest, which the motion does not determine"
+    },
+    {
+      "name": "Elbow torque, RMS",
+      "metric": "rms_elbow_drive_torque",
+      "op": "within",
+      "value": "2.802 N*m",
+      "tolerance": "1 %",
+      "source": "Newton-Euler for the planned motion, in reference.py"
+    },
+    {
+      "name": "Shoulder torque, peak",
+      "metric": "peak_shoulder_drive_torque",
+      "op": "within",
+      "value": "9.049 N*m",
+      "tolerance": "3 %",
+      "source": "Newton-Euler for the planned motion, in reference.py; the margin is for the controller's corrections"
+    },
+    {
+      "name": "Energy balance",
+      "metric": "energy_error",
+      "op": "within",
+      "value": "0 J",
+      "tolerance": "1e-4 J",
+      "source": "Conservation of energy: about 5 J go through the joints"
+    }
+  ]
+}

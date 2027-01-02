@@ -1,0 +1,126 @@
+{
+  "format": "crimson-experiment/1",
+  "title": "Grip on a slippery slope",
+  "description": "A floor with a friction of 0.3, level or sloping up ahead of the robot. Gravity is tilted instead of the floor.",
+  "parameters": {
+    "slope": "0 deg",
+    "grip": 0.3,
+    "g": "9.80665 m/s^2"
+  },
+  "model": {
+    "file": "models/rover.xml"
+  },
+  "world": {
+    "gravity": [
+      "= -g*sin(slope)",
+      0,
+      "= -g*cos(slope)"
+    ],
+    "ground": {
+      "friction": "= grip"
+    }
+  },
+  "actuators": [
+    {
+      "name": "left_wheel",
+      "joint": "left_wheel",
+      "type": "dc-motor",
+      "resistance": "2.4 ohm",
+      "inductance": "0.5 mH",
+      "torque_constant": "0.0127 N*m/A",
+      "gear": 30,
+      "efficiency": 0.7,
+      "voltage": "12 V",
+      "current_limit": "3 A",
+      "rotor_inertia": "1e-6 kg*m^2",
+      "viscous_friction": "0.002 N*m*s/rad",
+      "coulomb_friction": "0.01 N*m"
+    },
+    {
+      "name": "right_wheel",
+      "joint": "right_wheel",
+      "type": "dc-motor",
+      "resistance": "2.4 ohm",
+      "inductance": "0.5 mH",
+      "torque_constant": "0.0127 N*m/A",
+      "gear": 30,
+      "efficiency": 0.7,
+      "voltage": "12 V",
+      "current_limit": "3 A",
+      "rotor_inertia": "1e-6 kg*m^2",
+      "viscous_friction": "0.002 N*m*s/rad",
+      "coulomb_friction": "0.01 N*m"
+    }
+  ],
+  "sensors": [
+    {
+      "name": "left_encoder",
+      "type": "encoder",
+      "joint": "left_wheel",
+      "counts_per_rev": 1440
+    },
+    {
+      "name": "right_encoder",
+      "type": "encoder",
+      "joint": "right_wheel",
+      "counts_per_rev": 1440
+    },
+    {
+      "name": "imu",
+      "type": "imu",
+      "body": "chassis",
+      "pos": [
+        0,
+        0,
+        "3 cm"
+      ],
+      "gyro_noise": "0.005 rad/s",
+      "accel_noise": "0.05 m/s^2",
+      "gyro_bias": "0.01 rad/s",
+      "accel_bias": "0.05 m/s^2"
+    }
+  ],
+  "control": {
+    "type": "diff-drive",
+    "rate": "100 Hz",
+    "left": "left_wheel",
+    "right": "right_wheel",
+    "wheel_radius": "4 cm",
+    "track": "20 cm",
+    "mode": "voltage",
+    "voltage": {
+      "left": "12 V",
+      "right": "12 V"
+    },
+    "start": "0 s",
+    "settle": "0.1 s",
+    "max_speed": "0.1 m/s",
+    "max_turn_rate": "2.5 rad/s",
+    "max_accel": "0.3 m/s^2",
+    "kp": 0.3,
+    "ki": 3
+  },
+  "initial": {
+    "bodies": {
+      "chassis": {
+        "pos": [
+          0,
+          0,
+          0.04
+        ],
+        "rpy": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "simulation": {
+    "duration": "0.25 s",
+    "timestep": "1 ms",
+    "record_rate": "200 Hz",
+    "seed": 1,
+    "integrator": "implicitfast"
+  }
+}

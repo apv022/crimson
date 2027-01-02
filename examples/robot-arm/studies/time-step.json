@@ -1,0 +1,48 @@
+{
+  "format": "crimson-study/1",
+  "title": "11. Does a shorter time step change the answer?",
+  "description": "The voltage step of study 10 with time steps from 2 ms to 0.25 ms. The error must shrink in proportion to the step.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/motor-step.json",
+    "timestep": "1 ms"
+  },
+  "sweep": {
+    "param": "timestep",
+    "values": [
+      "2 ms",
+      "1 ms",
+      "0.5 ms",
+      "0.25 ms"
+    ]
+  },
+  "convergence": {
+    "metric": "final_base_yaw_position",
+    "size": "h"
+  },
+  "checks": [
+    {
+      "name": "Order of accuracy",
+      "metric": "convergence_order",
+      "op": "within",
+      "value": 1,
+      "tolerance": "0.02",
+      "source": "The integrator moves the joint with the speed at the end of each step, which is first order"
+    },
+    {
+      "name": "Limit of a zero step",
+      "metric": "extrapolated",
+      "op": "within",
+      "value": "0.245987 rad",
+      "tolerance": "0.001 %",
+      "source": "Closed form of J w' = eff k i - b w, L i' = V - R i - k w; motor_step in reference.py"
+    },
+    {
+      "name": "Error of the finest run",
+      "metric": "discretization_error",
+      "op": "<=",
+      "value": "0.0005",
+      "source": "Half a step times the final speed: 0.25 ms/2*0.8746 rad/s, 0.044 % of the angle"
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "format": "crimson-experiment/1",
+  "title": "One voltage step on the base motor",
+  "description": "The stretched arm without gravity turns about its base when 6 V is switched on. Nothing bends it out of its line, so it is one flywheel, and the motor equations have a closed-form solution.",
+  "parameters": {
+    "payload": "1 kg",
+    "edge": "5 cm"
+  },
+  "model": {
+    "file": "models/arm.urdf",
+    "fixed_base": true
+  },
+  "world": {
+    "gravity": [
+      0,
+      0,
+      0
+    ],
+    "ground": {
+      "friction": 0.8
+    }
+  },
+  "assume": [
+    {
+      "body": "payload",
+      "mass": "= payload",
+      "inertia": [
+        "= payload*edge^2/6",
+        "= payload*edge^2/6",
+        "= payload*edge^2/6"
+      ],
+      "reason": "the load is a uniform cube with 5 cm edges; its mass is the thing that is varied"
+    }
+  ],
+  "actuators": [
+    {
+      "name": "base_yaw",
+      "joint": "base_yaw",
+      "type": "dc-motor",
+      "torque_constant": "0.068 N*m/A",
+      "gear": 100,
+      "efficiency": 0.8,
+      "voltage": "24 V",
+      "current_limit": "6 A",
+      "rotor_inertia": "3e-6 kg*m^2",
+      "viscous_friction": "0.3 N*m*s/rad",
+      "coulomb_friction": "0 N*m",
+      "circuit": {
+        "file": "circuits/motor.cir",
+        "resistor": "Rw",
+        "inductor": "Lw"
+      }
+    }
+  ],
+  "sensors": [],
+  "control": {
+    "type": "hold",
+    "commands": {
+      "base_yaw": "6 V"
+    }
+  },
+  "initial": {
+    "joints": {
+      "base_yaw": "0 deg",
+      "shoulder": "0 deg",
+      "elbow": "0 deg",
+      "wrist": "0 deg"
+    }
+  },
+  "simulation": {
+    "duration": "0.3 s",
+    "timestep": "0.25 ms",
+    "record_rate": "1000 Hz",
+    "seed": 1,
+    "integrator": "implicitfast"
+  }
+}

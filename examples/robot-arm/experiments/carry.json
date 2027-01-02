@@ -1,0 +1,272 @@
+{
+  "format": "crimson-experiment/1",
+  "title": "Carry along a path",
+  "description": "Reach down, lift, swing by 120 degrees, set down, and return, with the payload on the flange and every sensor noisy.",
+  "parameters": {
+    "payload": "1 kg",
+    "edge": "5 cm"
+  },
+  "model": {
+    "file": "models/arm.urdf",
+    "fixed_base": true
+  },
+  "world": {
+    "gravity": [
+      0,
+      0,
+      -9.80665
+    ],
+    "ground": {
+      "friction": 0.8
+    }
+  },
+  "assume": [
+    {
+      "body": "payload",
+      "mass": "= payload",
+      "inertia": [
+        "= payload*edge^2/6",
+        "= payload*edge^2/6",
+        "= payload*edge^2/6"
+      ],
+      "reason": "the load is a uniform cube with 5 cm edges; its mass is the thing that is varied"
+    }
+  ],
+  "actuators": [
+    {
+      "name": "base_yaw",
+      "joint": "base_yaw",
+      "type": "dc-motor",
+      "torque_constant": "0.068 N*m/A",
+      "gear": 100,
+      "efficiency": 0.8,
+      "voltage": "24 V",
+      "current_limit": "6 A",
+      "rotor_inertia": "3e-6 kg*m^2",
+      "viscous_friction": "0.3 N*m*s/rad",
+      "coulomb_friction": "0.3 N*m",
+      "thermal": {
+        "resistance": "4 K/W",
+        "capacitance": "40 J/K",
+        "ambient": "25 degC",
+        "copper_tempco": 0.00393,
+        "reference": "20 degC",
+        "max": "120 degC"
+      },
+      "circuit": {
+        "file": "circuits/motor.cir",
+        "resistor": "Rw",
+        "inductor": "Lw"
+      }
+    },
+    {
+      "name": "shoulder",
+      "joint": "shoulder",
+      "type": "dc-motor",
+      "torque_constant": "0.068 N*m/A",
+      "gear": 100,
+      "efficiency": 0.8,
+      "voltage": "24 V",
+      "current_limit": "6 A",
+      "rotor_inertia": "3e-6 kg*m^2",
+      "viscous_friction": "0.3 N*m*s/rad",
+      "coulomb_friction": "0.3 N*m",
+      "thermal": {
+        "resistance": "4 K/W",
+        "capacitance": "40 J/K",
+        "ambient": "25 degC",
+        "copper_tempco": 0.00393,
+        "reference": "20 degC",
+        "max": "120 degC"
+      },
+      "circuit": {
+        "file": "circuits/motor.cir",
+        "resistor": "Rw",
+        "inductor": "Lw"
+      }
+    },
+    {
+      "name": "elbow",
+      "joint": "elbow",
+      "type": "dc-motor",
+      "resistance": "2.3 ohm",
+      "inductance": "0.5 mH",
+      "torque_constant": "0.036 N*m/A",
+      "gear": 100,
+      "efficiency": 0.8,
+      "voltage": "24 V",
+      "current_limit": "4 A",
+      "rotor_inertia": "1.5e-6 kg*m^2",
+      "viscous_friction": "0.15 N*m*s/rad",
+      "coulomb_friction": "0.15 N*m",
+      "thermal": {
+        "resistance": "6 K/W",
+        "capacitance": "25 J/K",
+        "ambient": "25 degC",
+        "copper_tempco": 0.00393,
+        "reference": "20 degC",
+        "max": "120 degC"
+      }
+    },
+    {
+      "name": "wrist",
+      "joint": "wrist",
+      "type": "dc-motor",
+      "resistance": "4 ohm",
+      "inductance": "0.5 mH",
+      "torque_constant": "0.02 N*m/A",
+      "gear": 80,
+      "efficiency": 0.75,
+      "voltage": "24 V",
+      "current_limit": "2 A",
+      "rotor_inertia": "5e-7 kg*m^2",
+      "viscous_friction": "0.03 N*m*s/rad",
+      "coulomb_friction": "0.04 N*m",
+      "thermal": {
+        "resistance": "10 K/W",
+        "capacitance": "12 J/K",
+        "ambient": "25 degC",
+        "copper_tempco": 0.00393,
+        "reference": "20 degC",
+        "max": "120 degC"
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "name": "base_yaw_encoder",
+      "type": "encoder",
+      "joint": "base_yaw",
+      "counts_per_rev": 51200
+    },
+    {
+      "name": "shoulder_encoder",
+      "type": "encoder",
+      "joint": "shoulder",
+      "counts_per_rev": 51200
+    },
+    {
+      "name": "elbow_encoder",
+      "type": "encoder",
+      "joint": "elbow",
+      "counts_per_rev": 51200
+    },
+    {
+      "name": "wrist_encoder",
+      "type": "encoder",
+      "joint": "wrist",
+      "counts_per_rev": 40960
+    },
+    {
+      "name": "wrist_sensor",
+      "type": "force-torque",
+      "body": "payload",
+      "pos": [
+        "-2.5 cm",
+        0,
+        0
+      ],
+      "rate": "200 Hz",
+      "noise_force": "0.1 N",
+      "noise_torque": "0.005 N*m"
+    }
+  ],
+  "control": {
+    "type": "joint-trajectory",
+    "rate": "500 Hz",
+    "mode": "computed-torque",
+    "bandwidth": "6 Hz",
+    "kp": 0,
+    "ki": 0,
+    "kd": 0,
+    "mass_error": 0.05,
+    "tool": "payload",
+    "settle": "0.5 s",
+    "waypoints": [
+      {
+        "time": "0 s",
+        "joints": {
+          "base_yaw": "-60 deg",
+          "shoulder": "70 deg",
+          "elbow": "-110 deg",
+          "wrist": "-50 deg"
+        }
+      },
+      {
+        "time": "1.4 s",
+        "joints": {
+          "shoulder": "30 deg",
+          "elbow": "-65 deg",
+          "wrist": "-55 deg"
+        }
+      },
+      {
+        "time": "1.8 s",
+        "joints": {}
+      },
+      {
+        "time": "3.2 s",
+        "joints": {
+          "shoulder": "70 deg",
+          "elbow": "-110 deg",
+          "wrist": "-50 deg"
+        }
+      },
+      {
+        "time": "5.4 s",
+        "joints": {
+          "base_yaw": "60 deg"
+        }
+      },
+      {
+        "time": "6.8 s",
+        "joints": {
+          "shoulder": "30 deg",
+          "elbow": "-65 deg",
+          "wrist": "-55 deg"
+        }
+      },
+      {
+        "time": "7.2 s",
+        "joints": {}
+      },
+      {
+        "time": "8.6 s",
+        "joints": {
+          "shoulder": "70 deg",
+          "elbow": "-110 deg",
+          "wrist": "-50 deg"
+        }
+      },
+      {
+        "time": "10.8 s",
+        "joints": {
+          "base_yaw": "-60 deg",
+          "shoulder": "70 deg",
+          "elbow": "-110 deg",
+          "wrist": "-50 deg"
+        }
+      }
+    ],
+    "repeat": false,
+    "equivalent_load": {
+      "joint": "shoulder",
+      "lever": "0.3 m"
+    }
+  },
+  "initial": {
+    "joints": {
+      "base_yaw": "-60 deg",
+      "shoulder": "70 deg",
+      "elbow": "-110 deg",
+      "wrist": "-50 deg"
+    }
+  },
+  "simulation": {
+    "duration": "11.5 s",
+    "timestep": "1 ms",
+    "record_rate": "100 Hz",
+    "seed": 1,
+    "integrator": "implicitfast"
+  }
+}

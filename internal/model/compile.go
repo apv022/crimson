@@ -1053,6 +1053,11 @@ func (c *compiler) simulation(o *object) {
 	if !o.has("integrator") {
 		c.assume(byCrimson, "The integrator is implicitfast, the default; RK4 keeps the energy better in long swings without friction.")
 	}
+	if o.has("contact_time") {
+		if s.ContactTime = o.value("contact_time", positive, "s"); s.ContactTime > 0 && s.ContactTime < 2*s.Timestep*(1-1e-9) {
+			c.fail(o.at("contact_time"), "", "must be at least two time steps (%s s)", num(2*s.Timestep))
+		}
+	}
 	o.done()
 }
 
@@ -1095,7 +1100,11 @@ func (c *compiler) contacts() {
 		}
 	}
 	c.assume(byMuJoCo, "Where both surfaces of a contact give a friction, the larger one counts.")
-	c.assume(byMuJoCo, "Contacts and joint limits are MuJoCo's soft constraints with its default stiffness (solref 0.02 1); rolling and torsional friction are not modelled.")
+	stiff := "its default stiffness (solref 0.02 1)"
+	if t := c.out.Simulation.ContactTime; t > 0 {
+		stiff = "a time constant of " + num(t) + " s (simulation.contact_time)"
+	}
+	c.assume(byMuJoCo, "Contacts and joint limits are MuJoCo's soft constraints with %s; rolling and torsional friction are not modelled.", stiff)
 	if mesh {
 		c.assume(byMuJoCo, "Collision meshes are replaced by their convex hulls.")
 	}

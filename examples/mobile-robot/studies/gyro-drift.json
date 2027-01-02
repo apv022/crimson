@@ -1,0 +1,35 @@
+{
+  "format": "crimson-study/1",
+  "title": "3. What a gyro bias does",
+  "description": "The robot holds the heading that an uncalibrated gyro reports for 20 s. It believes it drives straight and curves away.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/gyro-drift.json"
+  },
+  "checks": [
+    {
+      "name": "Heading error",
+      "metric": "heading_drift",
+      "op": "within",
+      "value": "0.2 rad",
+      "tolerance": "0.007 rad",
+      "source": "Bias times time: 0.01 rad/s * 20 s; the noise of the gyro adds 0.0022 rad (one sigma)"
+    },
+    {
+      "name": "Sideways error",
+      "metric": "lateral_drift",
+      "op": "within",
+      "value": "0.5787 m",
+      "tolerance": "0.024 m",
+      "source": "The path of a robot that turns at minus the bias, with the lag of its heading loop; biased_gyro in reference.py. The noise adds 0.008 m (one sigma)"
+    },
+    {
+      "name": "Growth with distance",
+      "metric": "odometry_drift_growth",
+      "op": "within",
+      "value": 2,
+      "tolerance": "0.1",
+      "source": "A constant heading rate error bends the estimate by s^2/2 times it over the speed"
+    }
+  ]
+}

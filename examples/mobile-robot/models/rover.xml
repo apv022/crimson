@@ -1,8 +1,15 @@
 <!-- A small differential-drive robot: two driven wheels and a ball caster in
      front. The chassis frame is midway between the wheel centres, x forward.
-     The inertias come from models/inertia.py. Geoms carry no mass. -->
+     The inertias come from models/inertia.py. Geoms carry no mass.
+     The tyres have a round crown, so each touches the floor in one point midway.
+     A flat cylinder would touch it with both rims, which must slip against each
+     other in a turn: in MuJoCo that chatters and the track is not well defined.
+     MuJoCo takes the larger friction of two surfaces. The tyres say 0, so the
+     floor in the experiment states the grip of rubber on it. -->
 <mujoco model="rover">
   <compiler angle="radian" autolimits="true" inertiafromgeom="false"/>
+  <!-- The elliptic cone gives the same friction in every direction; impratio makes dry friction creep less. -->
+  <option cone="elliptic" impratio="10"/>
   <worldbody>
     <body name="chassis" pos="0 0 0.04">
       <freejoint name="root"/>
@@ -17,12 +24,14 @@
       <body name="left_wheel" pos="0 0.10 0">
         <joint name="left_wheel" type="hinge" axis="0 1 0"/>
         <inertial mass="0.13823" pos="0 0 0" fullinertia="6.24915e-05 0.000110584 6.24915e-05 0 0 0"/>
-        <geom name="left_tyre" type="cylinder" size="0.04 0.0125" quat="0.70710678 0.70710678 0 0" mass="0" friction="0.8 0.005 0.0001" rgba="0.12 0.12 0.12 1"/>
+        <geom name="left_rim" type="cylinder" size="0.04 0.0125" quat="0.70710678 0.70710678 0 0" mass="0" contype="0" conaffinity="0" rgba="0.12 0.12 0.12 1"/>
+        <geom name="left_tyre" type="ellipsoid" size="0.04 0.0125 0.04" mass="0" friction="0 0 0" rgba="0.12 0.12 0.12 0"/>
       </body>
       <body name="right_wheel" pos="0 -0.10 0">
         <joint name="right_wheel" type="hinge" axis="0 1 0"/>
         <inertial mass="0.13823" pos="0 0 0" fullinertia="6.24915e-05 0.000110584 6.24915e-05 0 0 0"/>
-        <geom name="right_tyre" type="cylinder" size="0.04 0.0125" quat="0.70710678 0.70710678 0 0" mass="0" friction="0.8 0.005 0.0001" rgba="0.12 0.12 0.12 1"/>
+        <geom name="right_rim" type="cylinder" size="0.04 0.0125" quat="0.70710678 0.70710678 0 0" mass="0" contype="0" conaffinity="0" rgba="0.12 0.12 0.12 1"/>
+        <geom name="right_tyre" type="ellipsoid" size="0.04 0.0125 0.04" mass="0" friction="0 0 0" rgba="0.12 0.12 0.12 0"/>
       </body>
     </body>
   </worldbody>

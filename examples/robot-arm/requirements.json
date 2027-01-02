@@ -5,7 +5,7 @@
       "id": "RA-1",
       "name": "Accurate",
       "text": "The payload stays within 2 mm of its planned path.",
-      "study": "pick-and-place",
+      "study": "carry",
       "metric": "tool_error_max",
       "op": "<=",
       "value": "2 mm",
@@ -24,11 +24,21 @@
     {
       "id": "RA-3",
       "name": "Strong enough drive",
-      "text": "The shoulder never reaches its current limit on the pick and place path.",
-      "study": "pick-and-place",
+      "text": "The shoulder never reaches its current limit while it carries 1 kg along the path.",
+      "study": "carry",
       "metric": "peak_shoulder_current",
       "op": "<",
       "value": "6 A",
+      "source": "Example requirement"
+    },
+    {
+      "id": "RA-4",
+      "name": "Holds on",
+      "text": "A 0.5 kg block slips by less than 0.5 mm in the grip.",
+      "study": "pick-and-place",
+      "metric": "grip_slip",
+      "op": "<=",
+      "value": "0.5 mm",
       "source": "Example requirement"
     }
   ]

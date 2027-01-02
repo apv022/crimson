@@ -36,8 +36,8 @@
       "metric": "rms_shoulder_current",
       "op": "within",
       "value": "1.9647 A",
-      "tolerance": "1 %",
-      "source": "Torque over kT times gear times efficiency: 10.6878/(0.068*100*0.8); the RMS includes the first instants"
+      "tolerance": "0.2 %",
+      "source": "Torque over kT times gear times efficiency: 10.6878/(0.068*100*0.8)"
     },
     {
       "name": "Weight at the wrist sensor",
@@ -54,6 +54,13 @@
       "value": "0.245166 N*m",
       "tolerance": "0.1 %",
       "source": "m g times the 25 mm from the flange to the centre of the cube"
+    },
+    {
+      "name": "The drive is quiet",
+      "metric": "hold_shoulder_ripple",
+      "op": "<=",
+      "value": "0.107 N*m",
+      "source": "Design goal: a standard deviation below 1 % of the holding torque"
     },
     {
       "name": "No drive saturates",

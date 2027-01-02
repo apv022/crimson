@@ -60,6 +60,8 @@ func spec(id, title, summary string, risk op.Risk) op.Spec {
 			{Name: "<sensor>_rms_error", Description: "RMS difference between a sensor and the true value"},
 			{Name: "peak_contact_force", Unit: "N", Description: "highest force at one contact point"},
 			{Name: "mechanical_energy_change", Unit: "J", Description: "drift or loss of potential plus kinetic energy"},
+			{Name: "joint_friction_loss, contact_loss", Unit: "J", Description: "energy lost in joint friction and in contacts (not with RK4 or rotors)"},
+			{Name: "energy_error", Unit: "J", Description: "what the energy balance misses; shows whether the time step is short enough (not with RK4 or rotors)"},
 			{Name: "real_time_factor", Description: "simulated time over computing time"},
 		},
 		Assumptions: []string{"Rigid bodies and joints without play; MuJoCo's soft contact and friction model."},

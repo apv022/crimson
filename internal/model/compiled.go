@@ -123,6 +123,9 @@ type Simulation struct {
 	RecordHz   float64 `json:"recordHz"`
 	Seed       int64   `json:"seed"`
 	Integrator string  `json:"integrator"`
+	// ContactTime is the time constant of contacts and joint limits in s
+	// (MuJoCo's solref), 0 to keep what the model says.
+	ContactTime float64 `json:"contactTime,omitempty"`
 }
 
 // Initial sets the starting state.

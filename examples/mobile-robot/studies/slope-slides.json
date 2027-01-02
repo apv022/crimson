@@ -1,0 +1,40 @@
+{
+  "format": "crimson-study/1",
+  "title": "8. Just above the steepest slope",
+  "description": "The same at 16 degrees, one degree too much. The wheels turn forwards and the robot slides back.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/traction.json",
+    "duration": "2 s",
+    "overrides": [
+      {
+        "name": "control.mode",
+        "value": "cruise"
+      },
+      {
+        "name": "parameters.slope",
+        "value": "16 deg"
+      },
+      {
+        "name": "control.settle",
+        "value": "1 s"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "Slides back",
+      "metric": "final_chassis_x",
+      "op": "<=",
+      "value": "-0.1 m",
+      "source": "Steepest slope with friction 0.3: 15.06 deg. Balance of the whole robot about the caster's contact, with friction mu: a = mu g (L - x)/(L - mu h); reference.py"
+    },
+    {
+      "name": "Wheels still turn uphill",
+      "metric": "final_left_wheel_speed",
+      "op": ">=",
+      "value": "1 rad/s",
+      "source": "The speed loop keeps them going"
+    }
+  ]
+}

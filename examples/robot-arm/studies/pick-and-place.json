@@ -1,40 +1,72 @@
 {
   "format": "crimson-study/1",
-  "title": "3. Carry 1 kg along a path",
-  "description": "Reach down, lift, swing 120 degrees and set down, with computed torque. The controller believes every mass is 5 % too high and sees only encoders.",
+  "title": "7. Pick a block up and set it down",
+  "description": "A loose block on the floor is gripped, lifted, swung by 120 degrees and set down. Nothing but friction at the fingers holds it.",
   "operation": "robot.simulate",
   "params": {
     "experiment": "experiments/pick-and-place.json"
   },
   "checks": [
     {
-      "name": "Largest tool error",
-      "metric": "tool_error_max",
+      "name": "Lifted",
+      "metric": "max_block_height",
+      "op": "within",
+      "value": "150 mm",
+      "tolerance": "0.5 mm",
+      "source": "Planned height of the tool, from the arm's geometry"
+    },
+    {
+      "name": "Set down at x",
+      "metric": "final_block_x",
+      "op": "within",
+      "value": "200 mm",
+      "tolerance": "1 mm",
+      "source": "Where the gripper is told to set it down; 0.4 m * cos 60 deg"
+    },
+    {
+      "name": "Set down at y",
+      "metric": "final_block_y",
+      "op": "within",
+      "value": "346.41 mm",
+      "tolerance": "1 mm",
+      "source": "Where the gripper is told to set it down; 0.4 m * sin 60 deg"
+    },
+    {
+      "name": "Stands on the floor",
+      "metric": "final_block_z",
+      "op": "within",
+      "value": "25 mm",
+      "tolerance": "0.05 mm",
+      "source": "Half the height of the block"
+    },
+    {
+      "name": "Lies still",
+      "metric": "final_block_speed",
       "op": "<=",
-      "value": "2 mm",
-      "source": "Design goal"
+      "value": "1e-6 m/s",
+      "source": "Let go and at rest"
     },
     {
-      "name": "Tracking",
-      "metric": "tracking_max",
+      "name": "Does not slip in the grip",
+      "metric": "grip_slip",
       "op": "<=",
-      "value": "0.5 deg",
-      "source": "Design goal"
+      "value": "0.5 mm",
+      "source": "Design goal; study 9 shows that what is left comes from the softness of the contacts"
     },
     {
-      "name": "Voltage in reserve",
-      "metric": "shoulder_at_limit",
-      "op": "==",
-      "value": 0,
-      "tolerance": "0",
-      "source": "Design goal: no command is clipped"
-    },
-    {
-      "name": "Current below the limit",
+      "name": "Shoulder current below the limit",
       "metric": "peak_shoulder_current",
       "op": "<=",
       "value": "6 A",
       "source": "Drive limit in the experiment"
+    },
+    {
+      "name": "Fingers not saturated",
+      "metric": "left_finger_at_limit",
+      "op": "==",
+      "value": 0,
+      "tolerance": "0",
+      "source": "Design goal"
     }
   ]
 }

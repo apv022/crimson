@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -510,6 +511,212 @@ func TestForceTorque(t *testing.T) {
 	b.near("support moment y", last(b.column(r, "sensor ft My [N*m]")), -2*g*0.3, 2e-2)
 	b.near("drive torque", last(b.column(r, "servo torque [N*m]")), -2*g*0.3, 2e-2)
 	b.near("angle", b.metric(r, "final_hinge_position"), 0, 1e-4)
+}
+
+// A 2 kg arm held 30 degrees below level, with the sensor 0.1 m along it and
+// turned with it: the support force and moment in the arm's own axes.
+func TestForceTorqueTurned(t *testing.T) {
+	const a = math.Pi / 6
+	arm := urdf(`<link name="base"/>`, link("arm", "0.3 0 0", "2", "0.01", ""), joint("hinge", "continuous", "base", "arm", "0 0 1", "0 1 0"))
+	b := open(t).experiment("arm.urdf", arm, obj{"model": fixed, "actuators": arr{obj{"name": "servo", "joint": "hinge", "type": "torque", "limit": "50 N*m"}},
+		"sensors": arr{obj{"name": "ft", "type": "force-torque", "body": "arm", "pos": arr{0.1, 0.0, 0.0}}}, "initial": obj{"joints": obj{"hinge": a}},
+		"control": obj{"type": "hold", "state": "truth", "kp": 400.0, "ki": 2000.0, "kd": 20.0}, "simulation": obj{"duration": "4 s"}})
+	r := b.simulate()
+	// The arm's x points down by a, so up is (-sin a, 0, cos a) in its axes, and the
+	// weight at 0.2 m from the sensor needs a moment of -m g l cos a about y.
+	b.near("force along the arm", last(b.column(r, "sensor ft Fx [N]")), -2*g*math.Sin(a), 1e-6)
+	b.near("force across the arm", last(b.column(r, "sensor ft Fz [N]")), 2*g*math.Cos(a), 1e-6)
+	b.near("moment", last(b.column(r, "sensor ft My [N*m]")), -2*g*0.2*math.Cos(a), 1e-6)
+}
+
+// An IMU 0.1 m from the axis of a wheel that speeds up evenly: w^2 r inwards and
+// the angular acceleration times r sideways.
+func TestIMULeverArm(t *testing.T) {
+	b := open(t).experiment("wheel.urdf", wheel("0.02"), obj{"model": fixed, "actuators": arr{obj{"name": "servo", "joint": "wheel", "type": "torque", "limit": "1 N*m"}}, "control": hold(obj{"servo": 0.2}),
+		"sensors": arr{obj{"name": "imu", "type": "imu", "body": "wheel", "pos": arr{0.1, 0.0, 0.0}}}, "simulation": obj{"record_rate": "1 kHz"}})
+	c := b.columns(b.simulate())
+	tt := c["time [s]"]
+	// The accelerometer shows the step that just ended, so its speed is that of one step earlier.
+	b.near("sideways", largest(c["sensor imu accel y [m/s^2]"][1:], func(int) float64 { return 10 * 0.1 }), 0, 1e-9)
+	b.near("inwards", largest(c["sensor imu accel x [m/s^2]"][1:], func(n int) float64 { w := 10 * tt[n]; return -w * w * 0.1 }), 0, 1e-8)
+	b.near("rate", largest(c["sensor imu gyro z [rad/s]"], func(n int) float64 { return 10 * tt[n] }), 0, 1e-9)
+}
+
+// The lidar turned by 20 degrees against a wall at x = 3: a ray at the angle c
+// from the sensor's axis is 3/cos(c + 20 deg) long.
+func TestLidarAngledWall(t *testing.T) {
+	const turn = 20 * math.Pi / 180
+	post := urdf(`<link name="base"/>`, link("head", "0 0 0", "1", "0.01", ""), joint("turn", "continuous", "base", "head", "0 0 1", "0 0 1"))
+	b := open(t).experiment("post.urdf", post, obj{"model": fixed, "initial": obj{"joints": obj{"turn": turn}}, "simulation": obj{"duration": "0.1 s"},
+		"sensors": arr{obj{"name": "lidar", "type": "lidar", "body": "head", "rays": 61.0, "fov": "60 deg", "min_range": "0.1 m", "max_range": "10 m"}},
+		"world":   obj{"objects": arr{obj{"name": "wall", "type": "box", "size": arr{0.2, 20.0, 4.0}, "pos": arr{3.1, 0.0, 1.0}, "fixed": true, "friction": 0.5}}}})
+	s := b.View(b.simulate(), "plot", "Last scan of lidar").Plot.Series[0]
+	if len(s.X) != 61 {
+		t.Fatalf("%d hits", len(s.X))
+	}
+	worst := 0.0
+	for n := range s.X {
+		x, y := float64(s.X[n]), float64(s.Y[n])
+		c := float64(n-30) * math.Pi / 180
+		worst = max(worst, math.Abs(math.Hypot(x, y)-3/math.Cos(c+turn)), math.Abs(math.Atan2(y, x)-c))
+	}
+	b.near("largest range or angle error", worst, 0, 1e-5)
+}
+
+// Twenty seconds of a resting IMU at 1 kHz: the noise has the stated size, no
+// offset, no memory from one sample to the next and nothing in common between
+// two channels. Another sensor in the experiment does not change it.
+func TestNoiseStatistics(t *testing.T) {
+	sensors := arr{obj{"name": "imu", "type": "imu", "body": "wheel", "gyro_noise": "0.01 rad/s", "accel_noise": "0.05 m/s^2"}}
+	e := obj{"model": fixed, "sensors": sensors, "simulation": obj{"duration": "20 s", "record_rate": "1 kHz"}}
+	b := open(t).experiment("wheel.urdf", wheel("0.02"), e)
+	c := b.columns(b.simulate())
+	x, y, z := c["sensor imu gyro x [rad/s]"], c["sensor imu gyro y [rad/s]"], c["sensor imu accel y [m/s^2]"]
+	n := float64(len(x))
+	corr := func(a, b []float64) float64 {
+		s, aa, bb := 0.0, 0.0, 0.0
+		for i := range b {
+			s, aa, bb = s+a[i]*b[i], aa+a[i]*a[i], bb+b[i]*b[i]
+		}
+		return s / math.Sqrt(aa*bb)
+	}
+	for name, v := range map[string][]float64{"gyro": x, "accel": z} {
+		sigma := map[string]float64{"gyro": 0.01, "accel": 0.05}[name]
+		sum, sq, beyond := 0.0, 0.0, 0.0
+		for _, a := range v {
+			sum, sq = sum+a, sq+a*a
+			if math.Abs(a) > 2*sigma {
+				beyond++
+			}
+		}
+		// Four standard errors each: sigma/sqrt(n), sigma/sqrt(2 n), sqrt(p(1-p)/n).
+		b.near(name+" mean", sum/n, 0, 4*sigma/math.Sqrt(n))
+		b.near(name+" size", math.Sqrt(sq/n), sigma, 4*sigma/math.Sqrt(2*n))
+		b.near(name+" share beyond two sigma", beyond/n, 0.0455, 4*math.Sqrt(0.0455*0.9545/n))
+		b.near(name+" from sample to sample", corr(v, v[1:]), 0, 4/math.Sqrt(n))
+	}
+	b.near("between two axes", corr(x, y), 0, 4/math.Sqrt(n))
+	b.near("between gyro and accelerometer", corr(x, z), 0, 4/math.Sqrt(n))
+
+	e["sensors"] = arr{obj{"name": "height", "type": "barometer", "body": "wheel", "noise": "1 m"}, sensors[0]}
+	b = open(t).experiment("wheel.urdf", wheel("0.02"), e)
+	b.near("with another sensor", largest(b.column(b.simulate(), "sensor imu gyro x [rad/s]"), func(i int) float64 { return x[i] }), 0, 0)
+}
+
+// Dry friction in a joint holds against a smaller torque and takes its share
+// from a larger one. MuJoCo's own setting would creep at 2 mrad/s here.
+func TestDryFriction(t *testing.T) {
+	run := func(torque float64) (*bench, *jobs.Record) {
+		b := open(t).experiment("wheel.urdf", wheel("0.03"), obj{"model": fixed, "actuators": arr{motor(obj{"resistance": "1 ohm", "inductance": "0 H", "coulomb_friction": "0.3 N*m"})},
+			"control": hold(obj{"drive": torque / 0.68})})
+		return b, b.simulate()
+	}
+	b, r := run(0.2)
+	b.near("creep under two thirds of the friction", b.metric(r, "final_wheel_speed"), 0, 1e-4)
+	b, r = run(0.5)
+	// J w' = (V - k w) k/R - friction.
+	rate := 0.68 * 0.68 / 0.03
+	b.near("speed above it", b.metric(r, "final_wheel_speed"), 0.2/(0.68*0.68)*(1-math.Exp(-rate)), 1e-6)
+	b.near("energy balance", b.metric(r, "energy_error"), 0, 1e-9)
+	b.near("friction loss", b.metric(r, "joint_friction_loss"), 0.3*b.metric(r, "final_wheel_position"), 1e-4)
+}
+
+// The hoist again, falling against a motor whose current limit is too low to
+// hold it: first v' = g - c v with the shorted motor, then an even pull.
+func TestCurrentLimitUnderLoad(t *testing.T) {
+	const R, k, eff, m, limit = 1.1, 6.8, 0.7, 5.0, 2.0
+	hoist := urdf(`<link name="base"/>`, link("carriage", "0 0 0", "5", "0.01", ""), joint("lift", "prismatic", "base", "carriage", "0 0 0", "0 0 1"))
+	b := open(t).experiment("hoist.urdf", hoist, obj{"model": fixed, "actuators": arr{obj{"name": "winch", "joint": "lift", "type": "dc-motor", "resistance": "1.1 ohm", "current_limit": "2 A",
+		"torque_constant": "0.068 N*m/A", "gear": 100.0, "efficiency": eff, "voltage": "24 V"}}, "control": hold(obj{"winch": 0.0}), "simulation": obj{"duration": "0.5 s", "timestep": "0.1 ms"}})
+	r := b.simulate()
+	c := k * k / (R * eff * m)
+	v1 := limit * R / k // where the shorted motor reaches the limit
+	t1 := -math.Log(1-v1*c/g) / c
+	a := g - k*limit/(eff*m)
+	b.near("speed", b.metric(r, "final_lift_speed"), -(v1 + a*(0.5-t1)), 2e-3)
+	b.near("current", math.Abs(b.metric(r, "final_winch_current")), limit, 1e-9)
+	b.near("share of the time at the limit", b.metric(r, "winch_at_current_limit"), 1-t1/0.5, 1e-3)
+	b.near("energy balance", b.metric(r, "winch_electrical_energy"), b.metric(r, "winch_heat")+b.metric(r, "winch_mechanical_energy")+b.metric(r, "winch_gear_loss"), 1e-9)
+}
+
+// Every column of the telemetry belongs to the time in its row: the recorded
+// torque is the mean over the step that starts there, so it makes the next speed.
+func TestTelemetryAlignment(t *testing.T) {
+	const J, B, dt = 0.02, 0.01, 1e-3
+	b := open(t).experiment("wheel.urdf", wheel("0.02"), obj{"model": fixed, "actuators": arr{motor(obj{"viscous_friction": "0.01 N*m*s/rad"})}, "control": hold(obj{"drive": 12.0}),
+		"sensors": arr{obj{"name": "enc", "type": "encoder", "joint": "wheel", "counts_per_rev": 1e8}}, "simulation": obj{"duration": "0.1 s", "record_rate": "1 kHz"}})
+	c := b.columns(b.simulate())
+	w, q, torque, n := c["wheel speed [rad/s]"], c["wheel [rad]"], c["drive torque [N*m]"], 100
+	b.near("torque against the change of speed", largest(torque[:n], func(i int) float64 { return J*(w[i+1]-w[i])/dt + B*w[i+1] }), 0, 1e-9)
+	b.near("angle against speed", largest(q[1:n+1], func(i int) float64 { return q[i] + w[i+1]*dt }), 0, 1e-9)
+	b.near("encoder against angle", largest(c["sensor enc [rad]"], func(i int) float64 { return q[i] }), 0, 1e-7)
+	b.near("volts", largest(c["drive voltage [V]"][:n], func(int) float64 { return 12 }), 0, 0)
+}
+
+func TestContactTime(t *testing.T) {
+	b := open(t).experiment("wheel.urdf", wheel("0.02"), obj{"model": fixed, "simulation": obj{"contact_time": "1 ms"}})
+	b.Fail("robot.simulate", params(), "must be at least two time steps")
+}
+
+// example copies an example project's files into the bench.
+func (b *bench) example(name string) {
+	b.T.Helper()
+	root := filepath.Join("..", "..", "..", "examples", name)
+	for _, dir := range []string{"models", "experiments", "circuits"} {
+		list, _ := os.ReadDir(filepath.Join(root, dir))
+		for _, f := range list {
+			data, err := os.ReadFile(filepath.Join(root, dir, f.Name()))
+			if err != nil {
+				b.T.Fatal(err)
+			}
+			b.File(dir+"/"+f.Name(), string(data))
+		}
+	}
+}
+
+// A whole motion of the example arm, every step recorded, against the
+// Newton-Euler recursion in examples/robot-arm/reference.py, which shares only
+// the masses and lengths with the model. This checks the model reader, the
+// inertias, the rotors behind the gears, friction and MuJoCo's dynamics at once.
+func TestArmAgainstNewtonEuler(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 is not installed")
+	}
+	b := open(t)
+	b.example("robot-arm")
+	r := b.Run("robot.simulate", obj{"experiment": "experiments/carry.json", "overrides": arr{obj{"name": "simulation.record_rate", "value": "1 kHz"}}})
+	out, err := exec.Command(python, "-B", filepath.Join("..", "..", "..", "examples", "robot-arm", "reference.py"), filepath.Join(b.Project.Root, "runs", r.ID, "work", "telemetry.csv")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	t.Logf("%s", out)
+	line := strings.TrimSpace(string(out))
+	gap, err := strconv.ParseFloat(strings.TrimSpace(line[strings.LastIndex(line, ":")+1:]), 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.near("largest torque difference over the largest torque", gap, 0, 1e-6)
+
+	// Electrical energy in = winding loss + gear loss + work on the joints + coils;
+	// work on the joints = friction + change of mechanical energy.
+	var in, heat, gear, work float64
+	for _, j := range []string{"base_yaw", "shoulder", "elbow", "wrist"} {
+		in, heat = in+b.metric(r, j+"_electrical_energy"), heat+b.metric(r, j+"_heat")
+		gear, work = gear+b.metric(r, j+"_gear_loss"), work+b.metric(r, j+"_mechanical_energy")
+	}
+	b.near("electrical energy", in, heat+gear+work, 2e-3) // the coils end with up to L i^2/2 = 0.4 mJ
+	b.near("work on the joints", work, b.metric(r, "joint_friction_loss")+b.metric(r, "mechanical_energy_change"), 1e-5)
+}
+
+// The example rover in a steady circle, against its wheel speeds.
+func TestRoverCircle(t *testing.T) {
+	b := open(t)
+	b.example("mobile-robot")
+	r := b.Run("robot.simulate", obj{"experiment": "experiments/open-loop.json", "overrides": arr{obj{"name": "control.voltage.left", "value": "3 V"}}})
+	l, w := b.metric(r, "final_left_wheel_speed"), b.metric(r, "final_right_wheel_speed")
+	b.near("turn rate", b.metric(r, "steady_turn_rate"), 0.04*(w-l)/0.2, 1e-3*1.4)
+	b.near("radius", b.metric(r, "steady_radius"), 0.1*(w+l)/(w-l), 1e-3*0.31)
 }
 
 func noisy() obj {

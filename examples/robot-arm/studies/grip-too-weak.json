@@ -1,0 +1,32 @@
+{
+  "format": "crimson-study/1",
+  "title": "8. A grip that is too weak",
+  "description": "The same motion with 2 N on the fingers. Their drives' dry friction can add 1 N, which still is not enough to hold 0.5 kg, so the block must stay where it is.",
+  "operation": "robot.simulate",
+  "params": {
+    "experiment": "experiments/pick-and-place.json",
+    "overrides": [
+      {
+        "name": "parameters.grip",
+        "value": "-2 N"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "Never leaves the floor",
+      "metric": "max_block_height",
+      "op": "<=",
+      "value": "26 mm",
+      "source": "Coulomb: 2 mu N >= m (g + a) needs 3.07 N a finger to hold and 3.25 N to lift; 2 N + 1 N is less"
+    },
+    {
+      "name": "Still at the start",
+      "metric": "final_block_y",
+      "op": "within",
+      "value": "-346.41 mm",
+      "tolerance": "5 mm",
+      "source": "Where the block was put; the fingers may brush it"
+    }
+  ]
+}
