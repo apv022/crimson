@@ -80,7 +80,7 @@ packages = [
   "octave", "octave-control", "octave-signal", "gnuplot", "fontconfig", "font-ttf-dejavu-sans-mono", "font-ttf-ubuntu",
   "ngspice-exe", "gmsh", "calculix", "maxima", "ecl", "bubblewrap", "ghostscript",
 ]
-files = ["bin/git", "share/git-core/templates/*", "share/terminfo/78/xterm*", "share/terminfo/6c/linux", "share/terminfo/64/dumb"]
+files = ["lib/libsundials_core.so*", "lib/libsundials_cvode.so*", "lib/libsundials_nvec*.so*", "lib/libsundials_sunmat*.so*", "lib/libsundials_sunlin*.so*", "lib/libsundials_sunnonlin*.so*", "bin/git", "share/git-core/templates/*", "share/terminfo/78/xterm*", "share/terminfo/6c/linux", "share/terminfo/64/dumb"]
 drop = [
   # for building other programs, or for reading
   "include/*", "*.a", "*.la", "*/pkgconfig/*", "*/cmake/*", "*.h", "*.hpp", "*.pxd", "*.pyx", "*.pyi", "*.f90", "*.c", "*.cpp", "share/man/*", "share/info/*", "share/doc/*", "share/gtk-doc/*", "share/gettext/*", "share/locale/*", "share/bash-completion/*",
