@@ -1015,7 +1015,8 @@ func (m *Manager) Recover(p *project.Project) (int, error) {
 			continue
 		}
 		r, err := ReadRecord(p, s.ID)
-		if err != nil || alive(r.Owner) {
+		// It may have finished since it was listed: then it has no owner either.
+		if err != nil || Terminal(r.Status) || alive(r.Owner) {
 			continue
 		}
 		r.Status, r.Finished = Interrupted, time.Now().UTC()
