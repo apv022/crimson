@@ -48,7 +48,7 @@ func Extract(lang, dir string) (string, error) {
 func init() {
 	tools.Define(tools.Def{ID: "octave", Name: "GNU Octave", Binaries: []string{"octave-cli"}, Env: "CRIMSON_OCTAVE",
 		VersionRe: `version (\S+)`, License: "GPL-3.0-or-later", Homepage: "https://octave.org/", Domain: "math",
-		Setup: octaveHome,
+		Setup:   octaveHome,
 		Install: map[string]string{"apt": "octave octave-control octave-signal", "pacman": "octave gnuplot"}})
 	tools.Define(tools.Def{ID: "julia", Name: "Julia", Binaries: []string{"julia"}, Env: "CRIMSON_JULIA",
 		VersionRe: `version (\S+)`, License: "MIT", Homepage: "https://julialang.org/", Domain: "math",
