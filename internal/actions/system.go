@@ -19,7 +19,7 @@ type ActionInfo struct {
 	Name    string `json:"name"`
 	Summary string `json:"summary"`
 	Returns string `json:"returns,omitempty"`
-	Effect  string `json:"effect"`
+	Effect  string `json:"effect,omitempty"`
 	// Level is what an agent needs, when that is more than read.
 	Level string `json:"level,omitempty"`
 	// Asks says that a call waits for the owner: always, or sometimes (code,
@@ -233,6 +233,9 @@ func init() {
 			out := []workspace.Approval{}
 			for _, a := range c.Core.Workspace.Approvals(s) {
 				if a, ok := c.Core.approvalFor(c.Actor, c.Access, a); ok {
+					if c.Access != nil { // the approval action has them
+						a.Args, a.Preview, a.Inputs, a.Request = nil, nil, nil, ""
+					}
 					out = append(out, a)
 				}
 			}

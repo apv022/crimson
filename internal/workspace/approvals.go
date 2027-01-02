@@ -44,7 +44,7 @@ type Approval struct {
 	Kind    string            `json:"actorKind"`
 	Via     string            `json:"via,omitempty"`
 	Action  string            `json:"action"`
-	Args    json.RawMessage   `json:"args"`
+	Args    json.RawMessage   `json:"args,omitempty"`
 	Project string            `json:"project,omitempty"`
 	Summary string            `json:"summary"`
 	Risk    string            `json:"risk"`

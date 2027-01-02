@@ -340,6 +340,26 @@ ul.plain .ui-icon { width: 14px; height: 14px; margin-top: 2px; color: var(--ui-
 .approval > p .muted { font-weight: 400; }
 .approval summary { cursor: pointer; padding: 2px 0; font-weight: 550; }
 .approval .output { max-height: 300px; }
+.change { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
+.approval > p { overflow-wrap: anywhere; }
+.agent { border: 1px solid var(--ui-border); border-radius: 9px; background: var(--ui-surface); }
+.agent > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; cursor: pointer; list-style: none; }
+.agent > summary::-webkit-details-marker { display: none; }
+.agent > summary > .ui-icon { flex: none; }
+.agent[open] > summary > .ui-icon:last-child { rotate: 180deg; }
+.agent-form { display: flex; flex-direction: column; gap: 16px; padding: 4px 16px 16px; }
+.choices { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.choices > legend { padding: 0 0 4px; font-weight: 600; }
+.choices.picked { margin-left: 25px; max-height: 260px; overflow: auto; }
+.choices.picked[hidden] { display: none; }
+.choice { display: flex; align-items: flex-start; gap: 10px; min-height: 32px; padding: 5px 0; cursor: pointer; }
+.choice > input[type] { margin: 2px 0 0; accent-color: var(--fill); flex: none; }
+.choice > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.agent-form .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.token { display: block; margin: 10px 0; padding: 10px; border: 1px solid var(--ui-border); border-radius: 6px; overflow-wrap: anywhere; user-select: all; }
+.version { flex-wrap: wrap; }
+.version > .output { flex-basis: 100%; max-height: 240px; }
+@media (pointer: coarse) { .choice { min-height: 44px; align-items: center; } }
 .cmd { display: inline-flex; align-items: center; gap: 2px; }
 .cmd code { padding: 2px 6px; border-radius: 4px; background: var(--ui-surface-2); overflow-wrap: anywhere; }
 .tools .status { width: 88px; }

@@ -1,7 +1,7 @@
 // Small dialogs built from fields, and the new project dialog.
 
 import { action } from "./api.js";
-import { button, h, iconButton } from "./dom.js";
+import { bytes, button, empty, fill, h, iconButton, loading, time } from "./dom.js";
 import { open } from "../vendor/uikit/js/dialog.js";
 import { toast } from "./notify.js";
 import { isOwner, loadProjects, state } from "./store.js";
@@ -57,11 +57,26 @@ export function openFolder() {
   f.input.focus();
 }
 
+/** What agents replaced or deleted, of one file or the whole project. */
+export function versions(project, path = "") {
+  const list = h("ul.rows.small-rows", loading());
+  const d = dialog({ title: path ? `Earlier versions of ${path.split("/").pop()}` : "Earlier versions of files", ok: "", wide: true, body: [h("p.muted", "Crimson keeps a file when an agent replaces or deletes it. Putting one back keeps the present one here too."), list] });
+  const row = v => {
+    const pre = h("pre.output", { hidden: true }), show = button("Show", async () => {
+      pre.hidden = !pre.hidden; show.textContent = pre.hidden ? "Show" : "Hide";
+      if (!pre.textContent) try { const r = await action("read_file", { project, path: v.path, version: v.version }); pre.textContent = r.text ?? "This is not a text file."; } catch (e) { pre.textContent = e.message; }
+    }, { quiet: true });
+    return h("li.version", h("span.row-text", h("span", !path && h("span.mono", v.path + " "), "until ", time(v.replaced)), h("span.muted.small", `${{ delete_file: "deleted", file_restore: "put back another" }[v.action] || "replaced"} by ${v.by.replace(/^person .*/, "you").replace(/^agent /, "")}, ${bytes(v.size)}`)),
+      show, button("Put back", async e => { e.target.disabled = true; try { await action("file_restore", { project, version: v.version }); d.close(); toast(`Put back ${v.path}`, location.hash.endsWith(`/file/${v.path}`) ? {} : { action: { label: "Open", onAction: () => { location.hash = `#/p/${project}/file/${v.path}`; } } }); } catch (x) { e.target.disabled = false; toast(x.message, { tone: "danger" }); } }), pre);
+  };
+  action("file_history", { project, limit: 200, ...(path ? { path } : {}) }).then(l => fill(list, l.length ? l.map(row) : empty("file", "No earlier versions", "No agent has replaced or deleted " + (path ? "this file." : "a file here."))), e => fill(list, h("li", e.message)));
+}
+
 export function projectSettings(p) {
   const trust = h("input", { type: "checkbox", role: "switch", class: "ui-switch", checked: !!p.agentCode, onchange: async () => { try { await action("project_trust", { project: p.id, agent_code: trust.checked }); p.agentCode = trust.checked; } catch (e) { trust.checked = !trust.checked; toast(e.message, { tone: "danger" }); } } });
   const d = dialog({ title: "Project settings", ok: "", body: [
     h("dl.kv", h("div", h("dt", "Name"), h("dd", p.name)), h("div", h("dt", "Folder"), h("dd.mono", p.path))),
-    isOwner() && h("label.setting", h("span", h("b", "Agents may run code without asking"), h("span.field-hint", "Scripts and simulator decks that can run programs start without your approval in this project. Deleting always asks.")), trust),
+    isOwner() && h("label.setting", h("span", h("b", "All agents may run code without asking"), h("span.field-hint", "Scripts and simulator decks that can run programs start without your approval in this project. Deleting always asks. Agents, in the menu, sets this for one agent.")), trust),
     isOwner() && h("div.setting", h("span", h("b", "Remove from the list"), h("span.field-hint", "The folder and its files stay where they are.")), button("Remove", async () => { try { await action("project_forget", { project: p.id }); d.close(); await loadProjects(); location.hash = "#/"; } catch (e) { toast(e.message, { tone: "danger" }); } })),
   ] });
 }

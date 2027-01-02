@@ -330,11 +330,11 @@ func init() {
 			if _, err := io.Copy(h, f); err != nil {
 				return nil, err
 			}
-			back := "Crimson keeps a copy, which file_restore puts back"
+			back := "Crimson keeps a copy that can be put back"
 			if st.Size() > workspace.MaxVersionBytes {
 				back = "It is too large for Crimson to keep a copy"
 			}
-			return []string{fmt.Sprintf("Delete %s, %d bytes, SHA-256 %x", path, st.Size(), h.Sum(nil)), back}, nil
+			return []string{"Delete " + path, fmt.Sprintf("%d bytes, SHA-256 %x", st.Size(), h.Sum(nil)), back}, nil
 		},
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)

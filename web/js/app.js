@@ -21,13 +21,13 @@ const PAGES = {
   run: () => import("./pages/run.js").then(m => m.default), file: () => import("./pages/file.js").then(m => m.default), artifact: () => import("./pages/file.js").then(m => m.default),
   lab: () => import("./pages/lab.js").then(m => m.default),
   git: () => import("./pages/git.js").then(m => m.default), notebook: () => import("./pages/notebook.js").then(m => m.default), terminal: () => import("./pages/terminal.js").then(m => m.default),
-  approvals: () => import("./pages/system.js").then(m => m.approvals), activity: () => import("./pages/system.js").then(m => m.activity), tools: () => import("./pages/system.js").then(m => m.tools), requirements: () => import("./pages/system.js").then(m => m.requirements),
+  approvals: () => import("./pages/system.js").then(m => m.approvals), activity: () => import("./pages/system.js").then(m => m.activity), tools: () => import("./pages/system.js").then(m => m.tools), agents: () => import("./pages/system.js").then(m => m.agents), requirements: () => import("./pages/system.js").then(m => m.requirements),
 };
 
 /** "#/p/ID/run/R" -> {name, project, args, query}. */
 function parse() {
   const [path, q] = location.hash.replace(/^#\/?/, "").split("?"), s = path.split("/").map(x => { try { return decodeURIComponent(x); } catch { return x; } }), query = new URLSearchParams(q);
-  if (s[0] !== "p" || !s[1]) return { name: ["approvals", "activity", "tools"].includes(s[0]) ? s[0] : "home", project: "", args: [], query };
+  if (s[0] !== "p" || !s[1]) return { name: ["approvals", "activity", "tools", "agents"].includes(s[0]) ? s[0] : "home", project: "", args: [], query };
   const [, project, name = "", ...rest] = s;
   if (name === "file") return { name, project, args: [rest.join("/")], query };
   if (name === "run" && rest[1] === "file") return { name: "artifact", project, args: [rest[0], rest.slice(2).join("/")], query };
@@ -89,7 +89,7 @@ function topbar() {
   const theme = v => { let p = {}; try { p = JSON.parse(localStorage.getItem("ui-prefs") || "{}"); } catch { /* unreadable */ } if (v) p.theme = v; else delete p.theme; try { localStorage.setItem("ui-prefs", JSON.stringify(p)); } catch { /* blocked */ } if (v) document.documentElement.dataset.uiTheme = v; else delete document.documentElement.dataset.uiTheme; emit("theme"); };
   const cur = () => document.documentElement.dataset.uiTheme || "";
   const more = menuButton(iconButton("more", "Menu", null, { data: { uiAlign: "end" } }), "Menu", () => [
-    { label: "Activity", icon: "pulse", run: () => { location.hash = "#/activity"; } }, { label: "Tools", icon: "wrench", run: () => { location.hash = "#/tools"; } }, { label: "Keyboard shortcuts", icon: "info", run: shortcuts }, null,
+    { label: "Activity", icon: "pulse", run: () => { location.hash = "#/activity"; } }, { label: "Agents", icon: "agent", run: () => { location.hash = "#/agents"; } }, { label: "Tools", icon: "wrench", run: () => { location.hash = "#/tools"; } }, { label: "Keyboard shortcuts", icon: "info", run: shortcuts }, null,
     { label: "Same as the system", checked: !cur(), run: () => theme("") }, { label: "Light", checked: cur() === "light", run: () => theme("light") }, { label: "Dark", checked: cur() === "dark", run: () => theme("dark") }]);
   const draw = () => {
     label.textContent = current() ? state.project?.name || state.projects.find(p => p.id === current())?.name || "…" : "Projects";
@@ -196,6 +196,7 @@ const COMMANDS = [
   { label: "Project overview", keys: "O", icon: "home", when: inProject, run: () => sub("")() },
   { label: "Approvals", keys: "A", icon: "shield", run: go("#/approvals") },
   { label: "Activity", icon: "pulse", run: go("#/activity") },
+  { label: "Agents and what they may do", icon: "agent", run: go("#/agents") },
   { label: "Tools on this computer", icon: "wrench", run: go("#/tools") },
   { label: "All projects", keys: "P", icon: "folder", run: go("#/") },
   { label: "New project", icon: "plus", run: () => newProject() },

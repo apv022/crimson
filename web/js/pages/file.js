@@ -1,8 +1,8 @@
 // A project file, or a file a run produced: edit text, look at the rest.
 
-import { action, fileURL, runURL } from "../api.js";
+import { action, ApiError, fileURL, runURL } from "../api.js";
 import { button, bytes, debounce, empty, fill, h, icon, iconButton, loading, menuButton, plural, problem } from "../dom.js";
-import { askText } from "../dialogs.js";
+import { askText, versions } from "../dialogs.js";
 import { editor } from "../editor.js";
 import { connect, served } from "../lsp.js";
 import { isOwner, on, state } from "../store.js";
@@ -21,7 +21,7 @@ export default async function file(ctx) {
   const tools = h("div.row"), state_ = h("span.muted.small", { role: "status" }), body = h("div.file-body", loading());
   ctx.el.append(h("div.page.fill", h("header.page-head.slim", h("div.grow", h("h1", name), h("div.meta", ofRun && h("a", { href: `#/p/${project}/run/${run}` }, "From a run"), h("span.mono", path), state_)), tools), body));
   let f, disk;
-  const read = () => ofRun ? action("artifact", { project, run, path }, { signal: ctx.signal }).then(r => ({ ...r, kind: EXT[ext] || "text", size: r.text != null ? r.text.length : Math.floor((r.base64 || "").length * 0.75) })) : action("read_file", { project, path }, { signal: ctx.signal });
+  const read = () => ofRun ? action("artifact", { project, run, path }, { signal: ctx.signal }).then(r => { if (r.next < r.size) throw new ApiError("bad_request", `This file has ${bytes(r.size)}, which is too much for this page.`); return { ...r, kind: EXT[ext] || "text", size: r.text != null ? r.text.length : Math.floor((r.base64 || "").length * 0.75) }; }) : action("read_file", { project, path }, { signal: ctx.signal });
   const fetchLink = h("a.ui-button.ui-icon-button", { href: url(true), download: "", "aria-label": "Download", data: { variant: "quiet", size: "sm" } }, icon("download"));
   try { f = await read(); } catch (e) {
     if (e.name === "AbortError") return;
@@ -35,7 +35,7 @@ export default async function file(ctx) {
     try { const now = await read(); await action("write_file", { project, path: to, create_only: true, ...(now.text != null ? { text: ed ? ed.value : now.text } : { base64: now.base64 }) }); if (!copy) await action("delete_file", { project, path }); ctx.dirty = false; location.hash = `#/p/${project}/file/${to}`; } catch (e) { toast(e.message, { tone: "danger" }); }
   };
   let ed = null, wrap = null;
-  const more = menuButton(iconButton("more", "More", null, { data: { uiAlign: "end" } }), "File", () => [{ label: "Download", icon: "download", run: () => fetchLink.click() }, !ofRun && { label: "Copy", icon: "copy", run: () => rename(true) }, !ofRun && { label: "Rename or move", icon: "edit", run: () => rename(false) }, !ofRun && { label: "Delete", icon: "trash", danger: true, run: remove }].filter(Boolean));
+  const more = menuButton(iconButton("more", "More", null, { data: { uiAlign: "end" } }), "File", () => [{ label: "Download", icon: "download", run: () => fetchLink.click() }, !ofRun && { label: "Copy", icon: "copy", run: () => rename(true) }, !ofRun && { label: "Rename or move", icon: "edit", run: () => rename(false) }, !ofRun && { label: "Earlier versions", icon: "rerun", run: () => versions(project, path) }, !ofRun && { label: "Delete", icon: "trash", danger: true, run: remove }].filter(Boolean));
   state_.textContent = bytes(f.size);
   disk = f.text;
 
@@ -92,7 +92,7 @@ export default async function file(ctx) {
   ctx.keys = { save };
   // Another person or agent may write the same file.
   on("activity", async a => {
-    if (ofRun || a.project !== project || a.action !== "write_file" || !a.summary?.includes(path)) return;
+    if (ofRun || a.project !== project || !/^(write_file|file_restore)$/.test(a.action) || a.action === "write_file" && !a.summary?.includes(path)) return;
     const now = await read().catch(() => null);
     if (!now || now.text == null || now.text === disk) return;
     if (ed && ed.value !== disk) { toast("This file was changed elsewhere. Saving replaces that version.", { action: { label: "Load it", onAction: () => { ctx.dirty = false; ctx.reload(); } } }); return; }
