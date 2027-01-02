@@ -210,6 +210,7 @@ class Tree:
 
     def __init__(self, name):
         self.name, self.root, self.owner, self.parts = name, TREES / name, {}, {}
+        self.also = {}  # files that several packages bring: all of them
         shutil.rmtree(self.root, ignore_errors=True); self.root.mkdir(parents=True)
 
     def put(self, src, rel, part, rewrite=None):
@@ -224,6 +225,7 @@ class Tree:
         else:
             try: os.link(src, dst)
             except OSError: shutil.copy2(src, dst)
+        if rel in self.owner: self.also.setdefault(rel, {self.owner[rel]}).add(part)
         self.owner[rel] = part
 
     def write(self, rel, data, part, mode=0o644):
@@ -498,6 +500,8 @@ def select(tree, pack, libdirs, host_ok):
     """The files of a pack: packages kept whole, chosen files, and what they load."""
     drop, whole = pack.get("drop", []), set(pack.get("packages", []))
     for n in whole - set(tree.parts): sys.exit(f"{pack['name']}: no package {n} in the tree {tree.name}")
+    for r, several in tree.also.items():
+        if tree.owner[r] not in whole and (kept := sorted(several & whole)): tree.owner[r] = kept[0]
     start = {r for r, o in tree.owner.items() if (o in whole or match(r, [*pack.get("files", []), *pack.get("links", {}), *(c["path"] for c in pack.get("program", []))])) and not match(r, drop) or match(r, pack.get("keep", []))}
     for g in pack.get("files", []):
         if not any(fnmatch.fnmatchcase(r, g) for r in start): sys.exit(f"{pack['name']}: nothing matches {g}")

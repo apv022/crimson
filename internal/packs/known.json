@@ -36,11 +36,11 @@
  "core": {
   "components": 175,
   "file": "core-2027.1.pack",
-  "files": 13223,
-  "id": "239aa076872f47ff6fe901e4e0671d4976e7c99e9ba55f610640043295a23ff7",
-  "packed": 304336989,
+  "files": 13235,
+  "id": "5c60eae4b42695f14e0779eb952b3e99dce021d1fb8a781c07fa14e5955b86d7",
+  "packed": 304419266,
   "requires": [],
-  "sha256": "acc73d01cbf3581049500199ca3093478145f0f8155e0c7731a71bb07218a1e8",
+  "sha256": "5ac4a49f6ea895940feaa8d1b009614df32ee063ff51c20d838725e231e8f4f4",
   "summary": "Python with NumPy, SciPy, SymPy and Matplotlib, GNU Octave, Maxima, ngspice, Gmsh, CalculiX, MuJoCo, FMPy, gnuplot, git and bubblewrap.",
   "title": "Core solvers",
   "tools": [
@@ -54,7 +54,7 @@
    "octave",
    "python"
   ],
-  "unpacked": 912435922,
+  "unpacked": 913046900,
   "version": "2027.1"
  },
  "desktop": {
