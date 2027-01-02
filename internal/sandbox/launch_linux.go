@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -244,12 +245,15 @@ func (p *policy) supervised() (r report, err error) {
 		}
 	}
 	// The run is over with its program, whatever that left running.
-	killBelow()
 	for {
-		if _, err := syscall.Wait4(-1, nil, 0, nil); err != nil && err != syscall.EINTR {
+		got, err := syscall.Wait4(-1, nil, syscall.WNOHANG, nil)
+		if err == syscall.ECHILD {
 			break
 		}
-		killBelow()
+		if got <= 0 { // none has ended: some still live
+			killBelow()
+			time.Sleep(time.Millisecond)
+		}
 	}
 	var ru syscall.Rusage
 	if err := syscall.Getrusage(syscall.RUSAGE_CHILDREN, &ru); err == nil {
@@ -271,7 +275,7 @@ func killBelow() {
 	me := os.Getpid()
 	for round := range 1000 {
 		found := false
-		for _, pid := range descendants(me) {
+		for _, pid := range slices.Backward(descendants(me)) { // parents first: they start the others
 			if pid != me && !zombie(pid) {
 				found = syscall.Kill(pid, syscall.SIGKILL) == nil || found
 			}

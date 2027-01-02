@@ -239,7 +239,14 @@ func buildFilter(r rules) []insn {
 	for nr, arg := range otherProcess {
 		other(nr, arg)
 	}
-	if r.Signals {
+	if !r.Signals {
+		f.on(nrKill, func(b *filter) { // everyone, for which Landlock reports success without reaching them
+			b.load(lo(0))
+			b.add(0x15, 0, 1, 0xffffffff)
+			b.ret(errno(syscall.EPERM))
+			b.ret(retAllow)
+		})
+	} else {
 		always(errno(syscall.EPERM), nrPidfdSendSignal)
 		for nr, arg := range signalCalls {
 			other(nr, arg)
