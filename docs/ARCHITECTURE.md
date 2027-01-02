@@ -57,15 +57,24 @@ schema. `crimson do NAME --field value` calls one and prints JSON.
 
 Every caller goes through one function, which:
 
-1. finds the action and refuses owner-only actions to everyone else;
+1. finds the action and refuses `approve` and `deny` to everyone but the owner;
 2. checks and fills in the arguments against the schema;
-3. for callers other than the owner, files an approval request if the call is
-   risky or destructive, and returns its id instead of a result;
-4. runs the action, writes a line to the activity log and publishes an event.
+3. for other callers, applies what the owner set for them (`admit` in
+   `access.go`): the level that the action needs, and the project, which from here
+   on is an id;
+4. files an approval request if the call is risky, destructive or the owner's to
+   decide, and returns its id instead of a result;
+5. runs the action, writes a line to the activity log and publishes an event.
 
 The caller is an **actor**: `person` (the owner), `agent`, or `app` (another
 Sol app). Agents get short results by default and ask for the whole record with
 `full`.
+
+An action declares what it needs: `Level` for agents, `Owner` when only the owner
+decides, `Risk` or `Asks` when it depends on the call, and `Change`, the lines that
+the owner reads and that the approval is bound to. A parameter that names a
+project is called `project`, at the top level; a test checks that. What an agent
+overwrites goes through `keep` first (`internal/workspace/history.go`).
 
 ## Operations
 
@@ -119,13 +128,13 @@ what happens when bubblewrap is missing.
 
 ## Approvals
 
-A request from an agent that runs code, touches hardware or deletes something
-waits in a queue in Crimson's state folder for up to 24 hours. Invalid requests
+A request from an agent that runs code, touches hardware, deletes something or is
+the owner's to decide waits in a queue in Crimson's state folder for up to 24 hours. Invalid requests
 are refused before the owner is asked. The request stores the input files'
 hashes and a preview. Approving runs the call as the agent; if an input file
 changed in between, the run is refused. The request also holds the study or
 earlier run that the call names, and that is bound too. Under Sol only deletions
-are approved in Sol's Inbox; code and hardware are approved in Crimson. The
+are approved in Sol's Inbox; everything else is approved in Crimson. The
 known gaps are listed in [SECURITY.md](SECURITY.md#known-gaps).
 
 ## Events
@@ -138,7 +147,7 @@ it to reload.
 ## Sol
 
 `crimson sol-install DIR` writes a Sol app: the binary, an icon, and an
-`app.json` generated from the action list. Owner-only actions are left out. The
+`app.json` generated from the action list. Only `approve` and `deny` are left out. The
 Sol daemon starts the binary, signs callers in and passes on who they are:
 
 - the owner's own devices act as the owner;
@@ -146,11 +155,13 @@ Sol daemon starts the binary, signs callers in and passes on who they are:
 - other people's devices are refused.
 
 Agents that delete something are asked for in Sol's Inbox. Runs of code wait in
-Crimson's own queue, because whether a run is risky depends on its operation.
+Crimson's own queue, because whether a run is risky depends on its operation. So
+do the owner's decisions, which have the approval `never` in the manifest: Crimson
+asks for them itself, whoever calls, and shows what would change.
 
 ## MCP
 
-`crimson mcp` offers every action that is not owner-only as a tool named
+`crimson mcp` offers every action but `approve` and `deny` as a tool named
 `crimson_<action>`, over standard input and output. It always acts as an agent.
 It accepts the handshake protocol versions 2025-03-26, 2025-06-18 and
 2025-11-25, and the stateless requests of 2026-07-28. Results over 200 KiB are

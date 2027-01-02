@@ -38,11 +38,19 @@ All schemas are plain JSON Schema. `params` of `run` is the `input` that
 - **Errors** have a code and a message that names the place, what is allowed
   there and which action has the schema:
   `bad_request: run: sweep.param: is required; the actions action with name "run" has the input schema`.
-- **What is the owner's alone** is not offered to agents or other apps, and is
-  refused if they try: `settings`, `save_settings`, `project_open`,
-  `project_forget`, `project_trust`, `approve` and `deny`.
-- **Approval.** Code, hardware and deletion answer
-  `{"approval": "ap-...", "status": "pending"}`. Poll `approval` with that id.
+- **What you may do** is in `agents`: your level, projects and limits. Too low a
+  level answers `forbidden` and names the one that is needed; a project outside
+  your list is `not_found`.
+- **Approval.** Code, hardware, deletion and stopping the owner's run answer
+  `{"approval": "ap-...", "status": "pending"}`. Poll `approval` with that id, or
+  take it back with `approval_withdraw`.
+- **What the owner decides** can be asked for the same way, and always waits:
+  `agent_set`, `agent_token`, `agent_revoke`, `project_open`, `project_forget`,
+  `project_trust` and `save_settings`. `approve` and `deny` are refused.
+- **What you replaced or deleted** is in `file_history`, and `file_restore` puts it
+  back. `read_file` and `artifact` read files of any size with `offset` and `limit`.
+
+[AGENT-ACCESS.md](AGENT-ACCESS.md) lists every action, its level and whether it asks.
 
 There are no short commands for single actions, on purpose: one interface, and
 it describes itself.
@@ -64,14 +72,19 @@ Error codes: `bad_request`, `not_found`, `forbidden`, `unavailable` (a tool is
 missing), `conflict`, `unauthorized`.
 
 Event types: `run` (data: run summary), `log` (data: `{offset,text}`),
-`approval`, `activity`, `reset` (reload everything). Progress arrives in `run`
+`approval`, `activity`, `reset` (reload everything). An agent's stream leaves out
+what it may not see, and ends when its token is revoked. Progress arrives in `run`
 events.
 
 An approval holds for exactly what was reviewed: the operation and parameters,
 also when they come from a study or an earlier run (shown as the preview
 `request`), and the contents of every input file, those of a sweep over files
 included. If anything changed, approving answers with an error and nothing runs.
-An approval given in Sol's inbox covers deletions only; code is asked about here.
+An approval given in Sol's inbox covers deletions only; code and the owner's
+decisions are asked about here. Their preview `change` says in lines what would
+be different, and approving answers with an error when that is no longer so.
+Approving `agent_token` answers with `secret`, the new token, once and only to the
+owner.
 
 The list of actions with their input schemas is the `actions` action (agents
 get the schemas with `name`, or with `full`).

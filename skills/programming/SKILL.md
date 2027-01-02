@@ -23,6 +23,10 @@ sol do crimson.run --json --args '{"project": "P", "operation": "go.test", "wait
 - All of these run project code. As an agent, expect
   `{"status":"pending","approval":"ap-..."}`: tell the owner and poll the
   `approval` action. Do not try another route.
+- `forbidden` with a level means that the owner gave you less than this needs.
+  `agents` shows your level, projects and limits. Ask the owner, or file the wish
+  with `agent_set`, which always waits for their yes.
+- A file you replaced by mistake is in `file_history`; `file_restore` puts it back.
 - `wait` is at most 55 seconds. Without it, or when the run is not done, use
   `get_run` with its id and `wait`.
 

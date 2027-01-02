@@ -69,7 +69,7 @@ commands.
 | Headless server | `crimson serve` | The same interface in a browser, on this computer or over SSH or a VPN |
 | [Sol](https://github.com/apv022/sol) app | `crimson sol-install DIR` | The same interface from your own paired devices |
 | Command line | `crimson run`, `crimson do ACTION` | Scripts and quick runs, with or without a server |
-| Agents | `crimson mcp`, `sol do crimson.*`, or HTTP with a token | Safe operations run at once; running code, hardware and deleting wait for your approval |
+| Agents | `crimson mcp`, `sol do crimson.*`, or HTTP with a token | Safe operations run at once; running code, hardware and deleting wait for your approval. You set a level, projects and limits for each agent ([what agents can reach](docs/AGENT-ACCESS.md)) |
 
 Solvers always run on the computer that runs Crimson, as separate programs in a
 sandbox without network access.
