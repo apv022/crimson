@@ -1,4 +1,22 @@
 {
+ "cad": {
+  "components": 72,
+  "file": "cad-2027.1.pack",
+  "files": 2934,
+  "id": "855dc5808397987b608044294d4291b1cf1b05f6dc20b50a97a6d3802a55a8ee",
+  "packed": 77069842,
+  "requires": [
+   "core"
+  ],
+  "sha256": "796ac74c4d7f8b40a99cd20482ec16b0de5311cd4f3064cfe69d2b1be4e84e6f",
+  "summary": "FreeCAD without its window: parametric solids, STEP and IGES, drawings of bodies as meshes.",
+  "title": "CAD",
+  "tools": [
+   "freecad"
+  ],
+  "unpacked": 335343940,
+  "version": "2027.1"
+ },
  "core": {
   "components": 166,
   "file": "core-2027.1.pack",

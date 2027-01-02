@@ -75,3 +75,25 @@ calculix = { path = "bin/ccx", package = "calculix", check = ["-v"], says = "Ver
 maxima = { path = "bin/maxima", package = "maxima", check = ["--version"] }
 git = { path = "bin/git", package = "git", check = ["--version"] }
 bwrap = { path = "bin/bwrap", package = "bubblewrap", check = ["--version"] }
+
+[[pack]]
+name = "cad"
+tree = "solvers"
+title = "CAD"
+summary = "FreeCAD without its window: parametric solids, STEP and IGES, drawings of bodies as meshes."
+requires = ["core"]
+packages = ["pyyaml", "ply"]
+files = [
+  "bin/freecadcmd", "lib/FreeCAD.so", "lib/libFreeCAD*", "lib/Part.so", "lib/Import.so", "lib/Mesh.so", "lib/MeshPart.so", "lib/Materials.so", "lib/Sketcher.so", "lib/_PartDesign.so", "lib/Spreadsheet.so", "lib/Measure.so", "lib/Points.so",
+  "Ext/*", "Mod/Part/*", "Mod/Import/*", "Mod/Mesh/*", "Mod/MeshPart/*", "Mod/Material/*", "Mod/Sketcher/*", "Mod/PartDesign/*", "Mod/Spreadsheet/*", "Mod/Measure/*", "Mod/Points/*", "Mod/Draft/*", "share/Mod/Material/*", "share/Mod/PartDesign/*",
+  # the Python that runs it, the same files as in core
+  "lib/python3.14/*.py", "lib/python3.14/*/*.py", "lib/python3.14/lib-dynload/*", "lib/python3.14/site-packages/numpy/*", "lib/python3.14/site-packages/packaging/*",
+]
+drop = [
+  "*Gui.so", "*/tests/*", "*/test/*", "*Gui/*", "*Gui.py", "*.rcc", "*/Resources/icons/*", "*/Resources/translations/*", "*/Resources/ui/*", "*/*Test*", "*.opt-1.pyc", "*.opt-2.pyc", "*/__pycache__/*", "*.ui", "*.svg", "*.h", "*.a", "*.pyi",
+  "lib/python3.14/site-packages/[a-mo-z]*", "lib/python3.14/site-packages/_*", "lib/python3.14/site-packages/n[a-t]*", "lib/python3.14/idlelib/*", "lib/python3.14/tkinter/*", "lib/python3.14/turtle*", "lib/python3.14/ensurepip/*", "lib/python3.14/config-3*", "lib/python3.14/lib-dynload/_tkinter*", "lib/python3.14/lib-dynload/_test*",
+]
+keep = ["lib/python3.14/site-packages/packaging/*.py", "lib/python3.14/site-packages/yaml/*", "lib/python3.14/site-packages/ply/*.py"]
+
+[pack.tools]
+freecad = { path = "bin/freecadcmd", package = "freecad", check = ["-c", "import Part, MeshPart, Import; print(Part.makeBox(1, 2, 3).Volume)"], says = "6.0" }
