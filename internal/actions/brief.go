@@ -29,6 +29,14 @@ func wantsFull(c *Call) bool {
 	return c.Actor.IsPerson()
 }
 
+// guided reports whether an error should say where the schema is: to agents,
+// and through sol do. The owner's page has a form, and puts the message beside
+// the field that it starts with.
+func guided(actor jobs.Actor, args map[string]any) bool {
+	full, asked := args["full"].(bool)
+	return !actor.IsPerson() || asked && !full
+}
+
 // RunBrief is a run in a form that fits in an agent's tool result.
 type RunBrief struct {
 	Run    string `json:"run"`

@@ -146,7 +146,7 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 		req.Params = map[string]any{}
 	}
 	if _, err := o.Spec().Params.ResolveObject(req.Params); err != nil {
-		return nil, paramsError(o.Spec(), err)
+		return nil, paramsError(call, o.Spec(), err)
 	}
 	if v := str(call.Args, "title"); v != "" {
 		req.Title = v

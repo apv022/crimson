@@ -11,6 +11,10 @@ crimson do run --json '{"project": "P", "operation": "experiment.check", "params
 
 Neither runs anything a file contains. `examples/model-import` uses both.
 
+The same fields as JSON Schema: `sol do crimson.file_format --json --args '{"format": "experiment"}'`.
+It is made from the table in `internal/model/format.go`; a test asks the reader
+about every field, so a field that changes here or there has to change in both.
+
 ## Rules for the whole file
 
 - `experiments/<name>.json`, at most 4 MB, 40 levels deep and 200,000 values.

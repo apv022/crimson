@@ -122,6 +122,10 @@ func TestTypedErrors(t *testing.T) {
 			t.Errorf("%s %s\n got %v\nwant %s: %s", x.action, x.args, err, x.code, x.want)
 		}
 	}
+	// The owner's page finds the field by what the message starts with.
+	if _, err := tryDo(c, person, "validate", map[string]any{"project": id, "operation": "act.safe", "params": map[string]any{"x": "5 V"}}); err == nil || !strings.HasPrefix(err.Error(), "x: expected m") || strings.Contains(err.Error(), "schema") || Code(err) != "bad_request" {
+		t.Errorf("for the page: %v", err)
+	}
 	// What passed before the input was typed still does.
 	for _, args := range []string{
 		`{"operation":"act.safe","sweep":{},"optimize":{},"convergence":{},"checks":[],"then":[]}`,

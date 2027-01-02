@@ -222,7 +222,11 @@ func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw 
 	}
 	resolved, err := a.Params.ResolveObject(m)
 	if err != nil {
-		return nil, Errorf("bad_request", "%s: %v; the actions action with name %q has the input schema", name, err, name)
+		where := ""
+		if guided(actor, m) {
+			where = fmt.Sprintf("; the actions action with name %q has the input schema", name)
+		}
+		return nil, Errorf("bad_request", "%s: %v%s", name, err, where)
 	}
 	call := &Call{Ctx: ctx, Core: c, Actor: actor, Approved: approved, Args: resolved, Reviewed: reviewed, Action: a}
 	if !actor.IsPerson() && !approved {

@@ -287,7 +287,7 @@ func init() {
 				return nil, noOperation(s.Operation)
 			}
 			if _, err := o.Spec().Params.ResolveObject(s.Params); err != nil {
-				return nil, paramsError(o.Spec(), err)
+				return nil, paramsError(c, o.Spec(), err)
 			}
 			if _, _, err := s.Validate(); err != nil {
 				return nil, Errorf("bad_request", "%v", err)

@@ -210,6 +210,12 @@ def agent(a, page, project):
             return {"failed": (r.stdout + r.stderr).strip()}
 
     ok("an agent reads the skills", "robotics-simulation" in [s["name"] for s in do("skills").get("skills", [])] and "robot.simulate" in do("skill", name="robotics-simulation").get("text", ""))
+    found = do("capabilities", query="robot arm motor").get("operations", [{}])
+    shape = do("capability", operation=found[0].get("id", "")).get("input", {}).get("properties", {})
+    part = do("file_format", format="experiment", part="actuators.dc-motor").get("schema", {})
+    ok("it finds the operation, its typed input and the schema of a motor", "overrides" in shape and "torque_constant" in part.get("required", []), found[0].get("id"))
+    wrong = do("run", project=project, study="pick-and-place", checks=[{"metric": "a", "op": "=<", "value": 1}]).get("failed", "")
+    ok("a wrong call says where and what is allowed", "checks[0].op" in wrong and "within" in wrong, wrong)
     r = do("run", project=project, study="pick-and-place", wait=50)
     size = len(json.dumps(r))
     ok("it runs a study and gets a short answer", r.get("status") == "succeeded" and size < 12000, f"{r.get('status')}, check {r.get('check')}, {size} bytes")

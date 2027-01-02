@@ -119,7 +119,10 @@ func requirementsSchema() *schema.Schema {
 }
 
 // paramsError says where the input of an operation is described.
-func paramsError(spec op.Spec, err error) error {
+func paramsError(c *Call, spec op.Spec, err error) error {
+	if !guided(c.Actor, c.Args) {
+		return err
+	}
 	msg := err.Error()
 	if se, ok := err.(*schema.Error); ok && se.Path != "" {
 		msg = "params." + msg

@@ -133,9 +133,10 @@ func choices(path string, s *schema.Schema) string {
 	return text
 }
 
-// about is the first thing an agent reads in Sol.
-const about = "Engineering workbench: simulations, solvers, projects and reproducible runs on your own machines. " +
-	"Agents: crimson.skills has instructions by area; crimson.capabilities finds an operation, crimson.capability gives its input schema, crimson.run runs it. Pass nested values in one --args JSON object, and --json."
+// about is the first thing an agent reads in Sol; Raygent shows its first 140
+// characters.
+const about = "Engineering workbench: simulations, solvers, reproducible runs. Agents: start with crimson.skills, or crimson.capabilities with a query. " +
+	"crimson.capability gives an operation's input schema, crimson.run runs it. Pass nested values in one --args JSON object, and --json."
 
 // Manifest is app.json for this build.
 func Manifest(version string) *sol.Manifest {
