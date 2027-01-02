@@ -230,6 +230,20 @@ func TestDoublePendulumAgainstLinkage(t *testing.T) {
 	b.near("y of the second mass", y-l2*math.Cos(q2), b.metric(ref, "final_y_two"), 1e-5)
 }
 
+// Energy that the time steps lose is said, and only when it matters.
+func TestLostEnergyWarns(t *testing.T) {
+	arms := urdf(`<link name="base"/>`, link("one", "0 0 -1", "2", "1e-9", ""), link("two", "0 0 -0.7", "1", "1e-9", ""),
+		joint("first", "continuous", "base", "one", "0 0 0", "0 1 0"), joint("second", "continuous", "one", "two", "0 0 -1", "0 1 0"))
+	for step, warns := range map[string]bool{"5 ms": true, "0.05 ms": false} {
+		b := open(t).experiment("double.urdf", arms, obj{"model": fixed, "initial": obj{"joints": obj{"first": -2.1, "second": 2.6}},
+			"simulation": obj{"duration": "5 s", "timestep": step}})
+		r := b.simulate()
+		if said := strings.Contains(strings.Join(r.Warnings, " "), "nothing in the model accounts for"); said != warns {
+			t.Errorf("step %s: energy error %g J, warnings %v", step, b.metric(r, "energy_error"), r.Warnings)
+		}
+	}
+}
+
 // A dropped ball: RK4 is exact; the default integrator is first order with the
 // known error -g dt t/2.
 func TestFreeFall(t *testing.T) {

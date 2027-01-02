@@ -90,6 +90,7 @@ func parseMJCF(read Reader, file string, root *node, count *int) (*Robot, error)
 			r.note(Error, n, "model", "copy the elements into this file, or include them", "<model> assets are not supported")
 		}
 	})
+	m.bounds()
 	if err := m.compiler(); err != nil {
 		return nil, err
 	}
@@ -103,6 +104,70 @@ func parseMJCF(read Reader, file string, root *node, count *int) (*Robot, error)
 	}
 	m.masses()
 	return r, nil
+}
+
+// maxReserved is how many numbers a few words of a model may make MuJoCo set
+// aside. A texture of 2048 by 2048 takes 12.6 million.
+const maxReserved = 32e6
+
+// bounds refuses what MuJoCo would take as it stands: sizes that fill the
+// memory before anything runs, and numbers that are not numbers.
+func (m *mjcfModel) bounds() {
+	total := 0.0
+	m.root.walk(func(n *node) {
+		for _, a := range n.Attrs {
+			if a.Name == "name" || a.Name == "class" || a.Name == "childclass" {
+				continue
+			}
+			for _, w := range strings.Fields(a.Value) {
+				if strings.EqualFold(strings.TrimLeft(w, "+-"), "nan") {
+					m.r.note(Error, n, n.Name, "", "%s=%q is not a number", a.Name, clip(a.Value, 40))
+					break
+				}
+			}
+		}
+		size := func(name string, other float64) float64 {
+			v, err := parseFloats(n.attr(name))
+			if err != nil || len(v) == 0 {
+				return other
+			}
+			p := 1.0
+			for _, x := range v {
+				p *= math.Abs(x)
+			}
+			return p
+		}
+		need := 0.0
+		switch n.Name {
+		case "texture":
+			if n.attr("builtin") != "" && n.attr("builtin") != "none" {
+				need = size("width", 0) * max(size("height", 0), size("width", 0)) * size("nchannel", 3)
+				if n.attr("type") != "2d" {
+					need *= 6 // a cube's faces
+				}
+			}
+		case "hfield":
+			need = size("nrow", 0) * size("ncol", 0)
+		case "numeric":
+			need = size("size", 0)
+		case "user":
+			need = size("dim", 0)
+		case "camera":
+			need = size("resolution", 0)
+		case "size":
+			need = size("nuserdata", 0)
+			for _, a := range n.Attrs {
+				if strings.HasPrefix(a.Name, "nuser_") {
+					need += size(a.Name, 0) * 1000
+				}
+			}
+		}
+		need *= max(1, size("nsample", 1)) // a history of readings
+		before := total
+		if total += need; total > maxReserved && !(before > maxReserved) {
+			m.r.note(Error, n, n.Name, "make it smaller", "with this <%s> the model asks for %.3g numbers of memory; at most %.3g are allowed", n.Name, total, maxReserved)
+		}
+	})
 }
 
 // include replaces <include> by the content of the file it names. As in
@@ -493,7 +558,7 @@ func (m *mjcfModel) children(read Reader, n *node, b *Body, parent int, at Pose,
 			x.Pose = at.Mul(m.place(c, class, "body "+name))
 			if v := m.one(c, class, "body "+name, "gravcomp"); v != nil && *v != 0 {
 				x.NoGravity = *v == 1
-				r.note(Note, c, "body "+name, "", "gravity compensation %s is kept", num(*v))
+				r.note(Warning, c, "body "+name, "remove gravcomp if the body should have its weight", "gravity compensation %s: a force that no part of the model makes holds %s %% of its weight", num(*v), num(100**v))
 			}
 			inner := class
 			if v, ok := c.get("childclass"); ok {
@@ -889,6 +954,7 @@ func (c *compiler) adaptMJCF() {
 	}
 	m.root.Children = keep
 	var fileGravity []float64
+	off := map[string]bool{}
 	for _, n := range m.root.all("option") {
 		if v := m.floats(n, "main", "option", "gravity", 3, 3); v != nil {
 			fileGravity = v
@@ -899,8 +965,16 @@ func (c *compiler) adaptMJCF() {
 			}
 		}
 		n.del("timestep", "gravity", "integrator")
-		if f := n.child("flag"); f != nil && f.attr("gravity") == "disable" {
-			c.warn("world.gravity", "remove the flag from the model", "the model switches gravity off")
+		for _, f := range n.Children {
+			for _, a := range f.Attrs {
+				if what := physicsFlags[a.Name]; f.Name == "flag" && a.Value == "disable" && what != "" {
+					off[a.Name] = true
+					c.warn("model", "remove the flag from the model", "the model switches %s off", what)
+				}
+			}
+			if f.Name == "flag" && f.attr("sensor") == "disable" {
+				c.fail("model", "remove the flag from the model", "the model switches MuJoCo's sensors off, which Crimson measures with")
+			}
 		}
 	}
 	if c.gravity == nil {
@@ -915,6 +989,9 @@ func (c *compiler) adaptMJCF() {
 	}
 	var bare []string
 	collides, mesh := len(c.objects) > 0, false
+	if off["contact"] || off["constraint"] {
+		collides = false
+	}
 	for _, b := range c.robot.Bodies {
 		_, given := c.friction[b.Name]
 		loose := false
@@ -922,7 +999,7 @@ func (c *compiler) adaptMJCF() {
 			if g.Role == "visual" {
 				continue
 			}
-			collides = true
+			collides = !off["contact"] && !off["constraint"]
 			mesh = mesh || g.Type == "mesh"
 			if g.Friction != nil && given {
 				c.fail("assume", "", "the model already gives a friction to a geom of %q", b.Name)
@@ -971,6 +1048,11 @@ func (c *compiler) adaptMJCF() {
 }
 
 // frictionless reports contacts without tangential forces (condim 1).
+// physicsFlags are the parts of the physics that a flag can switch off.
+var physicsFlags = map[string]string{"gravity": "gravity", "contact": "contacts", "constraint": "contacts, joint limits and dry friction",
+	"equality": "the equality constraints", "frictionloss": "the joints' dry friction", "limit": "joint limits", "passive": "springs and damping",
+	"spring": "springs", "damper": "damping"}
+
 func (m *mjcfModel) frictionless(g *Geom) bool { return g.node.attr("condim") == "1" }
 
 // extendMJCF writes the user's model with the world, the sites and the

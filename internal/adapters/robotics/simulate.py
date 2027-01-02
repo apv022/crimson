@@ -286,7 +286,7 @@ class Sim:
                 now = time.perf_counter()
                 if now - shown > 0.3:
                     shown = now
-                    print(f"@@progress {0.95 * k / n:.4f} t = {t:.3g} of {self.duration:.3g} s", flush=True)
+                    print(f"@@progress {0.95 * k / n:.4f} t = {t:.5g} of {self.duration:.6g} s", flush=True)
                     print("@@sample " + json.dumps({"t": round(t, 6), "v": self.live()}), flush=True)
         self.wall = time.perf_counter() - wall
         self.peak_speed, self.peak_r = peak_speed, peak_r
@@ -462,6 +462,10 @@ def report(sim, c, out):
         given = sum(a.work for a in s.actuators.values())
         out.metric("joint_friction_loss", lost[0] + lost[1], "J", "energy lost in viscous and dry friction of the joints")
         out.metric("contact_loss", lost[2], "J", "energy lost in contacts and at joint limits")
+        missing = total[-1] - total[0] + lost.sum() - given
+        most = float(E[:, 1].max())
+        if abs(missing) > 0.02 * most and abs(missing) > 1e-6:
+            out.warn(f"The time steps {'added' if missing > 0 else 'lost'} {abs(missing):.3g} J that nothing in the model accounts for, {100 * abs(missing) / most:.2g} % of the largest kinetic energy. Use a smaller time step, or the RK4 integrator for motion without contacts.")
         out.metric("energy_error", total[-1] - total[0] + lost.sum() - given, "J", "what the energy balance misses: change of mechanical energy plus losses, minus the work of the actuators; an error of the time steps")
     if rec.free and not s.drive.air:
         out.assume("No air drag on the bodies.")
@@ -614,7 +618,7 @@ def run(p, out):
     for w in c.get("warnings") or []:
         out.warn(w)
     sim = Sim(c, out, p["code"] is True)
-    print(f"MuJoCo {mujoco.__version__}: {sim.m.nbody - 1} bodies, {sim.m.nv} degrees of freedom, {sim.steps} steps of {sim.dt:g} s", flush=True)
+    print(f"MuJoCo {mujoco.__version__}: bodies: {sim.m.nbody - 1}, {sim.m.nv} degrees of freedom, {sim.steps} steps of {sim.dt:g} s", flush=True)
     sim.run()
     print("@@progress 0.96 writing the results", flush=True)
     report(sim, c, out)

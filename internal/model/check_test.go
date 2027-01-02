@@ -379,3 +379,48 @@ func TestMJCFFindings(t *testing.T) {
 	}
 	near(t, "range", r.Movable()[0].Range[1], 1.57*math.Pi/180, 1e-15)
 }
+
+// What an MJCF file switches off is said, and sizes that only fill the memory
+// and numbers that are none are refused before MuJoCo sees them.
+func TestMJCFSwitchesAndSizes(t *testing.T) {
+	model := func(top, body, geom string) string {
+		return `<mujoco>` + top + `<worldbody><body name="b" pos="0 0 1"` + body + `><freejoint/><inertial mass="1" pos="0 0 0" diaginertia="0.01 0.01 0.01"/><geom name="g" type="box" size="0.1 0.1 0.1" mass="0" friction="0.5"` + geom + `/></body></worldbody></mujoco>`
+	}
+	for _, c := range []struct{ text, severity, want string }{
+		{model(`<option><flag contact="disable"/></option>`, "", ""), Warning, "switches contacts off"},
+		{model(`<option><flag passive="disable" limit="disable"/></option>`, "", ""), Warning, "switches joint limits off"},
+		{model(`<option><flag sensor="disable"/></option>`, "", ""), Error, "sensors off"},
+		{model("", ` gravcomp="0.5"`, ""), Warning, "holds 50 % of its weight"},
+		{model("", "", ` solref="nan 1"`), Error, "is not a number"},
+		{model(`<option impratio="-NaN"/>`, "", ""), Error, "is not a number"},
+		{model(`<asset><texture name="x" type="2d" builtin="checker" width="50000" height="50000"/></asset>`, "", ""), Error, "numbers of memory"},
+		{model(`<asset><texture name="x" type="cube" builtin="flat" width="4000" height="4000"/></asset>`, "", ""), Error, "numbers of memory"},
+		{model(`<asset><hfield name="x" nrow="30000" ncol="30000" size="1 1 1 1"/></asset>`, "", ""), Error, "numbers of memory"},
+		{model(`<sensor>`+strings.Repeat(`<user dim="9000000"/>`, 4)+`</sensor>`, "", ""), Error, "numbers of memory"},
+		{model(`<asset><texture name="sky" type="skybox" builtin="gradient" width="512" height="3072"/></asset>`, "", ""), "", ""},
+	} {
+		f := fs{"m.xml": c.text, "experiments/e.json": `{"format":"crimson-experiment/1","model":{"file":"m.xml"},"simulation":{"duration":1}}`}
+		r := check(f)
+		if c.want != "" {
+			found := false
+			for _, i := range r.Issues {
+				found = found || i.Severity == c.severity && strings.Contains(i.Message, c.want)
+			}
+			if !found {
+				t.Errorf("no %s %q in %+v", c.severity, c.want, r.Issues)
+			}
+		} else {
+			for _, i := range r.Issues {
+				if i.Severity != Note {
+					t.Errorf("%+v", i)
+				}
+			}
+		}
+	}
+	off := compile(t, fs{"m.xml": model(`<option><flag contact="disable"/></option>`, "", ""), "experiments/e.json": `{"format":"crimson-experiment/1","model":{"file":"m.xml"},"simulation":{"duration":1}}`})
+	for _, a := range off.Assumptions {
+		if strings.Contains(a, "ontacts") {
+			t.Errorf("contacts are off, but: %s", a)
+		}
+	}
+}
