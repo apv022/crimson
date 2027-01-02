@@ -332,3 +332,25 @@ func isFile(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && st.Mode().IsRegular()
 }
+
+// The leak check of a sanitized program attaches to its own threads.
+func TestTraceForSanitizers(t *testing.T) {
+	cc, err := exec.LookPath("gcc")
+	if err != nil {
+		t.Skip("no gcc")
+	}
+	each(t, func(t *testing.T, r *Runner) {
+		dir := t.TempDir()
+		put(t, filepath.Join(dir, "a.c"), "#include <stdlib.h>\nvolatile char *p;\nint main(int n, char **v) { p = malloc(10); if (n > 1) p = 0; else free((void *)p); return 0; }\n", 0o644)
+		if res, out := run(t, r, Cmd{Path: cc, Args: []string{"-fsanitize=address", "-o", "a", "a.c"}, Dir: dir}, Limits{}); res.ExitCode != 0 {
+			t.Skip(out)
+		}
+		program := filepath.Join(dir, "a")
+		if res, out := run(t, r, Cmd{Path: program, Dir: dir, Trace: true}, Limits{}); res.ExitCode != 0 {
+			t.Errorf("a clean program: %+v %s", res, out)
+		}
+		if _, out := run(t, r, Cmd{Path: program, Args: []string{"leak"}, Dir: dir, Trace: true}, Limits{}); !strings.Contains(out, "detected memory leaks") {
+			t.Errorf("no leak reported: %s", out)
+		}
+	})
+}

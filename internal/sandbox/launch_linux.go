@@ -205,7 +205,10 @@ func (p *policy) supervised() (r report, err error) {
 		_, _ = policyW.Write(b)
 		policyW.Close()
 	}()
-	sys := &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL, Setsid: !p.Interactive}
+	// A session of its own, unless it shares a terminal with this one: a signal
+	// to its process group must not reach the monitor.
+	tty, _ := os.Readlink("/proc/self/fd/0")
+	sys := &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL, Setsid: !p.Interactive || !strings.HasPrefix(tty, "/dev/pts/")}
 	pid, err := syscall.ForkExec(self, []string{confineName}, &syscall.ProcAttr{Dir: "/", Env: []string{"GOMAXPROCS=1", "GOGC=off"},
 		Files: []uintptr{0, 1, 2, policyR.Fd(), errW.Fd(), uintptr(pair[1])}, Sys: sys})
 	if err != nil {
