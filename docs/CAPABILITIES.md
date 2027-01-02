@@ -264,6 +264,8 @@ variables in `data.optimise`. Details: [analysis.md](domains/analysis.md).
 <!-- ops:robotics -->
 | Operation | What it does | Risk | Tools |
 | --- | --- | --- | --- |
+| `experiment.check` | Check an experiment. Read an experiment and its model, circuits, controller and materials, and say what is wrong, what is determined, what is assumed and by whom, and what nobody says. Runs nothing. | safe | none |
+| `model.inspect` | Inspect a robot model. Read a URDF, SDF or MJCF file: links, joints, masses, what is missing or impossible, and a 3-D view. Runs nothing. | safe | none |
 | `robot.simulate` | Simulate an experiment. Run a robot or mechanism experiment in MuJoCo with motors, sensors and a built-in controller, and play it back in 3-D. | safe | python with mujoco, numpy |
 | `robot.simulate-code` | Simulate with your own controller. Run an experiment whose controller is a Python file of the project. | code | python with mujoco, numpy |
 <!-- /ops -->

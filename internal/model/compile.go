@@ -524,7 +524,7 @@ func (c *compiler) air(o *object) {
 		}
 		seen[b.Name], d.Body = true, b.Name
 		a.Drag = append(a.Drag, d)
-		c.assume("Air drag on %q is 1/2 rho C A u^2 against its speed u relative to the wind, at its centre of mass: the same from every side, without lift or torque.", b.Name)
+		c.assume(byCrimson, "Air drag on %q is 1/2 rho C A u^2 against its speed u relative to the wind, at its centre of mass: the same from every side, without lift or torque.", b.Name)
 	}
 	if len(a.Drag) == 0 && !o.broken("drag") {
 		c.fail(o.at("drag"), `give [{"body": ..., "coefficient": ..., "area": ...}]`, "is required: wind acts only on bodies with a drag")

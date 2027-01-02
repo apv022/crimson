@@ -73,6 +73,7 @@ MJCF model is an error.
 | `gravity` | m/s² | 9.80665 along -z, an assumption. With MJCF, what the file says | |
 | `ground.friction` | | required with `ground` | An infinite plane at z = 0 |
 | `objects` | | none | Things that are not part of the model |
+| `air` | | vacuum, an assumption | Drag and wind, below |
 
 An object:
 
@@ -89,6 +90,16 @@ An object:
 | `friction` | | Without it, contacts use the other surface's, an assumption |
 | `color` | | `#rrggbb` or `#rrggbbaa` |
 | `fixed` | | `true` fixes it to the world |
+
+Air, which acts only on the bodies that `drag` names, with ½ ρ C A u² against
+the speed u relative to the wind:
+
+| Field | Unit | Meaning |
+| --- | --- | --- |
+| `density` | kg/m³ | Required |
+| `drag` | | Required: a list of `body`, `coefficient` and `area` (m²) |
+| `wind` | m/s | `[x, y, z]`, none by default |
+| `from`, `until` | s | When the wind blows. The whole run by default |
 
 ### materials
 
@@ -215,6 +226,7 @@ follow, and giving one a different value is an error. `bodies` gives `pos` and
 | `timestep` | s | 0.001, an assumption. At most 0.05, and 50 million steps in a run |
 | `record_rate` | Hz | 50 |
 | `seed` | | 1 |
+| `contact_time` | s | 0.02, MuJoCo's. At least two time steps. Shorter makes contacts and grips stiffer |
 | `integrator` | | `implicitfast`, an assumption. Or `Euler`, `RK4`, `implicit` |
 
 ### Overrides
@@ -233,7 +245,8 @@ cannot change which files are read or the type of the controller.
 - MJCF keeps the file's settings. Shapes without friction get MuJoCo's 1, which
   is listed as an assumption.
 - Friction under `assume` decides the contacts of that body.
-- Contacts are soft, with MuJoCo's default stiffness. Collision meshes are
+- Contacts are soft, with MuJoCo's default stiffness unless `contact_time` is
+  given. Collision meshes are
   replaced by their convex hulls. Both are listed.
 
 ## Robot models
