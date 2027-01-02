@@ -200,9 +200,15 @@ func init() {
 			if err != nil {
 				return nil, err
 			}
+			writing.Lock()
+			defer writing.Unlock()
+			if err := c.keep(p, RequirementsFile); err != nil {
+				return nil, err
+			}
 			if err := p.WriteBytes(RequirementsFile, append(b, '\n')); err != nil {
 				return nil, err
 			}
+			c.wrote(p, RequirementsFile)
 			return map[string]any{"path": RequirementsFile, "count": len(list)}, nil
 		}})
 }
@@ -242,7 +248,13 @@ func init() {
 			for _, r := range st {
 				o.Requirements = append(o.Requirements, report.Requirement{ID: r.ID, Text: r.Text, Metric: r.Metric, Status: strings.ToUpper(r.Status), Actual: r.Actual, Run: r.Run})
 			}
+			// A report of the same title is replaced.
+			files := []string{"reports/" + report.Slug(o.Title) + ".md", "reports/" + report.Slug(o.Title) + ".html"}
+			if err := c.keep(p, files...); err != nil {
+				return nil, err
+			}
 			md, page, err := report.Write(p, o)
+			c.wrote(p, files...)
 			if err != nil {
 				return nil, Errorf("bad_request", "%v", err)
 			}

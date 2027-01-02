@@ -672,9 +672,17 @@ type backend struct{ c conn }
 func (b backend) Tools(context.Context) ([]mcp.Tool, error) {
 	var out []mcp.Tool
 	for _, a := range actions.Actions(false) {
-		out = append(out, mcp.Tool{Name: a.Name, Description: a.Description, InputSchema: a.Input})
+		out = append(out, mcp.Tool{Name: a.Name, Description: mcpText(a), InputSchema: a.Input})
 	}
 	return out, nil
+}
+
+// mcpText is a tool's description, and whether calling it asks the owner.
+func mcpText(a actions.ActionInfo) string {
+	if a.Asks == "always" {
+		return a.Description + " Always asks the owner first."
+	}
+	return a.Description
 }
 
 func (b backend) Call(ctx context.Context, name string, raw json.RawMessage) (any, error) {

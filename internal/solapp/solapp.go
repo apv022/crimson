@@ -74,6 +74,9 @@ func reduce(s *schema.Schema, depth int) *sol.Schema {
 // quantity are written out here, in short. * marks what is required.
 func describe(a *actions.Action) string {
 	text := a.Description()
+	if a.Owner {
+		text += " The owner is always asked first, in Crimson."
+	}
 	nested := false
 	for _, name := range a.Params.Names() {
 		p := a.Params.Properties[name]
@@ -150,8 +153,11 @@ func Manifest(version string) *sol.Manifest {
 			continue
 		}
 		effect := a.Effect
+		// What only the owner decides is asked in Crimson for everybody who comes
+		// this way, with what would change. Sol asking too would be the same
+		// question twice, the first time without the answer in view.
 		approval := sol.ApprovalNever
-		if a.Effect == actions.Destructive {
+		if a.Effect == actions.Destructive && !a.Owner {
 			approval = sol.ApprovalAgents
 		}
 		m.Actions = append(m.Actions, sol.ActionSpec{Name: ID + "." + a.Name, Description: describe(a), Input: solSchema(a.Params), Effect: effect, Approval: approval})
@@ -239,10 +245,11 @@ func Actions(core *actions.Core) http.Handler {
 		// The daemon sets Sol-Requested when the owner approved the call in
 		// Sol's inbox. That shows the arguments, which is enough to delete
 		// something. It cannot show or pin the files that a run would execute,
-		// so code still goes through Crimson's own queue.
+		// so code still goes through Crimson's own queue, and so does what only the
+		// owner decides, even for the owner: a shell of theirs may be an agent's.
 		var out any
-		if sol.CallerOf(r).Requested.IsZero() || a.Effect != actions.Destructive {
-			out, err = core.Dispatch(r.Context(), actor, name, body)
+		if sol.CallerOf(r).Requested.IsZero() || a.Effect != actions.Destructive || a.Owner {
+			out, err = core.DispatchAsking(r.Context(), actor, name, body)
 		} else {
 			out, err = core.DispatchApproved(r.Context(), actor, name, body)
 		}
@@ -285,6 +292,9 @@ func dryRun(core *actions.Core, r *http.Request, actor jobs.Actor, a *actions.Ac
 		}
 	}
 	out := map[string]any{"would": a.Summary, "effect": a.Effect}
+	if a.Owner {
+		out["asksOwner"] = "always"
+	}
 	if a.Name == "run" {
 		delete(args, "wait")
 		b, _ := json.Marshal(args)

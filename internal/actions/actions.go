@@ -78,6 +78,8 @@ type Call struct {
 	// queue or in Sol's inbox).
 	Approved bool
 	Args     map[string]any
+	// Access is what the owner lets an agent do; nil for the owner.
+	Access *workspace.Agent
 	// Reviewed is the approval this call runs under, when it came from
 	// Crimson's queue. The call must still be what the approver saw.
 	Reviewed *workspace.Approval
@@ -96,6 +98,19 @@ type Action struct {
 	Effect  string
 	// PersonOnly actions are never available to agents or other apps.
 	PersonOnly bool
+	// Why says to an agent why not, and what to do instead.
+	Why string
+	// Owner actions are the owner's to decide. Anyone else may call them, and
+	// that always files a request, whatever the project is trusted with.
+	Owner bool
+	// Level is what an agent needs; by default read for reads, edit for the rest.
+	Level string
+	// Asks says that this call of an otherwise harmless action needs the owner.
+	Asks func(c *Call) (bool, error)
+	// Change says in lines what a call would change, for the owner to read. An
+	// approval holds only as long as it would still say the same. It may make
+	// arguments definite, such as a name that could come to mean something else.
+	Change func(c *Call) ([]string, error)
 	// Hidden actions are for the UI and are not offered to agents.
 	Hidden bool
 	// Quiet actions are not written to the activity log.
@@ -103,8 +118,6 @@ type Action struct {
 	// Risk reports what this particular call could do; nil means op.Safe.
 	Risk func(c *Call) (op.Risk, error)
 	Run  func(c *Call) (any, error)
-	// Sol is how the Sol manifest asks: "never", "agents" or "always".
-	Sol string
 }
 
 // Description is what an agent reads about the action.
@@ -127,10 +140,10 @@ func register(a *Action) {
 	if a.Effect == "" {
 		a.Effect = Read
 	}
-	if a.Sol == "" {
-		a.Sol = "never"
-		if a.Effect == Destructive {
-			a.Sol = "agents"
+	if a.Level == "" {
+		a.Level = workspace.LevelEdit
+		if a.Effect == Read {
+			a.Level = workspace.LevelRead
 		}
 	}
 	registry[a.Name] = a
@@ -194,22 +207,36 @@ type Pending struct {
 
 // Dispatch runs the named action for an actor. args is a JSON object.
 func (c *Core) Dispatch(ctx context.Context, actor jobs.Actor, name string, args []byte) (any, error) {
-	return c.dispatch(ctx, actor, name, args, false, nil)
+	return c.dispatch(ctx, actor, name, args, how{})
+}
+
+// DispatchAsking is Dispatch for a caller who says to be the owner but may be
+// an agent in the owner's shell, as with sol do: what only the owner decides is
+// asked in Crimson's queue.
+func (c *Core) DispatchAsking(ctx context.Context, actor jobs.Actor, name string, args []byte) (any, error) {
+	return c.dispatch(ctx, actor, name, args, how{ask: true})
 }
 
 // DispatchApproved runs a call that the owner already approved elsewhere
 // (Sol's inbox), keeping the actor in the records.
 func (c *Core) DispatchApproved(ctx context.Context, actor jobs.Actor, name string, args []byte) (any, error) {
-	return c.dispatch(ctx, actor, name, args, true, nil)
+	return c.dispatch(ctx, actor, name, args, how{approved: true})
 }
 
-func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw []byte, approved bool, reviewed *workspace.Approval) (any, error) {
+// how a call came.
+type how struct {
+	ask      bool                // see DispatchAsking
+	approved bool                // the owner agreed
+	reviewed *workspace.Approval // to this request in Crimson's queue
+}
+
+func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw []byte, h how) (any, error) {
 	a, ok := Get(name)
 	if !ok {
 		return nil, Errorf("not_found", "there is no action %q; the actions action lists them", name)
 	}
 	if a.PersonOnly && !actor.IsPerson() {
-		return nil, Errorf("forbidden", "%s is for the owner only", name)
+		return nil, Errorf("forbidden", "%s is for the owner only. %s", name, a.Why)
 	}
 	m := map[string]any{}
 	if len(strings.TrimSpace(string(raw))) > 0 {
@@ -228,10 +255,24 @@ func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw 
 		}
 		return nil, Errorf("bad_request", "%s: %v%s", name, err, where)
 	}
-	call := &Call{Ctx: ctx, Core: c, Actor: actor, Approved: approved, Args: resolved, Reviewed: reviewed, Action: a}
-	if !actor.IsPerson() && !approved {
+	call := &Call{Ctx: ctx, Core: c, Actor: actor, Approved: h.approved, Args: resolved, Reviewed: h.reviewed, Action: a}
+	if !actor.IsPerson() {
+		if err := c.admit(call, m); err != nil {
+			return nil, err
+		}
+	}
+	// Nothing but a request that the owner read in Crimson opens an owner's
+	// action to others: Sol's inbox shows the arguments, not what they change.
+	if a.Owner && h.reviewed == nil && (h.ask || !actor.IsPerson()) || !actor.IsPerson() && !h.approved {
 		if pending, err := c.gate(call, m); err != nil || pending != nil {
 			return pending, err
+		}
+	}
+	if h.reviewed != nil && a.Change != nil {
+		if lines, err := a.Change(call); err != nil {
+			return nil, err
+		} else if changePrint(lines) != h.reviewed.Request {
+			return nil, Errorf("conflict", "what this request would change is not what was reviewed any more; ask again")
 		}
 	}
 	out, err := a.Run(call)
@@ -258,7 +299,14 @@ func (c *Core) gate(call *Call, raw map[string]any) (any, error) {
 		}
 		risk = r
 	}
-	need := risk != op.Safe || a.Effect == Destructive
+	need := risk != op.Safe || a.Effect == Destructive || a.Owner
+	if !need && a.Asks != nil {
+		asks, err := a.Asks(call)
+		if err != nil {
+			return nil, err
+		}
+		need = asks
+	}
 	if !need {
 		return nil, nil
 	}
@@ -267,42 +315,63 @@ func (c *Core) gate(call *Call, raw map[string]any) (any, error) {
 	if err := c.check(call); err != nil {
 		return nil, err
 	}
-	ref := str(call.Args, "project")
+	summary := summarize(a.Name, raw)
 	var p *project.Project
-	if ref != "" {
+	if ref := str(call.Args, "project"); ref != "" {
 		pr, entry, err := c.Workspace.Project(ref)
 		if err != nil {
 			return nil, err
 		}
 		p = pr
-		if risk == op.Code && a.Effect != Destructive && entry.AgentCode {
+		if risk == op.Code && a.Effect != Destructive && !a.Owner && (entry.AgentCode || call.Access != nil && call.Access.CodeUnasked(p.ID)) {
 			return nil, nil
 		}
+		// A name or path could lead elsewhere by the time it is approved.
+		raw["project"], call.Args["project"] = p.ID, p.ID
+	}
+	var change []string
+	if a.Change != nil {
+		lines, err := a.Change(call)
+		if err != nil {
+			return nil, err
+		}
+		change = lines
+		raw = call.Args
 	}
 	args, err := json.Marshal(raw)
 	if err != nil {
 		return nil, err
 	}
 	riskName := string(risk)
-	if riskName == "" {
+	if a.Owner {
+		riskName = "owner"
+	} else if riskName == "" {
 		riskName = a.Effect
 	}
 	ap := workspace.Approval{Actor: call.Actor.String(), ActorID: call.Actor.ID, Kind: call.Actor.Kind, Via: call.Actor.Via, Action: a.Name,
-		Args: args, Project: ref, Summary: summarize(a.Name, call.Args), Risk: riskName}
+		Args: args, Summary: summary, Risk: riskName, Owner: a.Owner}
 	if p != nil {
 		ap.Project = p.ID
 		if ap.Inputs, ap.Preview, ap.Request, err = c.review(p, call); err != nil {
 			return nil, err
 		}
 	}
+	if change != nil {
+		ap.Preview = append([]workspace.Preview{{Path: "change", Text: strings.Join(change, "\n")}}, ap.Preview...)
+		ap.Request = changePrint(change)
+	}
 	filed, err := c.Workspace.AddApproval(ap)
 	if err != nil {
 		return nil, err
 	}
 	c.Workspace.Record(workspace.Activity{Actor: call.Actor.String(), Action: a.Name, Project: ap.Project, Summary: "waiting for approval: " + ap.Summary})
-	c.Hub.Publish(events.Event{Type: "approval", Project: ap.Project, Data: filed})
+	c.publishApproval(*filed)
+	why := "This needs the owner's approval."
+	if a.Owner {
+		why = "Only the owner decides this, so Crimson asked them."
+	}
 	return &Pending{Approval: filed.ID, Status: workspace.Pending,
-		Message: "This needs the owner's approval. They can approve it in Crimson (Approvals) from any paired device; poll the approval action with this id."}, nil
+		Message: why + " They can approve it in Crimson (Approvals) from any paired device; poll the approval action with this id, or take it back with approval_withdraw."}, nil
 }
 
 // Decide approves or denies a pending request. Only a person may call it.
@@ -321,9 +390,14 @@ func (c *Core) Decide(ctx context.Context, actor jobs.Actor, id string, approve 
 	c.Workspace.Record(workspace.Activity{Actor: actor.String(), Action: "decide_approval", Project: ap.Project, Summary: status + " " + ap.Actor + ": " + ap.Summary})
 	if approve {
 		by := jobs.Actor{Kind: ap.Kind, ID: ap.ActorID, Via: ap.Via}
-		out, err := c.dispatch(ctx, by, ap.Action, ap.Args, true, &ap)
+		out, err := c.dispatch(ctx, by, ap.Action, ap.Args, how{approved: true, reviewed: &ap})
 		var raw []byte
-		run, errText := "", ""
+		run, errText, secret := "", "", ""
+		if t, ok := out.(*NewToken); ok {
+			// The token goes to the owner who approves, in this answer alone.
+			secret = t.Token
+			out = map[string]any{"agent": t.Agent, "note": "the owner was shown the token and passes it on"}
+		}
 		if err != nil {
 			errText = err.Error()
 		} else {
@@ -339,9 +413,17 @@ func (c *Core) Decide(ctx context.Context, actor jobs.Actor, id string, approve 
 		}
 		c.Workspace.Outcome(id, run, raw, errText)
 		ap, _ = c.Workspace.Approval(id)
+		c.publishApproval(ap)
+		ap.Secret = secret
+		return ap, nil
 	}
-	c.Hub.Publish(events.Event{Type: "approval", Project: ap.Project, Data: ap})
+	c.publishApproval(ap)
 	return ap, nil
+}
+
+func (c *Core) publishApproval(ap workspace.Approval) {
+	ap.Secret = ""
+	c.Hub.Publish(events.Event{Type: "approval", Project: ap.Project, Data: ap})
 }
 
 // runOf is the id of the run a result describes, if it describes one.
@@ -369,7 +451,7 @@ func (c *Core) projectID(ref string) string {
 // summarize describes a call for the activity log without file contents.
 func summarize(name string, args map[string]any) string {
 	var parts []string
-	for _, k := range []string{"name", "study", "operation", "path", "run", "language", "title"} {
+	for _, k := range []string{"agent", "name", "study", "operation", "path", "run", "version", "language", "title"} {
 		if v := str(args, k); v != "" {
 			if k == "operation" && str(args, "study") != "" {
 				continue

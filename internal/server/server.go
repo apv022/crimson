@@ -244,7 +244,8 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.actor(w, r); !ok {
+	actor, ok := s.actor(w, r)
+	if !ok {
 		return
 	}
 	since, _ := strconv.ParseUint(r.Header.Get("Last-Event-ID"), 10, 64)
@@ -260,6 +261,10 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Accel-Buffering", "no")
 	_ = rc.SetWriteDeadline(time.Time{})
 	send := func(e events.Event) bool {
+		e, ok := s.o.Core.EventFor(actor, e)
+		if !ok {
+			return true
+		}
 		b, err := json.Marshal(e)
 		if err != nil {
 			return true
@@ -341,24 +346,26 @@ func serveFile(w http.ResponseWriter, r *http.Request, root, name string) {
 }
 
 func (s *Server) projectFile(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.actor(w, r); !ok {
+	actor, ok := s.actor(w, r)
+	if !ok {
 		return
 	}
-	p, _, err := s.o.Core.Workspace.Project(r.PathValue("project"))
+	p, err := s.o.Core.ProjectFor(actor, r.PathValue("project"))
 	if err != nil {
-		writeError(w, actions.Errorf("not_found", "%v", err))
+		writeError(w, err)
 		return
 	}
 	serveFile(w, r, p.Root, r.PathValue("path"))
 }
 
 func (s *Server) runFile(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.actor(w, r); !ok {
+	actor, ok := s.actor(w, r)
+	if !ok {
 		return
 	}
-	p, _, err := s.o.Core.Workspace.Project(r.PathValue("project"))
+	p, err := s.o.Core.ProjectFor(actor, r.PathValue("project"))
 	if err != nil {
-		writeError(w, actions.Errorf("not_found", "%v", err))
+		writeError(w, err)
 		return
 	}
 	root, name, err := actions.ArtifactPath(p, r.PathValue("run"), r.PathValue("path"))

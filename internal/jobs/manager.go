@@ -38,6 +38,8 @@ const (
 	maxInputBytes  = 256 << 20
 	maxInputFiles  = 4000
 	defaultTimeout = 30 * time.Minute
+	// DefaultTimeout is the time limit of a run that names none.
+	DefaultTimeout = defaultTimeout
 )
 
 // Manager owns the running jobs.

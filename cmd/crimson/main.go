@@ -127,7 +127,7 @@ func run(ctx context.Context, args []string) error {
 	case "sol-install":
 		return cmdSolInstall(rest)
 	case "token":
-		return cmdToken(rest)
+		return cmdToken(ctx, rest)
 	case "skills":
 		return cmdSkills(rest)
 	case "mcp":
@@ -181,36 +181,53 @@ func cmdSolInstall(args []string) error {
 	return nil
 }
 
-func cmdToken(args []string) error {
-	w, err := openWorkspace()
+// cmdToken is agent_token, agent_revoke and agents in the words people know.
+func cmdToken(ctx context.Context, args []string) error {
+	help := usageError("crimson token add NAME | revoke NAME | list")
+	if len(args) == 0 || (args[0] == "list") != (len(args) == 1) || len(args) > 2 {
+		return help
+	}
+	c, err := connect(ctx, "cli")
 	if err != nil {
 		return err
 	}
-	if os.Getenv("CRIMSON_AGENT") != "" || os.Getenv("CRIMSON_TOKEN") != "" {
-		return usageError("agents cannot manage tokens")
-	}
-	if len(args) == 1 && args[0] == "list" {
-		for _, a := range w.Agents() {
-			fmt.Println(a)
+	defer c.close()
+	switch args[0] {
+	case "list":
+		var out struct {
+			Agents []struct {
+				Agent, Kind, Level string
+				Tokens             []struct{ Session bool }
+			}
+		}
+		if err := decode(ctx, c, "agents", nil, &out); err != nil {
+			return report(err)
+		}
+		for _, a := range out.Agents {
+			if len(a.Tokens) > 0 {
+				fmt.Println(a.Agent)
+			}
 		}
 		return nil
-	}
-	if len(args) != 2 {
-		return usageError("crimson token add NAME | revoke NAME | list")
-	}
-	switch args[0] {
-	case "add":
-		secret, err := w.NewToken(args[1])
+	case "add", "revoke":
+		raw, err := c.call(ctx, map[string]string{"add": "agent_token", "revoke": "agent_revoke"}[args[0]], map[string]any{"agent": args[1]})
 		if err != nil {
+			return report(err)
+		}
+		var out struct{ Token, Note, Approval string }
+		if err := json.Unmarshal(raw, &out); err != nil {
 			return err
 		}
-		fmt.Println(secret)
-		fmt.Fprintln(os.Stderr, "Shown once. Give it to the agent as CRIMSON_TOKEN. A running server picks it up.")
+		if out.Approval != "" {
+			return &exitErr{exitPending, "waiting for the owner's approval: " + out.Approval}
+		}
+		if out.Token != "" {
+			fmt.Println(out.Token)
+			fmt.Fprintln(os.Stderr, out.Note)
+		}
 		return nil
-	case "revoke":
-		return w.RevokeToken(args[1])
 	}
-	return usageError("crimson token add NAME | revoke NAME | list")
+	return help
 }
 
 // flags parses a command's flags wherever they appear among its arguments.

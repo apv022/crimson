@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -18,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/apv022/crimson/internal/checks"
 	"github.com/apv022/crimson/internal/jobs"
@@ -29,6 +27,7 @@ import (
 	"github.com/apv022/crimson/internal/schema"
 	"github.com/apv022/crimson/internal/study"
 	"github.com/apv022/crimson/internal/units"
+	"github.com/apv022/crimson/internal/workspace"
 )
 
 var runParam = schema.R("run", schema.Str("Run id"))
@@ -58,6 +57,9 @@ func (c *Core) requestFor(call *Call, p *project.Project) (*jobs.Request, error)
 	}
 	req, err := c.buildRequest(call, p)
 	if err != nil || req == nil {
+		return nil, err
+	}
+	if err := call.limit(req); err != nil {
 		return nil, err
 	}
 	if ap := call.Reviewed; ap != nil {
@@ -298,7 +300,7 @@ func startRun(c *Call) (any, error) {
 	if !c.Actor.IsPerson() && c.Core.Jobs.Active() >= maxAgentQueue {
 		return nil, Errorf("conflict", "%d runs are queued or running already; wait for some to finish", maxAgentQueue)
 	}
-	rec, err := c.Core.Jobs.Submit(*req)
+	rec, err := c.submit(*req)
 	if err != nil {
 		return nil, Errorf(Code(err), "%v", err)
 	}
@@ -341,21 +343,23 @@ func init() {
 			return plan, nil
 		}})
 
-	register(&Action{Name: "run", Effect: Write, Summary: "Run a study or an operation as a job, and wait for it up to wait seconds. capability has the schema of params.",
+	register(&Action{Name: "run", Effect: Write, Level: workspace.LevelRun, Summary: "Run a study or an operation as a job, and wait for it up to wait seconds. capability has the schema of params.",
 		Returns: "{run, status, check, error, summary}, or {approval, status} while the owner has to agree to code",
 		Params:  runRequest(waitField, fullField), Risk: riskOfRun, Run: startRun})
 
-	register(&Action{Name: "retry", Effect: Write, Summary: "Run a finished job again with the project's current files.",
+	register(&Action{Name: "retry", Effect: Write, Level: workspace.LevelRun, Summary: "Run a finished job again with the project's current files.",
 		Returns: "the new run, as run does",
 		Params:  schema.Obj(projectParam, runParam, waitField, fullField), Risk: riskOfRun, Run: startRun})
 
-	register(&Action{Name: "rerun", Effect: Write, Summary: "Reproduce a run from its saved input snapshot and parameters.",
+	register(&Action{Name: "rerun", Effect: Write, Level: workspace.LevelRun, Summary: "Reproduce a run from its saved input snapshot and parameters.",
 		Returns: "the new run, as run does",
 		Params:  schema.Obj(projectParam, runParam, waitField, fullField), Risk: riskOfRun, Run: startRun})
 
 	register(&Action{Name: "jobs", Summary: "Jobs that are queued or running, across projects.",
 		Returns: "a list of {project, run: {id, title, status, progress}}", Quiet: true,
-		Run: func(c *Call) (any, error) { return c.Core.Jobs.ActiveRuns(), nil }})
+		Run: func(c *Call) (any, error) {
+			return slices.DeleteFunc(c.Core.Jobs.ActiveRuns(), func(r map[string]any) bool { id, _ := r["project"].(string); return !c.sees(id) }), nil
+		}})
 
 	register(&Action{Name: "runs", Summary: "A project's run history, newest first.",
 		Returns: "a list of {id, title, operation, study, status, check}", Quiet: true,
@@ -471,7 +475,7 @@ func init() {
 			return v, nil
 		}})
 
-	register(&Action{Name: "artifact", Summary: "Read a file a run produced (text or base64, up to 4 MB). offset and limit read a part of it; agents get 32 KiB at a time.",
+	register(&Action{Name: "artifact", Summary: "Read a file a run produced (text or base64), of any size. offset and limit read a part of it, at most 4 MB; agents get 32 KiB at a time.",
 		Returns: "{text or base64}, and {size, next} when cut; pass next as offset", Quiet: true,
 		Params: schema.Obj(projectParam, runParam, schema.R("path", schema.Str("File")), schema.F("offset", schema.Int("First byte").With(0).AtLeast(0)), schema.F("limit", schema.Int("Bytes").Range(1, 4<<20))),
 		Run: func(c *Call) (any, error) {
@@ -483,43 +487,23 @@ func init() {
 			if err != nil {
 				return nil, Errorf("not_found", "%v", err)
 			}
-			b, err := safepath.ReadIn(root, rel, 4<<20)
-			if err != nil {
-				return nil, Errorf("bad_request", "%v (download it from the web page instead)", err)
-			}
-			out := map[string]any{}
-			text := !strings.ContainsRune(string(b), 0) && validUTF8(b)
-			size, limit := len(b), 4<<20
+			limit := float64(partLimit)
 			if !c.Actor.IsPerson() {
-				limit = 32 << 10
+				limit = agentPart
 			}
 			if n, ok := c.Args["limit"].(float64); ok {
-				limit = int(n)
+				limit = n
 			}
-			from := min(int(c.Args["offset"].(float64)), size)
-			to := min(from+limit, size)
-			if text {
-				// Cut between characters.
-				for from > 0 && from < size && !utf8.RuneStart(b[from]) {
-					from--
-				}
-				for to < size && to > from && !utf8.RuneStart(b[to]) {
-					to--
-				}
-			}
-			if b = b[from:to]; to < size || from > 0 {
-				out["size"], out["next"] = size, to
-			}
-			if text {
-				out["text"] = string(b)
-			} else {
-				out["base64"] = base64.StdEncoding.EncodeToString(b)
+			out, err := readPart(root, rel, int64(c.Args["offset"].(float64)), int64(limit))
+			if err != nil {
+				return nil, Errorf("bad_request", "%v", err)
 			}
 			return out, nil
 		}})
 
-	register(&Action{Name: "cancel", Effect: Write, Summary: "Stop a queued or running job.",
-		Returns: "{cancelled}", Params: schema.Obj(projectParam, runParam),
+	register(&Action{Name: "cancel", Effect: Write, Level: workspace.LevelRun, Summary: "Stop a queued or running job. An agent asks before it stops one that the owner started.",
+		Returns: "{cancelled}, or {approval, status} while the owner has to agree", Params: schema.Obj(projectParam, runParam),
+		Asks: ownersRun, Change: runChange("Stop"),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -531,7 +515,7 @@ func init() {
 			return map[string]any{"cancelled": str(c.Args, "run")}, nil
 		}})
 
-	register(&Action{Name: "pause", Effect: Write, Summary: "Suspend a running solver.",
+	register(&Action{Name: "pause", Effect: Write, Level: workspace.LevelRun, Summary: "Suspend a running solver.",
 		Returns: "{paused}", Params: schema.Obj(projectParam, runParam),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -544,7 +528,7 @@ func init() {
 			return map[string]any{"paused": str(c.Args, "run")}, nil
 		}})
 
-	register(&Action{Name: "resume", Effect: Write, Summary: "Continue a paused solver.",
+	register(&Action{Name: "resume", Effect: Write, Level: workspace.LevelRun, Summary: "Continue a paused solver.",
 		Returns: "{resumed}", Params: schema.Obj(projectParam, runParam),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -559,6 +543,7 @@ func init() {
 
 	register(&Action{Name: "delete_run", Effect: Destructive, Summary: "Delete a finished run and its files.",
 		Returns: "{deleted}, or {approval, status} while the owner has to agree", Params: schema.Obj(projectParam, runParam),
+		Change: runChange("Delete for good"),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -601,8 +586,6 @@ func init() {
 			return Export(p, str(c.Args, "run"), str(c.Args, "format"))
 		}})
 }
-
-func validUTF8(b []byte) bool { return strings.ToValidUTF8(string(b), "") == string(b) }
 
 // ArtifactPath resolves a file of a run, inside its work folder or the run
 // record itself, to a folder and a name for safepath.OpenIn.
