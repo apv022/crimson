@@ -25,7 +25,7 @@ const (
 	Integer  = "integer"
 	Boolean  = "boolean"
 	Quantity = "quantity" // a number in Unit, or a string such as "4.7 uF"
-	Any      = "any"
+	Any      = "any"      // kept as given; Kinds can narrow it
 )
 
 // Formats tell the UI and the job runner what a string means.
@@ -57,6 +57,14 @@ type Schema struct {
 	MaxItems    int                `json:"maxItems,omitempty"`
 	Open        bool               `json:"open,omitempty"` // object accepts properties not listed
 	Advanced    bool               `json:"advanced,omitempty"`
+	// Kinds are the JSON types that an Any value may have; none means all.
+	Kinds []string `json:"kinds,omitempty"`
+	// Opt marks an object that is not wanted when it is absent or empty, so
+	// that nothing in it is required or filled in then.
+	Opt bool `json:"optional,omitempty"`
+	// See says where the same group is described already. JSONSchema then
+	// leaves its parts out; they are checked all the same.
+	See string `json:"see,omitempty"`
 }
 
 // Field is a named property, used to build objects in declaration order.
@@ -104,6 +112,16 @@ func Pick(title string, values ...string) *Schema {
 	return &Schema{Type: String, Title: title, Enum: values, Default: values[0]}
 }
 
+// OneOf is a string restricted to values, without a default.
+func OneOf(title string, values ...string) *Schema {
+	return &Schema{Type: String, Title: title, Enum: values}
+}
+
+// Raw is a value kept as it was given, of one of the JSON types in kinds.
+func Raw(title string, kinds ...string) *Schema {
+	return &Schema{Type: Any, Title: title, Kinds: kinds}
+}
+
 // FilePath is a project file with one of the given extensions.
 func FilePath(title string, extensions ...string) *Schema {
 	return &Schema{Type: String, Title: title, Format: File, Extensions: extensions}
@@ -135,6 +153,12 @@ func (s *Schema) Adv() *Schema { s.Advanced = true; return s }
 // OpenObj accepts unknown properties.
 func (s *Schema) OpenObj() *Schema { s.Open = true; return s }
 
+// Optional marks a group that is left out when absent or empty.
+func (s *Schema) Optional() *Schema { s.Opt = true; return s }
+
+// As marks a group that is described elsewhere.
+func (s *Schema) As(where string) *Schema { s.See = where; return s }
+
 // Error is a validation failure that names the parameter.
 type Error struct {
 	Path string
@@ -146,6 +170,38 @@ func (e *Error) Error() string {
 		return e.Msg
 	}
 	return e.Path + ": " + e.Msg
+}
+
+// kindOf names the JSON type of a value.
+func kindOf(v any) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case string:
+		return "string"
+	case bool:
+		return "boolean"
+	case map[string]any:
+		return "object"
+	case []any:
+		return "array"
+	case float64, int, json.Number:
+		return "number"
+	}
+	return fmt.Sprintf("%T", v)
+}
+
+// got describes a value of the wrong type for a message.
+func got(v any) string {
+	words := map[string]string{"string": "text", "boolean": "true or false", "object": "an object", "array": "a list", "number": "a number"}
+	k := kindOf(v)
+	if str, ok := v.(string); ok && len(str) <= 40 {
+		return strconv.Quote(str)
+	}
+	if w := words[k]; w != "" {
+		return w
+	}
+	return k
 }
 
 func fail(path, format string, a ...any) error {
@@ -201,7 +257,7 @@ func (s *Schema) resolve(path string, v any) (any, error) {
 		}
 		m, ok := v.(map[string]any)
 		if !ok {
-			return nil, fail(path, "expected an object")
+			return nil, fail(path, "expected an object, got %s", got(v))
 		}
 		out := map[string]any{}
 		for k, pv := range m {
@@ -219,10 +275,17 @@ func (s *Schema) resolve(path string, v any) (any, error) {
 				if slices.Contains(s.Required, k) && p.Default == nil {
 					return nil, fail(join(path, k), "is required")
 				}
-				if p.Default == nil && p.Type != Object {
+				if p.Default == nil && (p.Type != Object || p.Opt) {
 					continue
 				}
 				pv = nil
+			}
+			if given, ok := pv.(map[string]any); ok && p.Opt && len(given) == 0 {
+				continue
+			}
+			// An empty choice is no choice.
+			if pv == "" && len(p.Enum) > 0 && p.Default == nil && !slices.Contains(p.Enum, "") && !slices.Contains(s.Required, k) {
+				continue
 			}
 			r, err := p.resolve(join(path, k), pv)
 			if err != nil {
@@ -240,7 +303,7 @@ func (s *Schema) resolve(path string, v any) (any, error) {
 			// Defaults are often written as typed slices.
 			b, err := json.Marshal(v)
 			if err != nil || json.Unmarshal(b, &list) != nil {
-				return nil, fail(path, "expected a list")
+				return nil, fail(path, "expected a list, got %s", got(v))
 			}
 		}
 		limit := s.MaxItems
@@ -281,7 +344,7 @@ func (s *Schema) resolve(path string, v any) (any, error) {
 		}
 		f, ok := v.(float64)
 		if !ok || math.IsNaN(f) || math.IsInf(f, 0) {
-			return nil, fail(path, "expected a finite number")
+			return nil, fail(path, "expected a finite number, got %s", got(v))
 		}
 		if s.Type == Integer && f != math.Trunc(f) {
 			return nil, fail(path, "expected a whole number")
@@ -309,7 +372,7 @@ func (s *Schema) resolve(path string, v any) (any, error) {
 		}
 		str, ok := v.(string)
 		if !ok {
-			return nil, fail(path, "expected text")
+			return nil, fail(path, "expected text, got %s", got(v))
 		}
 		if len(s.Enum) > 0 && !slices.Contains(s.Enum, str) {
 			return nil, fail(path, "must be one of %s", strings.Join(s.Enum, ", "))
@@ -325,6 +388,9 @@ func (s *Schema) resolve(path string, v any) (any, error) {
 		}
 		return str, nil
 	default:
+		if v != nil && len(s.Kinds) > 0 && !slices.Contains(s.Kinds, kindOf(v)) {
+			return nil, fail(path, "expected %s, got %s", strings.Join(s.Kinds, " or "), got(v))
+		}
 		return v, nil
 	}
 }
@@ -380,6 +446,9 @@ func (s *Schema) JSONSchema() map[string]any {
 	case Quantity:
 		m["type"] = []string{"number", "string"}
 	case Any, "":
+		if len(s.Kinds) > 0 {
+			m["type"] = s.Kinds
+		}
 	default:
 		m["type"] = s.Type
 	}
@@ -395,7 +464,11 @@ func (s *Schema) JSONSchema() map[string]any {
 		desc = strings.TrimSpace(desc + " (number in " + unit + ", or a string with a unit)")
 	}
 	if s.Format == File || s.Format == Dir {
-		desc = strings.TrimSpace(desc + " (project-relative " + s.Format + " path)")
+		kind := ""
+		if len(s.Extensions) > 0 {
+			kind = ", " + strings.Join(s.Extensions, " or ")
+		}
+		desc = strings.TrimSpace(desc + " (project-relative " + s.Format + " path" + kind + ")")
 	}
 	if desc != "" {
 		m["description"] = desc
@@ -406,18 +479,29 @@ func (s *Schema) JSONSchema() map[string]any {
 	if len(s.Enum) > 0 {
 		m["enum"] = s.Enum
 	}
-	if s.Min != nil && s.Type != Quantity {
+	// Limits hold for numbers in the unit named above. JSON Schema does not
+	// apply them to text, and Crimson does after converting it.
+	if s.Min != nil {
 		m["minimum"] = *s.Min
 	}
-	if s.Max != nil && s.Type != Quantity {
+	if s.Max != nil {
 		m["maximum"] = *s.Max
+	}
+	if s.Positive {
+		m["exclusiveMinimum"] = 0
+	}
+	if s.See != "" {
+		m["description"] = strings.TrimSpace(desc + " (" + s.See + ")")
+		return m
 	}
 	if s.Type == Object {
 		props := map[string]any{}
 		for _, k := range s.names() {
 			props[k] = s.Properties[k].JSONSchema()
 		}
-		m["properties"] = props
+		if len(props) > 0 || !s.Open {
+			m["properties"] = props
+		}
 		if len(s.Required) > 0 {
 			m["required"] = s.Required
 		}
@@ -427,6 +511,9 @@ func (s *Schema) JSONSchema() map[string]any {
 	}
 	if s.Items != nil {
 		m["items"] = s.Items.JSONSchema()
+	}
+	if s.MaxItems > 0 {
+		m["maxItems"] = s.MaxItems
 	}
 	return m
 }

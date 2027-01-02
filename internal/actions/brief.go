@@ -19,7 +19,7 @@ import (
 // short form first: a few fields and one list of plain lines. The owner's
 // interface and the CLI ask for the full record.
 
-var fullField = schema.F("full", schema.Bool("Full record with provenance (the default for the owner; agents get a short summary)"))
+var fullField = schema.F("full", schema.Bool("The complete answer. Agents and sol do get a short one without it"))
 
 // wantsFull reports whether the caller gets the complete result.
 func wantsFull(c *Call) bool {
@@ -261,72 +261,30 @@ func runResult(c *Call, r *jobs.Record) any {
 	return b
 }
 
-// briefParams writes an operation's parameters as one line each.
-func briefParams(s *schema.Schema, prefix string, depth int, out []string) []string {
-	if s == nil {
-		return out
-	}
-	for _, name := range s.Names() {
-		p := s.Properties[name]
-		kind := p.Type
-		if p.Unit != "" {
-			kind += " in " + p.Unit
-		}
-		if len(p.Enum) > 0 {
-			kind += ": " + strings.Join(p.Enum, "|")
-		}
-		if p.Format == schema.File || p.Format == schema.Dir {
-			kind = "project " + p.Format + " path"
-			if len(p.Extensions) > 0 {
-				kind += " (" + strings.Join(p.Extensions, ", ") + ")"
-			}
-		}
-		if slices.Contains(s.Required, name) {
-			kind += ", required"
-		} else if p.Default != nil {
-			d := fmt.Sprint(p.Default)
-			if len(d) > 40 {
-				d = d[:37] + "..."
-			}
-			kind += ", default " + d
-		}
-		line := prefix + name + " (" + kind + ")"
-		if t := p.Description; t != "" {
-			line += ": " + t
-		} else if p.Title != "" && !strings.EqualFold(p.Title, name) {
-			line += ": " + p.Title
-		}
-		out = append(out, line)
-		if depth > 0 {
-			switch {
-			case p.Type == schema.Object:
-				out = briefParams(p, prefix+name+".", depth-1, out)
-			case p.Type == schema.Array && p.Items != nil && p.Items.Type == schema.Object:
-				out = briefParams(p.Items, prefix+name+"[].", depth-1, out)
-			}
-		}
-	}
-	return out
-}
-
-// briefCapability is one operation for an agent.
+// briefCapability is one operation for an agent. Its input is the schema that
+// params are checked against.
 func briefCapability(c *Core, o op.Operation) map[string]any {
 	s := o.Spec()
-	var metrics []string
+	metrics := []string{}
 	for _, m := range s.Metrics {
+		line := m.Name
 		if m.Unit != "" {
-			metrics = append(metrics, m.Name+" ("+m.Unit+")")
-		} else {
-			metrics = append(metrics, m.Name)
+			line += " (" + m.Unit + ")"
 		}
+		if m.Description != "" {
+			line += ": " + m.Description
+		}
+		metrics = append(metrics, line)
 	}
-	out := map[string]any{"operation": s.ID, "title": s.Title, "summary": s.Summary, "metrics": strings.Join(metrics, ", "),
-		"parameters": briefParams(s.Params, "", 2, nil)}
+	out := map[string]any{"operation": s.ID, "title": s.Title, "summary": s.Summary, "metrics": metrics, "input": s.Params.JSONSchema()}
 	if s.Risk != op.Safe {
 		out["risk"] = s.Risk
 	}
 	if m := c.toolNeeds(s); len(m) > 0 {
 		out["missing"] = strings.Join(m, "; ")
+	}
+	if p := s.Params.Properties["experiment"]; p != nil && p.Format == schema.File {
+		out["files"] = "the JSON Schema of an experiment file: file_format with format experiment"
 	}
 	return out
 }

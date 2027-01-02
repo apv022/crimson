@@ -3,6 +3,7 @@ package actions
 import (
 	"runtime"
 	"sort"
+	"strings"
 
 	"github.com/apv022/crimson/internal/kernel"
 	"github.com/apv022/crimson/internal/op"
@@ -15,9 +16,10 @@ import (
 type ActionInfo struct {
 	Name       string         `json:"name"`
 	Summary    string         `json:"summary"`
+	Returns    string         `json:"returns,omitempty"`
 	Effect     string         `json:"effect"`
 	PersonOnly bool           `json:"ownerOnly,omitempty"`
-	Input      map[string]any `json:"input"`
+	Input      map[string]any `json:"input,omitempty"`
 }
 
 // Capability describes one operation and whether it can run here.
@@ -44,7 +46,7 @@ func Actions(person bool) []ActionInfo {
 		if a.PersonOnly && !person {
 			continue
 		}
-		out = append(out, ActionInfo{Name: a.Name, Summary: a.Summary, Effect: a.Effect, PersonOnly: a.PersonOnly, Input: a.Params.JSONSchema()})
+		out = append(out, ActionInfo{Name: a.Name, Summary: a.Summary, Returns: a.Returns, Effect: a.Effect, PersonOnly: a.PersonOnly, Input: a.Params.JSONSchema()})
 	}
 	return out
 }
@@ -60,26 +62,48 @@ func (c *Core) capability(o op.Operation, full bool) Capability {
 }
 
 func init() {
-	register(&Action{Name: "actions", Summary: "Every action with its input schema.", Quiet: true,
-		Run: func(c *Call) (any, error) { return Actions(c.Actor.IsPerson()), nil }})
-
-	register(&Action{Name: "capabilities", Summary: "The operations Crimson can run, and which tools are missing for each.", Quiet: true,
-		Params: schema.Obj(schema.F("domain", schema.Str("Domain")), schema.F("full", schema.Bool("Include input schemas, metrics and assumptions"))),
+	register(&Action{Name: "actions", Summary: "The actions of Crimson, or with name the exact input schema of one: nested parts, units and limits.", Quiet: true,
+		Returns: "a list of {name, effect, summary}, or one of them with input, a JSON Schema",
+		Params:  schema.Obj(schema.F("name", schema.Str("Action").Doc("Only this action, such as run")), schema.F("full", schema.Bool("Input schemas of all (the default for the owner)"))),
 		Run: func(c *Call) (any, error) {
-			full, _ := c.Args["full"].(bool)
-			domain := str(c.Args, "domain")
-			out := []Capability{}
-			for _, o := range op.All() {
-				if domain != "" && o.Spec().Domain != domain {
-					continue
+			list := Actions(c.Actor.IsPerson())
+			if name := strings.TrimPrefix(str(c.Args, "name"), "crimson."); name != "" {
+				for _, a := range list {
+					if a.Name == name {
+						return a, nil
+					}
 				}
+				return nil, Errorf("not_found", "there is no action %q; without a name this action lists them", name)
+			}
+			if !wantsFull(c) {
+				for i := range list {
+					list[i].Input = nil
+				}
+			}
+			return list, nil
+		}})
+
+	register(&Action{Name: "capabilities", Summary: "Find an operation to run: a simulation, analysis, compiler or measurement. query takes everyday words, domain one area; without them an index of all.", Quiet: true,
+		Returns: "operation titles by domain; with query or domain the matches with summary and missing tools",
+		Params: schema.Obj(schema.F("query", schema.Str("Words").Doc("Such as motor current or mesh stress")), schema.F("domain", schema.Str("Domain").Doc("Such as robotics, fem or electronics")),
+			schema.F("full", schema.Bool("Include input schemas, metrics and assumptions of all matches. capability gives one"))),
+		Run: func(c *Call) (any, error) {
+			found := search(str(c.Args, "query"), str(c.Args, "domain"))
+			full, asked := c.Args["full"].(bool)
+			if !full && (asked || !c.Actor.IsPerson()) {
+				return briefCapabilities(c, found), nil
+			}
+			out := []Capability{}
+			for _, o := range found {
 				out = append(out, c.Core.capability(o, full))
 			}
 			return map[string]any{"version": c.Core.Version, "operations": out, "kernels": c.Core.kernels()}, nil
 		}})
 
-	register(&Action{Name: "capability", Summary: "One operation: its parameters, metrics and tool status.", Quiet: true,
-		Params: schema.Obj(schema.R("operation", schema.Str("Operation")), schema.F("form", schema.Bool("Include the form description (units, ranges, order)")), fullField),
+	register(&Action{Name: "capability", Summary: "One operation: the JSON Schema of its input (params of run), its metrics and what it needs.", Quiet: true,
+		Returns: "{operation, summary, input (JSON Schema), metrics, missing}",
+		Params: schema.Obj(schema.R("operation", schema.Str("Operation").Doc("An id from capabilities, such as robot.simulate")),
+			schema.F("form", schema.Bool("Include the form description (units, ranges, order)")), fullField),
 		Run: func(c *Call) (any, error) {
 			o, ok := op.Get(str(c.Args, "operation"))
 			if !ok {
@@ -95,7 +119,14 @@ func init() {
 			return cp, nil
 		}})
 
-	register(&Action{Name: "tools", Summary: "Solver tools found on this computer, their versions, licenses and how to install missing ones.", Quiet: true,
+	register(&Action{Name: "file_format", Summary: "The JSON Schema of a file you write: an experiment (robot, world, motors, sensors, control), a study or the requirements.", Quiet: true,
+		Returns: "{format, folder, schema}",
+		Params: schema.Obj(schema.R("format", schema.OneOf("", fileFormats...)),
+			schema.F("part", schema.Str("").Doc("Experiment only. Without it an outline that names the parts; then one or more of them, such as actuators.dc-motor,sensors.encoder,control.joint-trajectory; or all"))),
+		Run: func(c *Call) (any, error) { return fileFormat(str(c.Args, "format"), str(c.Args, "part")) }})
+
+	register(&Action{Name: "tools", Summary: "Solver tools found on this computer, their versions, licenses and how to install missing ones.",
+		Returns: "{tools, sandbox, os, cpus}", Quiet: true,
 		Params: schema.Obj(schema.F("refresh", schema.Bool("Look again"))),
 		Run: func(c *Call) (any, error) {
 			if r, _ := c.Args["refresh"].(bool); r {
@@ -136,7 +167,8 @@ func init() {
 			return s, nil
 		}})
 
-	register(&Action{Name: "activity", Summary: "Recent changes and who made them.", Quiet: true,
+	register(&Action{Name: "activity", Summary: "Recent changes and who made them.",
+		Returns: "a list of {time, actor, action, summary, error}", Quiet: true,
 		Params: schema.Obj(schema.F("project", schema.Str("Only this project")), schema.F("limit", schema.Int("Limit").With(100).Range(1, 1000))),
 		Run: func(c *Call) (any, error) {
 			want := str(c.Args, "project")
@@ -162,7 +194,8 @@ func init() {
 			return out, nil
 		}})
 
-	register(&Action{Name: "approvals", Summary: "Requests from agents waiting for the owner (or all with status \"all\").", Quiet: true,
+	register(&Action{Name: "approvals", Summary: "Requests from agents waiting for the owner (or all with status \"all\").",
+		Returns: "a list of {id, status, action, summary}", Quiet: true,
 		Params: schema.Obj(schema.F("status", schema.Pick("Status", workspace.Pending, workspace.Approved, workspace.Denied, "expired", "all"))),
 		Run: func(c *Call) (any, error) {
 			s := str(c.Args, "status")
@@ -172,7 +205,8 @@ func init() {
 			return c.Core.Workspace.Approvals(s), nil
 		}})
 
-	register(&Action{Name: "approval", Summary: "One approval request and, once decided, its outcome.", Quiet: true,
+	register(&Action{Name: "approval", Summary: "One approval request and, once decided, its outcome.",
+		Returns: "{id, status, run or result or error}; status is pending, approved, denied or expired", Quiet: true,
 		Params: schema.Obj(schema.R("id", schema.Str("Approval id"))),
 		Run: func(c *Call) (any, error) {
 			a, err := c.Core.Workspace.Approval(str(c.Args, "id"))
@@ -194,6 +228,7 @@ func init() {
 	}
 
 	register(&Action{Name: "kernel_run", Effect: Write, Summary: "Run code in the project's persistent kernel. Variables stay between calls.",
+		Returns: "{stdout, error, variables, views}, or {approval, status} while the owner has to agree",
 		Params: schema.Obj(projectParam, schema.R("language", schema.Str("Language").Doc("See capabilities.kernels")),
 			schema.R("code", &schema.Schema{Type: schema.String, Title: "Code", Format: "code"})),
 		Risk: func(*Call) (op.Risk, error) { return op.Code, nil },
@@ -214,7 +249,8 @@ func init() {
 		}})
 
 	kernelArgs := schema.Obj(projectParam, schema.R("language", schema.Str("Language")))
-	register(&Action{Name: "kernel_interrupt", Effect: Write, Summary: "Stop the running cell.", Params: kernelArgs,
+	register(&Action{Name: "kernel_interrupt", Effect: Write, Summary: "Stop the running cell.",
+		Returns: "{interrupted}", Params: kernelArgs,
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -225,7 +261,8 @@ func init() {
 			}
 			return map[string]any{"interrupted": true}, nil
 		}})
-	register(&Action{Name: "kernel_reset", Effect: Write, Summary: "Forget a kernel's variables by stopping it.", Params: kernelArgs,
+	register(&Action{Name: "kernel_reset", Effect: Write, Summary: "Forget a kernel's variables by stopping it.",
+		Returns: "{reset}", Params: kernelArgs,
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {

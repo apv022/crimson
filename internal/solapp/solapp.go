@@ -7,8 +7,10 @@ package solapp
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/apv022/crimson/internal/actions"
@@ -20,9 +22,10 @@ import (
 // ID is the Sol app id.
 const ID = "crimson"
 
-// solSchema reduces an input schema to the subset Sol understands. Values
-// Sol cannot describe, such as a number or a string with a unit, are left
-// unconstrained; Crimson checks them itself.
+// solSchema reduces an input schema to the subset Sol understands: type,
+// required, properties, items and enum. Values Sol cannot describe, such as a
+// number or a string with a unit, are left unconstrained; Crimson checks them
+// itself. What is lost is said in the action's description (describe).
 func solSchema(s *schema.Schema) *sol.Schema {
 	if s == nil {
 		return nil
@@ -32,13 +35,19 @@ func solSchema(s *schema.Schema) *sol.Schema {
 	case schema.Object, schema.Array, schema.String, schema.Number, schema.Integer, schema.Boolean:
 		out.Type = s.Type
 	}
+	if s.See != "" {
+		return out
+	}
 	for _, e := range s.Enum {
 		if b, err := json.Marshal(e); err == nil {
 			out.Enum = append(out.Enum, b)
 		}
 	}
 	if s.Type == schema.Object {
-		out.Required = s.Required
+		// Sol would refuse an empty group that Crimson takes as left out.
+		if !s.Opt {
+			out.Required = s.Required
+		}
 		for name, p := range s.Properties {
 			if out.Properties == nil {
 				out.Properties = map[string]*sol.Schema{}
@@ -52,11 +61,57 @@ func solSchema(s *schema.Schema) *sol.Schema {
 	return out
 }
 
+// describe is an action's description in Sol. Sol shows the names and types of
+// the top level only, so what is inside a group, its choices and the unit of a
+// quantity are written out here, in short. * marks what is required.
+func describe(a *actions.Action) string {
+	text := a.Description()
+	nested := false
+	for _, name := range a.Params.Names() {
+		p := a.Params.Properties[name]
+		group, list := p, ""
+		if p.Type == schema.Array && p.Items != nil {
+			group, list = p.Items, "[]"
+		}
+		switch {
+		case p.See != "":
+			nested = true
+		case p.Type == schema.Quantity:
+			text += fmt.Sprintf(" %s: a number in %s or text with a unit.", name, p.Unit)
+		case group.Type == schema.Object && len(group.Properties) > 0:
+			nested = true
+			var parts []string
+			for _, k := range group.Names() {
+				f := group.Properties[k]
+				if f.Advanced {
+					continue
+				}
+				if slices.Contains(group.Required, k) {
+					k += "*"
+				}
+				if len(f.Enum) > 1 {
+					k += " " + strings.Join(f.Enum, "|")
+				}
+				parts = append(parts, k)
+			}
+			text += fmt.Sprintf(" %s%s: {%s}.", name, list, strings.Join(parts, ", "))
+		}
+	}
+	if nested {
+		text += " Exact types: crimson.actions with name " + a.Name + "."
+	}
+	return text
+}
+
+// about is the first thing an agent reads in Sol.
+const about = "Engineering workbench: simulations, solvers, projects and reproducible runs on your own machines. " +
+	"Agents: crimson.skills has instructions by area; crimson.capabilities finds an operation, crimson.capability gives its input schema, crimson.run runs it. Pass nested values in one --args JSON object, and --json."
+
 // Manifest is app.json for this build.
 func Manifest(version string) *sol.Manifest {
 	m := &sol.Manifest{
 		ID: ID, Name: "Crimson", Version: version, Exec: "crimson", UI: "/", Icon: "icon.svg", PairedUI: true,
-		Description: "Engineering workbench: solvers, projects and reproducible runs on your own machines.",
+		Description: about,
 		Scopes:      []string{}, RunsOn: []string{"any"},
 	}
 	for _, a := range actions.All() {
@@ -68,7 +123,7 @@ func Manifest(version string) *sol.Manifest {
 		if a.Effect == actions.Destructive {
 			approval = sol.ApprovalAgents
 		}
-		m.Actions = append(m.Actions, sol.ActionSpec{Name: ID + "." + a.Name, Description: a.Summary, Input: solSchema(a.Params), Effect: effect, Approval: approval})
+		m.Actions = append(m.Actions, sol.ActionSpec{Name: ID + "." + a.Name, Description: describe(a), Input: solSchema(a.Params), Effect: effect, Approval: approval})
 	}
 	return m
 }
@@ -137,6 +192,10 @@ func Actions(core *actions.Core) http.Handler {
 			sol.WriteError(w, sol.Errorf("bad_request", "the arguments are too large"))
 			return
 		}
+		if body, err = short(a, body); err != nil {
+			sol.WriteError(w, sol.Errorf("bad_request", err.Error()))
+			return
+		}
 		if r.Header.Get("Sol-Dry-Run") == "1" {
 			out, err := dryRun(core, r, actor, a, body)
 			if err != nil {
@@ -162,6 +221,28 @@ func Actions(core *actions.Core) http.Handler {
 		}
 		sol.WriteJSON(w, http.StatusOK, out)
 	})
+}
+
+// short makes the short answer the default: sol do is how agents reach
+// Crimson, also in a shell of the owner's where Sol knows no agent. The owner's
+// pages do not come through here.
+func short(a *actions.Action, body []byte) ([]byte, error) {
+	if a.Params.Properties["full"] == nil {
+		return body, nil
+	}
+	args := map[string]json.RawMessage{}
+	if len(strings.TrimSpace(string(body))) > 0 {
+		if err := json.Unmarshal(body, &args); err != nil {
+			return nil, errors.New("arguments are not a JSON object")
+		}
+	}
+	if args == nil {
+		args = map[string]json.RawMessage{}
+	}
+	if v, ok := args["full"]; !ok || string(v) == "null" {
+		args["full"] = json.RawMessage("false")
+	}
+	return json.Marshal(args)
 }
 
 // dryRun describes a call without changing anything.

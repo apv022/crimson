@@ -45,6 +45,7 @@ type projectInfo struct {
 
 func init() {
 	register(&Action{Name: "projects", Summary: "List the projects Crimson knows, and example projects that can be created.",
+		Returns: "{projects: [{id, name, path}], examples: [{id, description}]}",
 		Run: func(c *Call) (any, error) {
 			c.Core.adoptHome()
 			list := []projectInfo{}
@@ -60,6 +61,7 @@ func init() {
 
 	register(&Action{Name: "project_create", Effect: Write,
 		Summary: "Create a new project (optionally from an example) in the projects folder.",
+		Returns: "{id, name, path}",
 		Params: schema.Obj(
 			schema.R("name", schema.Str("Name")),
 			schema.F("example", schema.Str("Example id").Doc("See projects.examples; empty for a blank project")),
@@ -141,7 +143,8 @@ func init() {
 		}})
 
 	register(&Action{Name: "project", Summary: "One project: files, studies, recent runs, requirement status and open kernels.",
-		Params: schema.Obj(projectParam),
+		Returns: "{studies, runs, requirements, problems}",
+		Params:  schema.Obj(projectParam),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -151,7 +154,8 @@ func init() {
 			return c.Core.overview(p)
 		}})
 
-	register(&Action{Name: "files", Summary: "The project's file tree.", Params: schema.Obj(projectParam), Quiet: true,
+	register(&Action{Name: "files", Summary: "The project's file tree.",
+		Returns: "{tree, truncated}", Params: schema.Obj(projectParam), Quiet: true,
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -161,7 +165,8 @@ func init() {
 			return map[string]any{"tree": tree, "truncated": truncated}, err
 		}})
 
-	register(&Action{Name: "read_file", Summary: "Read a project file (text, or base64 for binary files).", Quiet: true,
+	register(&Action{Name: "read_file", Summary: "Read a project file (text, or base64 for binary files).",
+		Returns: "{path, text or base64, size, sha256}", Quiet: true,
 		Params: schema.Obj(projectParam, schema.R("path", schema.Str("Path"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -186,6 +191,7 @@ func init() {
 		}})
 
 	register(&Action{Name: "write_file", Effect: Write, Summary: "Create or replace a project file. Run results cannot be written.",
+		Returns: "{path, size, sha256}",
 		Params: schema.Obj(projectParam, schema.R("path", schema.Str("Path")),
 			schema.F("text", schema.Str("Text")), schema.F("base64", schema.Str("Binary content, base64")),
 			schema.F("create_only", schema.Bool("Fail if the file exists")),
@@ -221,7 +227,8 @@ func init() {
 		}})
 
 	register(&Action{Name: "delete_file", Effect: Destructive, Summary: "Delete a project file or empty folder.",
-		Params: schema.Obj(projectParam, schema.R("path", schema.Str("Path"))),
+		Returns: "{deleted}, or {approval, status} while the owner has to agree",
+		Params:  schema.Obj(projectParam, schema.R("path", schema.Str("Path"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -234,7 +241,8 @@ func init() {
 			return map[string]any{"deleted": path}, nil
 		}})
 
-	register(&Action{Name: "studies", Summary: "List a project's studies (saved simulation configurations).", Params: schema.Obj(projectParam), Quiet: true,
+	register(&Action{Name: "studies", Summary: "List a project's studies (saved simulation configurations).",
+		Returns: "a list of {id, title, operation, error}", Params: schema.Obj(projectParam), Quiet: true,
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -243,7 +251,8 @@ func init() {
 			return study.List(p)
 		}})
 
-	register(&Action{Name: "study", Summary: "Read one study.", Params: schema.Obj(projectParam, schema.R("study", schema.Str("Study"))), Quiet: true,
+	register(&Action{Name: "study", Summary: "Read one study.",
+		Returns: "the study file, as save_study takes it", Params: schema.Obj(projectParam, schema.R("study", schema.Str("Study"))), Quiet: true,
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -257,8 +266,9 @@ func init() {
 		}})
 
 	register(&Action{Name: "save_study", Effect: Write, Summary: "Create or replace a study after checking it against its operation.",
+		Returns: "{path}; run it with run and its name",
 		Params: schema.Obj(projectParam, schema.R("study", schema.Str("Study name")),
-			schema.R("definition", &schema.Schema{Type: schema.Object, Open: true, Title: "Study JSON", Description: "crimson-study/1: title, operation, params, sweep, optimize, convergence, checks, assumptions"})),
+			schema.R("definition", studySchema())),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -272,6 +282,13 @@ func init() {
 			if err != nil {
 				return nil, Errorf("bad_request", "%v", err)
 			}
+			o, ok := op.Get(s.Operation)
+			if !ok {
+				return nil, noOperation(s.Operation)
+			}
+			if _, err := o.Spec().Params.ResolveObject(s.Params); err != nil {
+				return nil, paramsError(o.Spec(), err)
+			}
 			if _, _, err := s.Validate(); err != nil {
 				return nil, Errorf("bad_request", "%v", err)
 			}
@@ -283,7 +300,8 @@ func init() {
 		}})
 
 	register(&Action{Name: "migrate", Effect: Write, Summary: "Adopt an old or plain folder: add crimson.json and studies for old circuits and scenes. Existing files are never changed.",
-		Params: schema.Obj(projectParam, schema.F("dry_run", schema.Bool("Only list what would be added"))),
+		Returns: "{added, skipped}",
+		Params:  schema.Obj(projectParam, schema.F("dry_run", schema.Bool("Only list what would be added"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {

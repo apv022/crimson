@@ -159,7 +159,8 @@ type gitFile struct {
 }
 
 func init() {
-	register(&Action{Name: "git_status", Summary: "The project's branch and changed files.", Params: schema.Obj(projectParam), Quiet: true,
+	register(&Action{Name: "git_status", Summary: "The project's branch and changed files.",
+		Returns: "{branch, files: [{status, path}]}", Params: schema.Obj(projectParam), Quiet: true,
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -182,7 +183,8 @@ func init() {
 			return map[string]any{"branch": branch, "files": files}, nil
 		}})
 
-	register(&Action{Name: "git_diff", Summary: "Uncommitted changes, optionally for one file.", Quiet: true,
+	register(&Action{Name: "git_diff", Summary: "Uncommitted changes, optionally for one file.",
+		Returns: "{diff}", Quiet: true,
 		Params: schema.Obj(projectParam, schema.F("path", schema.Str("File")), schema.F("staged", schema.Bool("Only staged changes"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -201,7 +203,8 @@ func init() {
 			return map[string]any{"diff": out}, err
 		}})
 
-	register(&Action{Name: "git_log", Summary: "Recent commits.", Quiet: true,
+	register(&Action{Name: "git_log", Summary: "Recent commits.",
+		Returns: "a list of {hash, author, time, subject}", Quiet: true,
 		Params: schema.Obj(projectParam, schema.F("limit", schema.Int("Commits").With(30).Range(1, 500))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -225,7 +228,8 @@ func init() {
 			return commits, nil
 		}})
 
-	register(&Action{Name: "git_init", Effect: Write, Summary: "Start a Git repository in the project.", Params: schema.Obj(projectParam),
+	register(&Action{Name: "git_init", Effect: Write, Summary: "Start a Git repository in the project.",
+		Returns: "{initialized}", Params: schema.Obj(projectParam),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -239,7 +243,8 @@ func init() {
 		}})
 
 	register(&Action{Name: "git_commit", Effect: Write, Summary: "Commit changes (run results are left out unless named).",
-		Params: schema.Obj(projectParam, schema.R("message", schema.Str("Message")), schema.F("paths", schema.ArrayOf("Files", schema.Str("Path")))),
+		Returns: "{commit, output}",
+		Params:  schema.Obj(projectParam, schema.R("message", schema.Str("Message")), schema.F("paths", schema.ArrayOf("Files", schema.Str("Path")))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {

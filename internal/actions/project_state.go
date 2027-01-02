@@ -155,7 +155,8 @@ func (c *Core) overview(p *project.Project) (any, error) {
 }
 
 func init() {
-	register(&Action{Name: "requirements", Summary: "The project's requirements and whether the latest runs meet them.", Params: schema.Obj(projectParam), Quiet: true,
+	register(&Action{Name: "requirements", Summary: "The project's requirements and whether the latest runs meet them.",
+		Returns: "each requirement with status (pass, fail, unknown), actual value and run", Params: schema.Obj(projectParam), Quiet: true,
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -173,8 +174,8 @@ func init() {
 		}})
 
 	register(&Action{Name: "save_requirements", Effect: Write, Summary: "Replace the project's requirements (pass/fail rules on study metrics).",
-		Params: schema.Obj(projectParam, schema.R("requirements", schema.ArrayOf("Requirements", &schema.Schema{Type: schema.Object, Open: true,
-			Description: `{"id","text","study","metric","op":"<=|>=|<|>|==|within|between","value","tolerance","source"}`}))),
+		Returns: "{path, count}",
+		Params:  schema.Obj(projectParam, schema.R("requirements", schema.ArrayOf("", requirementSchema()).Doc("The complete new list"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -219,6 +220,7 @@ func into(from, v any) error {
 
 func init() {
 	register(&Action{Name: "report", Effect: Write, Summary: "Write a report (Markdown and HTML with plots) of runs and requirements into reports/.",
+		Returns: "{markdown, html}, the paths of the files",
 		Params: schema.Obj(projectParam, schema.F("title", schema.Str("Title")), schema.F("notes", schema.Str("Your own summary, shown first")),
 			schema.F("runs", schema.ArrayOf("Run ids", schema.Str("Run")))),
 		Run: func(c *Call) (any, error) {

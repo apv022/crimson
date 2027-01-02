@@ -72,12 +72,14 @@ func frontValue(text, key string) string {
 }
 
 func init() {
-	register(&Action{Name: "skills", Summary: "Crimson's own instructions for agents, one per area: what each is for. Read the one that fits with the skill action before you start.", Quiet: true,
+	register(&Action{Name: "skills", Summary: "Crimson's own instructions for agents, by area. Read the one that fits with the skill action before you start.",
+		Returns: "{skills: [{name, description}]}", Quiet: true,
 		Run: func(c *Call) (any, error) {
 			list, err := Skills()
 			return map[string]any{"skills": list}, err
 		}})
-	register(&Action{Name: "skill", Summary: "Read one skill: the commands, expected numbers, limits and what to do about errors.", Quiet: true,
+	register(&Action{Name: "skill", Summary: "Read one skill: the commands, expected numbers, limits and what to do about errors.",
+		Returns: "{name, text}", Quiet: true,
 		Params: schema.Obj(schema.R("name", schema.Str("Skill").Doc("A name from the skills action"))),
 		Run: func(c *Call) (any, error) {
 			text, err := SkillText(str(c.Args, "name"))

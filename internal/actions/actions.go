@@ -90,6 +90,8 @@ type Call struct {
 type Action struct {
 	Name    string
 	Summary string
+	// Returns says in a few words what the answer holds, for agents.
+	Returns string
 	Params  *schema.Schema
 	Effect  string
 	// PersonOnly actions are never available to agents or other apps.
@@ -103,6 +105,14 @@ type Action struct {
 	Run  func(c *Call) (any, error)
 	// Sol is how the Sol manifest asks: "never", "agents" or "always".
 	Sol string
+}
+
+// Description is what an agent reads about the action.
+func (a *Action) Description() string {
+	if a.Returns == "" {
+		return a.Summary
+	}
+	return strings.TrimSuffix(a.Summary, ".") + ". Returns " + a.Returns + "."
 }
 
 var registry = map[string]*Action{}
@@ -196,7 +206,7 @@ func (c *Core) DispatchApproved(ctx context.Context, actor jobs.Actor, name stri
 func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw []byte, approved bool, reviewed *workspace.Approval) (any, error) {
 	a, ok := Get(name)
 	if !ok {
-		return nil, Errorf("not_found", "there is no action %q", name)
+		return nil, Errorf("not_found", "there is no action %q; the actions action lists them", name)
 	}
 	if a.PersonOnly && !actor.IsPerson() {
 		return nil, Errorf("forbidden", "%s is for the owner only", name)
@@ -212,7 +222,7 @@ func (c *Core) dispatch(ctx context.Context, actor jobs.Actor, name string, raw 
 	}
 	resolved, err := a.Params.ResolveObject(m)
 	if err != nil {
-		return nil, &Error{Code: "bad_request", Msg: name + ": " + err.Error()}
+		return nil, Errorf("bad_request", "%s: %v; the actions action with name %q has the input schema", name, err, name)
 	}
 	call := &Call{Ctx: ctx, Core: c, Actor: actor, Approved: approved, Args: resolved, Reviewed: reviewed, Action: a}
 	if !actor.IsPerson() && !approved {

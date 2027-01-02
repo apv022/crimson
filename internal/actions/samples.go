@@ -451,7 +451,8 @@ func firstBody(s *op.Scene) string {
 }
 
 func init() {
-	register(&Action{Name: "samples", Summary: "Read chosen curves of a run as a small table: joint angles, currents, sensors, body positions. Without channels: what there is, with extremes. While the run is going: its live telemetry.", Quiet: true,
+	register(&Action{Name: "samples", Summary: "Read chosen curves of a run as a small table: joint angles, currents, sensors, body positions. Without channels: what there is, with extremes. While the run is going: its live telemetry.",
+		Returns: "{channels, columns, rows}", Quiet: true,
 		Params: schema.Obj(projectParam, runParam,
 			schema.F("channels", schema.Str("Channels").Doc(`Names separated by commas; a part of a name will do and * matches anything: "elbow", "Motor currents/*", "payload.z"`)),
 			schema.F("points", schema.Int("Rows").With(40).Range(1, 2000)),

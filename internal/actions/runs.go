@@ -35,14 +35,15 @@ var runParam = schema.R("run", schema.Str("Run id"))
 
 func runRequest(fields ...schema.Field) *schema.Schema {
 	return schema.Obj(append([]schema.Field{projectParam,
-		schema.F("study", schema.Str("Study").Doc("A saved study; other fields override it")),
-		schema.F("operation", schema.Str("Operation").Doc("See capabilities; needed without a study")),
-		schema.F("params", &schema.Schema{Type: schema.Object, Open: true, Title: "Parameters"}),
+		schema.F("study", schema.Str("Study").Doc("A saved study; the other fields override it")),
+		schema.F("operation", schema.Str("Operation").Doc("An id from capabilities, such as robot.simulate; needed without a study")),
+		schema.F("params", paramsSchema()),
 		schema.F("title", schema.Str("Title")),
-		schema.F("sweep", &schema.Schema{Type: schema.Object, Open: true, Title: "Sweep", Description: `{"param":..., "values":[...]} or {"param", "from", "to", "steps", "log"}`}),
-		schema.F("optimize", &schema.Schema{Type: schema.Object, Open: true, Title: "Optimize", Description: `{"param","from","to","metric","goal":"min|max|target","target","runs"}`}),
-		schema.F("convergence", &schema.Schema{Type: schema.Object, Open: true, Title: "Convergence", Description: `{"metric":..., "size":"h"|"n"}`}),
-		schema.F("checks", schema.ArrayOf("Checks", &schema.Schema{Type: schema.Object, Open: true})),
+		schema.F("sweep", sweepSchema()),
+		schema.F("optimize", optimizeSchema()),
+		schema.F("convergence", convergenceSchema()),
+		schema.F("checks", checksSchema()),
+		schema.F("then", thenSchema()),
 		schema.F("timeout", schema.Qty("Time limit", "s").Range(1, 7*86400)),
 	}, fields...)...)
 }
@@ -92,7 +93,7 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 		}
 		if old.Kind != "" {
 			if old.Study == "" {
-				return nil, Errorf("bad_request", "run the sweep again from its study")
+				return nil, Errorf("bad_request", "run %s was made of several runs and has no study; start it again with run", old.ID)
 			}
 			s, err := study.Load(p, old.Study)
 			if err != nil {
@@ -123,7 +124,8 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 	if v := str(call.Args, "operation"); v != "" {
 		req.Operation = v
 	}
-	if _, ok := op.Get(req.Operation); !ok {
+	o, ok := op.Get(req.Operation)
+	if !ok {
 		return nil, noOperation(req.Operation)
 	}
 	if v, ok := call.Args["params"].(map[string]any); ok && len(v) > 0 {
@@ -142,6 +144,9 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 	}
 	if req.Params == nil {
 		req.Params = map[string]any{}
+	}
+	if _, err := o.Spec().Params.ResolveObject(req.Params); err != nil {
+		return nil, paramsError(o.Spec(), err)
 	}
 	if v := str(call.Args, "title"); v != "" {
 		req.Title = v
@@ -178,6 +183,13 @@ func (c *Core) buildRequest(call *Call, p *project.Project) (*jobs.Request, erro
 			}
 		}
 		req.Checks = append(req.Checks, cs...)
+	}
+	if list, ok := call.Args["then"].([]any); ok && len(list) > 0 {
+		var stages []study.Stage
+		if err := into(list, &stages); err != nil {
+			return nil, Errorf("bad_request", "then: %v", err)
+		}
+		req.Then = stages
 	}
 	// Project requirements that name this study are checked on every run.
 	if req.Study != "" {
@@ -303,8 +315,13 @@ func startRun(c *Call) (any, error) {
 var waitField = schema.F("wait", schema.Num("Wait").Doc("Seconds to wait for the run to finish (at most 55)").Range(0, 55))
 
 func init() {
+	same := runRequest(fullField)
+	for _, name := range []string{"sweep", "optimize", "convergence", "checks", "then"} {
+		same.Properties[name].As("as in run")
+	}
 	register(&Action{Name: "validate", Summary: "Check a study or operation without running it: resolved SI parameters, inputs, number of runs and missing tools.",
-		Params: runRequest(fullField),
+		Returns: "{ok, operation, runs, inputs, missing}",
+		Params:  same,
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -324,19 +341,24 @@ func init() {
 			return plan, nil
 		}})
 
-	register(&Action{Name: "run", Effect: Write, Summary: "Run a study or an operation as a job. Returns the run at once, or its result with wait.",
-		Params: runRequest(waitField, fullField), Risk: riskOfRun, Run: startRun})
+	register(&Action{Name: "run", Effect: Write, Summary: "Run a study or an operation as a job, and wait for it up to wait seconds. capability has the schema of params.",
+		Returns: "{run, status, check, error, summary}, or {approval, status} while the owner has to agree to code",
+		Params:  runRequest(waitField, fullField), Risk: riskOfRun, Run: startRun})
 
 	register(&Action{Name: "retry", Effect: Write, Summary: "Run a finished job again with the project's current files.",
-		Params: schema.Obj(projectParam, runParam, waitField, fullField), Risk: riskOfRun, Run: startRun})
+		Returns: "the new run, as run does",
+		Params:  schema.Obj(projectParam, runParam, waitField, fullField), Risk: riskOfRun, Run: startRun})
 
 	register(&Action{Name: "rerun", Effect: Write, Summary: "Reproduce a run from its saved input snapshot and parameters.",
-		Params: schema.Obj(projectParam, runParam, waitField, fullField), Risk: riskOfRun, Run: startRun})
+		Returns: "the new run, as run does",
+		Params:  schema.Obj(projectParam, runParam, waitField, fullField), Risk: riskOfRun, Run: startRun})
 
-	register(&Action{Name: "jobs", Summary: "Jobs that are queued or running, across projects.", Quiet: true,
+	register(&Action{Name: "jobs", Summary: "Jobs that are queued or running, across projects.",
+		Returns: "a list of {project, run: {id, title, status, progress}}", Quiet: true,
 		Run: func(c *Call) (any, error) { return c.Core.Jobs.ActiveRuns(), nil }})
 
-	register(&Action{Name: "runs", Summary: "A project's run history, newest first.", Quiet: true,
+	register(&Action{Name: "runs", Summary: "A project's run history, newest first.",
+		Returns: "a list of {id, title, operation, study, status, check}", Quiet: true,
 		Params: schema.Obj(projectParam, schema.F("limit", schema.Int("Limit").With(100).Range(1, 2000)), schema.F("study", schema.Str("Only this study"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -365,7 +387,8 @@ func init() {
 			return list, nil
 		}})
 
-	register(&Action{Name: "get_run", Summary: "A run: status, metrics, checks, views and files, with provenance when full.", Quiet: true,
+	register(&Action{Name: "get_run", Summary: "A run: status, and metrics, checks, warnings, views and files as lines; with provenance when full.",
+		Returns: "{run, status, check, error, summary}", Quiet: true,
 		Params: schema.Obj(projectParam, runParam, waitField, fullField, schema.F("metrics", schema.Str("Only these metrics").Doc("In the short form: names or patterns separated by commas, such as peak_*,tool_error"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -392,7 +415,8 @@ func init() {
 			return runResult(c, r), nil
 		}})
 
-	register(&Action{Name: "run_log", Summary: "Solver output of a run from an offset; offset -1 reads the tail.", Quiet: true,
+	register(&Action{Name: "run_log", Summary: "Solver output of a run from an offset; offset -1 reads the tail.",
+		Returns: "{text, next}; pass next as offset", Quiet: true,
 		Params: schema.Obj(projectParam, runParam, schema.F("offset", schema.Int("Offset").With(0)), schema.F("limit", schema.Int("Bytes").With(65536).Range(1, 1<<20))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -406,7 +430,8 @@ func init() {
 			return map[string]any{"text": text, "next": next}, nil
 		}})
 
-	register(&Action{Name: "telemetry", Summary: "Live samples of a run that reports them, from index after: time and named values.", Quiet: true,
+	register(&Action{Name: "telemetry", Summary: "Live samples of a run that reports them, from index after: time and named values.",
+		Returns: "{samples: [{t, v}], next}; pass next as after", Quiet: true,
 		Params: schema.Obj(projectParam, runParam, schema.F("after", schema.Int("First sample").With(0).AtLeast(0)), schema.F("limit", schema.Int("Samples").With(2000).Range(1, 20000))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -420,7 +445,8 @@ func init() {
 			return map[string]any{"samples": samples, "next": next}, nil
 		}})
 
-	register(&Action{Name: "view", Summary: "One result view (plot, table, mesh, field, animation or 3-D scene). Agents get a description of large kinds, unless full. samples reads single curves.", Quiet: true,
+	register(&Action{Name: "view", Summary: "One result view (plot, table, mesh, field, animation or 3-D scene). samples reads single curves.",
+		Returns: "a description of it, or with full its data", Quiet: true,
 		Params: schema.Obj(projectParam, runParam, schema.F("index", schema.Int("View").With(0).AtLeast(0)), schema.F("max_points", schema.Int("Points per series").Doc("Thins long series; 0 keeps all. Without it 2000, and 100 in the short form for agents").Range(0, 1_000_000)), fullField),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -445,7 +471,8 @@ func init() {
 			return v, nil
 		}})
 
-	register(&Action{Name: "artifact", Summary: "Read a file a run produced (text or base64, up to 4 MB). offset and limit read a part of it; agents get 32 KiB at a time.", Quiet: true,
+	register(&Action{Name: "artifact", Summary: "Read a file a run produced (text or base64, up to 4 MB). offset and limit read a part of it; agents get 32 KiB at a time.",
+		Returns: "{text or base64}, and {size, next} when cut; pass next as offset", Quiet: true,
 		Params: schema.Obj(projectParam, runParam, schema.R("path", schema.Str("File")), schema.F("offset", schema.Int("First byte").With(0).AtLeast(0)), schema.F("limit", schema.Int("Bytes").Range(1, 4<<20))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
@@ -491,7 +518,8 @@ func init() {
 			return out, nil
 		}})
 
-	register(&Action{Name: "cancel", Effect: Write, Summary: "Stop a queued or running job.", Params: schema.Obj(projectParam, runParam),
+	register(&Action{Name: "cancel", Effect: Write, Summary: "Stop a queued or running job.",
+		Returns: "{cancelled}", Params: schema.Obj(projectParam, runParam),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -503,7 +531,8 @@ func init() {
 			return map[string]any{"cancelled": str(c.Args, "run")}, nil
 		}})
 
-	register(&Action{Name: "pause", Effect: Write, Summary: "Suspend a running solver.", Params: schema.Obj(projectParam, runParam),
+	register(&Action{Name: "pause", Effect: Write, Summary: "Suspend a running solver.",
+		Returns: "{paused}", Params: schema.Obj(projectParam, runParam),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -515,7 +544,8 @@ func init() {
 			return map[string]any{"paused": str(c.Args, "run")}, nil
 		}})
 
-	register(&Action{Name: "resume", Effect: Write, Summary: "Continue a paused solver.", Params: schema.Obj(projectParam, runParam),
+	register(&Action{Name: "resume", Effect: Write, Summary: "Continue a paused solver.",
+		Returns: "{resumed}", Params: schema.Obj(projectParam, runParam),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -527,7 +557,8 @@ func init() {
 			return map[string]any{"resumed": str(c.Args, "run")}, nil
 		}})
 
-	register(&Action{Name: "delete_run", Effect: Destructive, Summary: "Delete a finished run and its files.", Params: schema.Obj(projectParam, runParam),
+	register(&Action{Name: "delete_run", Effect: Destructive, Summary: "Delete a finished run and its files.",
+		Returns: "{deleted}, or {approval, status} while the owner has to agree", Params: schema.Obj(projectParam, runParam),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {
@@ -539,7 +570,8 @@ func init() {
 			return map[string]any{"deleted": str(c.Args, "run")}, nil
 		}})
 
-	register(&Action{Name: "compare", Summary: "Compare runs: metrics side by side and, when full, matching plots overlaid.", Quiet: true,
+	register(&Action{Name: "compare", Summary: "Compare runs: metrics side by side and, when full, matching plots overlaid.",
+		Returns: "{runs, metrics, same}: a line for each metric that differs", Quiet: true,
 		Params: schema.Obj(projectParam, schema.R("runs", schema.ArrayOf("Run ids", schema.Str("Run"))), fullField,
 			schema.F("metrics", schema.Str("Only these metrics").Doc("In the short form: names or patterns separated by commas"))),
 		Run: func(c *Call) (any, error) {
@@ -559,7 +591,8 @@ func init() {
 		}})
 
 	register(&Action{Name: "export", Effect: Write, Summary: "Export a run into reports/: its plotted data as CSV, or the whole run as a zip.",
-		Params: schema.Obj(projectParam, runParam, schema.F("format", schema.Pick("Format", "csv", "zip"))),
+		Returns: "{path, size}",
+		Params:  schema.Obj(projectParam, runParam, schema.F("format", schema.Pick("Format", "csv", "zip"))),
 		Run: func(c *Call) (any, error) {
 			p, err := openArg(c)
 			if err != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,6 +26,9 @@ type Check struct {
 	Tolerance string `json:"tolerance,omitempty"` // "2 %" of the value or "0.1 mm"
 	Source    string `json:"source,omitempty"`    // where the value comes from
 }
+
+// Ops are the comparisons a check can make.
+var Ops = []string{"<=", ">=", "<", ">", "==", "within", "between"}
 
 // Outcome is the verdict on one check.
 type Outcome struct {
@@ -51,10 +55,8 @@ func (c Check) Validate() error {
 	if c.Metric == "" {
 		return fmt.Errorf("check %q needs a metric", c.label())
 	}
-	switch c.Op {
-	case "<=", ">=", "<", ">", "==", "within", "between":
-	default:
-		return fmt.Errorf("check %q: unknown op %q", c.label(), c.Op)
+	if !slices.Contains(Ops, c.Op) {
+		return fmt.Errorf("check %q: unknown op %q; it is one of %s", c.label(), c.Op, strings.Join(Ops, ", "))
 	}
 	if c.Op == "between" {
 		if l, ok := c.Value.([]any); !ok || len(l) != 2 {
